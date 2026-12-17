@@ -1,0 +1,15 @@
+@import '@fontsource/hind-siliguri/400.css';
+@import '@fontsource/hind-siliguri/600.css';
+@import '@fontsource/hind-siliguri/700.css';
+
+:root {
+  --gold: #e8c46a;
+  --gold-soft: #f3dc9e;
+  --ink: #0b0d12;
+  --glass: rgba(14, 16, 22, 0.78);
+  font-family: 'Hind Siliguri', system-ui, sans-serif;
+  color: #eee;
+}
+html, body, #root { margin: 0; height: 100%; background: #000; overflow: hidden; user-select: none; }
+button { font-family: inherit; }
+.game-canvas { position: fixed; inset: 0; }

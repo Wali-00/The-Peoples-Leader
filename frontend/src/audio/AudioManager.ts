@@ -1,0 +1,74 @@
+import { SettingsManager, type Settings } from "../game/SettingsManager";
+
+export type Channel = "music" | "voice" | "effects";
+
+/**
+ * Plays all sound. Each channel (music, voice, effects) has its own volume,
+ * and the master volume multiplies all of them.
+ */
+export class AudioManager {
+  private static instance: AudioManager | null = null;
+  static get(): AudioManager {
+    if (!AudioManager.instance) AudioManager.instance = new AudioManager();
+    return AudioManager.instance;
+  }
+
+  private music: HTMLAudioElement | null = null;
+  private musicSrc = "";
+  private ctx: AudioContext | null = null;
+  private settings: Settings;
+  private readonly base = import.meta.env.BASE_URL;
+
+  private constructor() {
+    const manager = SettingsManager.get();
+    this.settings = manager.value;
+    manager.subscribe((s) => {
+      this.settings = s;
+      if (this.music) this.music.volume = this.volume("music");
+    });
+  }
+
+  volume(channel: Channel): number {
+    return Math.min(1, this.settings.master * this.settings[channel]);
+  }
+
+  /** Loops a music file. Calling again with the same file does nothing. */
+  playMusic(file: string): void {
+    if (this.musicSrc === file && this.music && !this.music.paused) return;
+    this.stopMusic();
+    const audio = new Audio(`${this.base}audio/music/${file}`);
+    audio.loop = true;
+    audio.volume = this.volume("music");
+    this.music = audio;
+    this.musicSrc = file;
+    // Browsers block sound until the player clicks once; the loading screen asks for that click.
+    audio.play().catch(() => {});
+  }
+
+  stopMusic(): void {
+    this.music?.pause();
+    this.music = null;
+    this.musicSrc = "";
+  }
+
+  /** Short UI sound made in code (no file needed). */
+  click(kind: "hover" | "select" = "select"): void {
+    const vol = this.volume("effects");
+    if (vol <= 0) return;
+    this.ctx ??= new AudioContext();
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = kind === "hover" ? 660 : 440;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.15 * vol, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      ctx.currentTime + (kind === "hover" ? 0.06 : 0.15),
+    );
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.2);
+  }
+}
