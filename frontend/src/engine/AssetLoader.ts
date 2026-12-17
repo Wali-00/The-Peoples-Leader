@@ -1,0 +1,82 @@
+import * as THREE from "three";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+
+/** Characters in public/models/characters/<id>.glb (Mixamo, converted to GLB). */
+export type CharacterId = "remy" | "ch01" | "ch22" | "ch31" | "ch37" | "swat";
+
+/** Animations in public/models/animations/<name>.json (Mixamo, converted to JSON). */
+export type ClipName = "idle" | "walk" | "run" | "jump" | "punch" | "talking";
+
+/** Saved animation format: one entry per bone track. k = 'q' rotation, 'p' position. */
+interface RawClip {
+  name: string;
+  duration: number;
+  tracks: { n: string; t: number[]; v: number[]; k: "q" | "p" }[];
+}
+
+/**
+ * Loads and caches 3D models and animations (Singleton pattern:
+ * the whole game shares one AssetLoader, so each file downloads only once).
+ */
+export class AssetLoader {
+  private static instance: AssetLoader | null = null;
+
+  static get(): AssetLoader {
+    if (!AssetLoader.instance) AssetLoader.instance = new AssetLoader();
+    return AssetLoader.instance;
+  }
+
+  private readonly gltfLoader = new GLTFLoader();
+  private readonly models = new Map<CharacterId, Promise<GLTF>>();
+  private readonly clips = new Map<ClipName, Promise<RawClip>>();
+  private readonly base = import.meta.env.BASE_URL;
+
+  private constructor() {}
+
+  /** Returns a fresh copy of a character, safe to use many times in one scene. */
+  async loadCharacter(id: CharacterId): Promise<THREE.Object3D> {
+    let gltf = this.models.get(id);
+    if (!gltf) {
+      gltf = this.gltfLoader.loadAsync(
+        `${this.base}models/characters/${id}.glb`,
+      );
+      this.models.set(id, gltf);
+    }
+    // SkeletonUtils.clone copies the bones too, so two characters never share a skeleton.
+    return SkeletonUtils.clone((await gltf).scene);
+  }
+
+  /** Builds an AnimationClip that fits this model's skeleton. */
+  async loadClip(
+    name: ClipName,
+    model: THREE.Object3D,
+  ): Promise<THREE.AnimationClip> {
+    let raw = this.clips.get(name);
+    if (!raw) {
+      raw = fetch(`${this.base}models/animations/${name}.json`).then((r) => {
+        if (!r.ok) throw new Error(`Animation ${name} not found`);
+        return r.json() as Promise<RawClip>;
+      });
+      this.clips.set(name, raw);
+    }
+    const data = await raw;
+
+    const hips = model.getObjectByName("mixamorigHips");
+    const rest = hips ? hips.position.clone() : new THREE.Vector3();
+    const tracks: THREE.KeyframeTrack[] = [];
+    for (const t of data.tracks) {
+      if (t.k === "q") {
+        tracks.push(new THREE.QuaternionKeyframeTrack(t.n, t.t, t.v));
+      } else {
+        // Hip position is stored relative to hip height. Keep only the up/down
+        // bounce: the code moves the character, not the animation ("in place").
+        const v = t.v.map((d, i) =>
+          i % 3 === 1 ? rest.y + d * rest.y : rest.getComponent(i % 3),
+        );
+        tracks.push(new THREE.VectorKeyframeTrack(t.n, t.t, v));
+      }
+    }
+    return new THREE.AnimationClip(name, data.duration, tracks);
+  }
+}
