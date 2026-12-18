@@ -76,9 +76,14 @@ export class Character {
    * Smoothly switches to another animation (crossfade).
    * once = play one time and hold the last frame (jump, death...).
    */
-  play(name: ClipName, fade = 0.25, once = false): void {
+  play(name: ClipName, fade = 0.25, once = false, restart = false): void {
     const next = this.actions.get(name);
-    if (!next || name === this.currentName) return;
+    if (!next || (name === this.currentName && !restart)) return;
+    if (next === this.current) {
+      // Same clip again (e.g. two jabs in a row): just rewind it.
+      next.reset().play();
+      return;
+    }
     next.reset();
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     next.clampWhenFinished = once;
@@ -86,6 +91,16 @@ export class Character {
     this.current?.fadeOut(fade);
     this.current = next;
     this.currentName = name;
+  }
+
+  /** Length of a loaded animation in seconds (0 if it is not loaded). */
+  clipDuration(name: ClipName): number {
+    return this.actions.get(name)?.getClip().duration ?? 0;
+  }
+
+  /** Name of the animation that is playing now. */
+  get animation(): ClipName | null {
+    return this.currentName;
   }
 
   /** Speeds the current animation up or down (1 = normal). */

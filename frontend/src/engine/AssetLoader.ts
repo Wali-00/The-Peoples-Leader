@@ -6,7 +6,24 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 export type CharacterId = "remy" | "ch01" | "ch22" | "ch31" | "ch37" | "swat";
 
 /** Animations in public/models/animations/<name>.json (Mixamo, converted to JSON). */
-export type ClipName = "idle" | "walk" | "run" | "jump" | "punch" | "talking";
+export type ClipName =
+  | "idle"
+  | "walk"
+  | "run"
+  | "jump"
+  | "punch"
+  | "talking"
+  // Part 4: fight
+  | "fight_idle"
+  | "jab"
+  | "cross"
+  | "hook"
+  | "kick"
+  | "block"
+  | "hit_head"
+  | "hit_stomach"
+  | "knockdown"
+  | "getup";
 
 /** Saved animation format: one entry per bone track. k = 'q' rotation, 'p' position. */
 interface RawClip {
