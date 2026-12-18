@@ -1,21 +1,21 @@
-import { useState } from 'react';
-import { useAccount } from '../../game/accountStore';
-import { Panel } from './Panel';
+import { useState } from "react";
+import { useAccount } from "../../game/accountStore";
+import { Panel } from "./Panel";
 
 /** Log in with a username so saves go to the server (MySQL). */
 export function PlayerPanel() {
   const { status, profile, login, logout, check } = useAccount();
-  const [name, setName] = useState('');
-  const [error, setError] = useState('');
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     setBusy(true);
-    setError('');
+    setError("");
     try {
       await login(name.trim());
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'লগইন হয়নি');
+      setError(e instanceof Error ? e.message : "লগইন হয়নি");
     } finally {
       setBusy(false);
     }
@@ -23,28 +23,33 @@ export function PlayerPanel() {
 
   return (
     <Panel title="প্লেয়ার · Player">
-      <p className={`server-status ${status}`}>
-        সার্ভার: {status === 'checking' ? 'খোঁজা হচ্ছে...' : status === 'online' ? 'অনলাইন ✓' : 'অফলাইন'}
-      </p>
+      {status === "checking" && <p className="hint">সার্ভার খোঁজা হচ্ছে...</p>}
 
-      {status === 'offline' && (
+      {status === "offline" && (
         <>
-          <p className="hint">সার্ভার পাওয়া যায়নি, তাই সেভ এই ব্রাউজারেই থাকবে। ব্যাকএন্ড চালু করে আবার চেষ্টা করো।</p>
-          <button className="small-btn" onClick={check}>আবার খোঁজো</button>
+          <p className="hint">
+            সার্ভার পাওয়া যায়নি, তাই সেভ এই ব্রাউজারেই থাকবে। ব্যাকএন্ড চালু
+            করে আবার চেষ্টা করো।
+          </p>
+          <button className="small-btn" onClick={check}>
+            আবার খোঁজো
+          </button>
         </>
       )}
 
-      {status === 'online' && profile && (
+      {status === "online" && profile && (
         <>
           <p>
-            খেলছে: <b>{profile.displayName}</b> <span className="hint">(@{profile.username})</span>
+            খেলছে: <b>{profile.displayName}</b>{" "}
+            <span className="hint">(@{profile.username})</span>
           </p>
-          <p className="hint">সেভ গেম এখন সার্ভারে (MySQL) যাচ্ছে, অন্য কম্পিউটার থেকেও লোড করা যাবে।</p>
-          <button className="small-btn" onClick={logout}>লগ আউট</button>
+          <button className="small-btn" onClick={logout}>
+            লগ আউট
+          </button>
         </>
       )}
 
-      {status === 'online' && !profile && (
+      {status === "online" && !profile && (
         <form
           className="save-form"
           onSubmit={(e) => {
