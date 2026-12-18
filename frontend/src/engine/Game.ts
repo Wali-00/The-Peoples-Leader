@@ -1,5 +1,9 @@
 import * as THREE from "three";
 import { Character } from "../entities/Character";
+import { Player } from "../entities/Player";
+import { Input } from "./Input";
+import { ThirdPersonCamera } from "./ThirdPersonCamera";
+import { CollisionWorld } from "./Collision";
 import {
   GRAPHICS,
   SettingsManager,
@@ -9,8 +13,8 @@ import type { SaveData } from "../game/SaveManager";
 
 /**
  * Owns the 3D renderer, scene, camera and the game loop.
- * Part 2: follows the graphics/FPS settings, can pause, and can
- * give or restore the state that a save file needs.
+ * Part 2: graphics/FPS settings, pause, save state.
+ * Part 3: keyboard/mouse input, the player (Shanto) and a follow camera.
  */
 export class Game {
   readonly scene = new THREE.Scene();
@@ -19,7 +23,10 @@ export class Game {
   private readonly container: HTMLElement;
   private readonly sun = new THREE.DirectionalLight("#fff1dd", 2.2);
   private readonly characters: Character[] = [];
-  private player: Character | null = null;
+  private player: Player | null = null;
+  readonly input: Input;
+  private readonly cameraRig = new ThirdPersonCamera(this.camera);
+  private readonly world = new CollisionWorld();
   private readonly unsubscribe: () => void;
   private lastTime = 0;
   private lastFrame = 0;
@@ -38,6 +45,7 @@ export class Game {
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
+    this.input = new Input(this.renderer.domElement);
 
     this.buildWorld();
     this.applySettings(settings.value);
@@ -54,16 +62,59 @@ export class Game {
     this.sun.position.set(4, 8, 5);
     this.scene.add(this.sun);
 
+    // Test ground for Part 3: tiles so you can see yourself move. The real map comes in Part 6.
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
-      new THREE.MeshStandardMaterial({ color: "#4a4d52", roughness: 0.9 }),
+      new THREE.PlaneGeometry(120, 120),
+      new THREE.MeshStandardMaterial({
+        map: Game.tileTexture(),
+        roughness: 0.9,
+      }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
+    // A few pillars as landmarks.
+    const pillarMat = new THREE.MeshStandardMaterial({
+      color: "#8a8478",
+      roughness: 0.8,
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const pillar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 3, 0.8),
+        pillarMat,
+      );
+      pillar.position.set(Math.cos(a) * 12, 1.5, Math.sin(a) * 12);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      this.scene.add(pillar);
+      this.world.addMesh(pillar);
+    }
+
     this.camera.position.set(0, 1.6, 4);
     this.camera.lookAt(0, 1, 0);
+  }
+
+  /** A grey tile pattern drawn in code (no image file). */
+  private static tileTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#55585e";
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = "#4b4e54";
+    g.fillRect(0, 0, 128, 128);
+    g.fillRect(128, 128, 128, 128);
+    g.strokeStyle = "#3c3f44";
+    g.lineWidth = 3;
+    g.strokeRect(0, 0, 256, 256);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(30, 30);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
   }
 
   /** Graphics level and FPS limit, called again whenever settings change. */
@@ -84,13 +135,22 @@ export class Game {
     this.resize();
   }
 
-  /** Adds a character to the world and starts its idle animation. */
-  async addCharacter(character: Character, isPlayer = false): Promise<void> {
-    await character.load(["idle", "walk"]);
+  /** Adds a non-player character to the world, standing idle. */
+  async addCharacter(character: Character): Promise<void> {
+    await character.load(["idle"]);
     character.play("idle");
     this.scene.add(character.root);
     this.characters.push(character);
-    if (isPlayer) this.player = character;
+  }
+
+  /** Adds the hero. The camera starts right behind him. */
+  async addPlayer(player: Player): Promise<void> {
+    await player.loadAll();
+    this.scene.add(player.root);
+    this.characters.push(player);
+    this.player = player;
+    this.cameraRig.yaw = player.root.rotation.y + Math.PI;
+    this.cameraRig.update(0, player.root.position, true);
   }
 
   start(): void {
@@ -111,7 +171,16 @@ export class Game {
     // Cap dt so a hidden tab does not make everything jump when it comes back.
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
-    if (!this.paused) for (const c of this.characters) c.update(dt);
+    if (!this.paused) {
+      if (this.player) {
+        const m = this.input.mouseDelta();
+        this.cameraRig.rotate(m.x, m.y, this.input.wheelDelta());
+        this.player.control(dt, this.input, this.cameraRig, this.world);
+        this.cameraRig.update(dt, this.player.root.position);
+      }
+      for (const c of this.characters) c.update(dt);
+    }
+    this.input.endFrame();
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -138,6 +207,8 @@ export class Game {
     if (p) {
       p.position.set(save.player.x, save.player.y, save.player.z);
       p.rotation.y = save.player.rotY;
+      this.cameraRig.yaw = p.rotation.y + Math.PI;
+      this.cameraRig.update(0, p.position, true);
     }
   }
 
@@ -152,6 +223,7 @@ export class Game {
   /** Frees GPU memory and listeners when the game closes. */
   dispose(): void {
     this.renderer.setAnimationLoop(null);
+    this.input.dispose();
     this.unsubscribe();
     window.removeEventListener("resize", this.resize);
     this.renderer.dispose();

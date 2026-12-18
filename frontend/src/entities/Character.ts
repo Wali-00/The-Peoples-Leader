@@ -7,24 +7,31 @@ import {
 
 export interface CharacterOptions {
   model: CharacterId;
+  /** Name shown in the game, e.g. "Shanto". */
+  name?: string;
   /** Height in metres. The model is scaled to this. */
   height?: number;
   position?: THREE.Vector3;
+  /** Paints the hair this colour, e.g. '#141110' for black. */
+  hairColor?: string;
 }
 
 /**
  * A human in the game world: a 3D model plus its animations.
- * Player, NPC and Enemy will all extend this class in later parts.
+ * Player, NPC and Enemy all extend this class.
  */
 export class Character {
   readonly root = new THREE.Group();
+  readonly name: string;
   protected mixer: THREE.AnimationMixer | null = null;
   private readonly actions = new Map<ClipName, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
-  private readonly options: CharacterOptions;
+  private currentName: ClipName | null = null;
+  protected readonly options: CharacterOptions;
 
   constructor(options: CharacterOptions) {
     this.options = options;
+    this.name = options.name ?? options.model;
     if (options.position) this.root.position.copy(options.position);
   }
 
@@ -41,12 +48,13 @@ export class Character {
 
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        // Skinned meshes move outside their original box; never hide them by mistake.
-        mesh.frustumCulled = false;
-      }
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // Skinned meshes move outside their original box; never hide them by mistake.
+      mesh.frustumCulled = false;
+      if (this.options.hairColor && /hair/i.test(mesh.name))
+        this.paint(mesh, this.options.hairColor);
     });
     this.root.add(model);
 
@@ -57,13 +65,32 @@ export class Character {
     }
   }
 
-  /** Smoothly switches to another animation (crossfade). */
-  play(name: ClipName, fade = 0.25): void {
+  /** Gives one mesh its own material copy in a new colour (other characters keep theirs). */
+  private paint(mesh: THREE.Mesh, color: string): void {
+    const material = (mesh.material as THREE.MeshStandardMaterial).clone();
+    material.color.set(color);
+    mesh.material = material;
+  }
+
+  /**
+   * Smoothly switches to another animation (crossfade).
+   * once = play one time and hold the last frame (jump, death...).
+   */
+  play(name: ClipName, fade = 0.25, once = false): void {
     const next = this.actions.get(name);
-    if (!next || next === this.current) return;
-    next.reset().fadeIn(fade).play();
+    if (!next || name === this.currentName) return;
+    next.reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = once;
+    next.fadeIn(fade).play();
     this.current?.fadeOut(fade);
     this.current = next;
+    this.currentName = name;
+  }
+
+  /** Speeds the current animation up or down (1 = normal). */
+  setAnimationSpeed(speed: number): void {
+    if (this.current) this.current.timeScale = speed;
   }
 
   /** Called every frame by the game loop. dt = seconds since last frame. */
