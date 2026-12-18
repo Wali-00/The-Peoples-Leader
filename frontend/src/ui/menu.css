@@ -179,3 +179,21 @@
   border: 1px solid var(--gold); border-radius: 6px; font: 600 14px 'Hind Siliguri', sans-serif; cursor: pointer;
 }
 .form-error { color: #e0766f; font-size: 14px; margin-top: 8px; }
+
+/* ---------- Backend B3: login / register ---------- */
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tabs button {
+  flex: 1; padding: 8px; background: transparent; color: #bdb5a2; cursor: pointer;
+  border: 1px solid rgba(243, 212, 138, 0.25); border-radius: 6px; font: 600 15px 'Hind Siliguri', sans-serif;
+}
+.tabs button.active { background: rgba(243, 212, 138, 0.15); color: var(--gold); border-color: var(--gold); }
+.account-form { display: flex; flex-direction: column; gap: 8px; }
+.account-form input {
+  padding: 10px 12px; background: rgba(0, 0, 0, 0.5); color: #f3e6c8; font-size: 16px;
+  border: 1px solid rgba(243, 212, 138, 0.3); border-radius: 6px; font-family: 'Hind Siliguri', sans-serif;
+}
+.account-form button {
+  margin-top: 4px; padding: 10px; background: var(--gold); color: #111; border: none; border-radius: 6px;
+  font: 700 16px 'Hind Siliguri', sans-serif; cursor: pointer;
+}
+.account-form button:disabled { opacity: 0.5; }
