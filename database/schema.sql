@@ -1,4 +1,4 @@
--- The People's Leader: MySQL schema (Backend Part B1)
+-- The People's Leader: MySQL schema (Backend Part B1 + B3 passwords)
 -- Spring Boot creates these tables by itself (ddl-auto=update).
 -- This file is for the report/viva and for creating the database by hand.
 
@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS players (
   id            BIGINT       NOT NULL AUTO_INCREMENT,
   username      VARCHAR(40)  NOT NULL,
   display_name  VARCHAR(60)  NOT NULL,
+  password_hash VARCHAR(100) NULL,      -- BCrypt hash (B3); NULL = old account, first login sets it
   created_at    DATETIME(6)  NOT NULL,
   updated_at    DATETIME(6)  NOT NULL,
   PRIMARY KEY (id),

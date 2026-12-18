@@ -1,12 +1,14 @@
 package com.peoplesleader.controller;
 
-import com.peoplesleader.dto.PlayerRequest;
+import com.peoplesleader.dto.LoginRequest;
 import com.peoplesleader.dto.PlayerResponse;
+import com.peoplesleader.dto.RegisterRequest;
 import com.peoplesleader.service.PlayerService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
-/** URLs for players: POST /api/players, GET /api/players/{id}. */
+/** URLs for players: register, login, and get one player. */
 @RestController
 @RequestMapping("/api/players")
 public class PlayerController {
@@ -17,9 +19,15 @@ public class PlayerController {
         this.playerService = playerService;
     }
 
-    @PostMapping
-    public PlayerResponse loginOrCreate(@Valid @RequestBody PlayerRequest request) {
-        return playerService.loginOrCreate(request);
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PlayerResponse register(@Valid @RequestBody RegisterRequest request) {
+        return playerService.register(request);
+    }
+
+    @PostMapping("/login")
+    public PlayerResponse login(@Valid @RequestBody LoginRequest request) {
+        return playerService.login(request);
     }
 
     @GetMapping("/{id}")
