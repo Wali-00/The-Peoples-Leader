@@ -1,0 +1,93 @@
+/**
+ * Reads the keyboard and mouse. The game asks it every frame:
+ * "is W held?", "was Space just pressed?", "how far did the mouse move?".
+ */
+export class Input {
+  private readonly held = new Set<string>();
+  private readonly pressed = new Set<string>();
+  private mouseX = 0;
+  private mouseY = 0;
+  private wheel = 0;
+  private readonly target: HTMLElement;
+
+  constructor(target: HTMLElement) {
+    this.target = target;
+    window.addEventListener("keydown", this.onKeyDown);
+    window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("blur", this.onBlur);
+    document.addEventListener("mousemove", this.onMouseMove);
+    target.addEventListener("wheel", this.onWheel, { passive: true });
+    target.addEventListener("click", this.lockMouse);
+  }
+
+  /** True while the key is held. Codes look like 'KeyW', 'ShiftLeft', 'Space'. */
+  isDown(code: string): boolean {
+    return this.held.has(code);
+  }
+
+  /** True once, on the frame the key went down. */
+  wasPressed(code: string): boolean {
+    return this.pressed.has(code);
+  }
+
+  /** Mouse movement since the last frame (only while the mouse is locked to the game). */
+  mouseDelta(): { x: number; y: number } {
+    return { x: this.mouseX, y: this.mouseY };
+  }
+
+  wheelDelta(): number {
+    return this.wheel;
+  }
+
+  /** Called by the game at the end of each frame. */
+  endFrame(): void {
+    this.pressed.clear();
+    this.mouseX = 0;
+    this.mouseY = 0;
+    this.wheel = 0;
+  }
+
+  /** Hides the cursor so the mouse turns the camera. The browser needs a click for this. */
+  lockMouse = (): void => {
+    if (document.pointerLockElement !== this.target)
+      this.target.requestPointerLock?.();
+  };
+
+  get mouseLocked(): boolean {
+    return document.pointerLockElement === this.target;
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (!e.repeat) this.pressed.add(e.code);
+    this.held.add(e.code);
+    if (e.code === "Space") e.preventDefault(); // stop page scrolling
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.held.delete(e.code);
+  };
+
+  private onBlur = (): void => {
+    this.held.clear(); // switching windows should not leave a key stuck
+  };
+
+  private onMouseMove = (e: MouseEvent): void => {
+    if (!this.mouseLocked) return;
+    this.mouseX += e.movementX;
+    this.mouseY += e.movementY;
+  };
+
+  private onWheel = (e: WheelEvent): void => {
+    this.wheel += e.deltaY;
+  };
+
+  dispose(): void {
+    window.removeEventListener("keydown", this.onKeyDown);
+    window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("blur", this.onBlur);
+    document.removeEventListener("mousemove", this.onMouseMove);
+    this.target.removeEventListener("wheel", this.onWheel);
+    this.target.removeEventListener("click", this.lockMouse);
+    if (this.mouseLocked) document.exitPointerLock();
+  }
+}

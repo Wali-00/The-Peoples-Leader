@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Preloader } from '../../engine/Preloader';
-import { AudioManager } from '../../audio/AudioManager';
-import { useUi } from '../uiStore';
+import { useEffect, useState } from "react";
+import { Preloader } from "../../engine/Preloader";
+import { AudioManager } from "../../audio/AudioManager";
+import { useUi } from "../uiStore";
 
 const FILES = [
-  'images/sangshad.jpg',
-  'audio/music/intro-dark.mp3',
-  'models/animations/idle.json',
-  'models/animations/walk.json',
+  "images/sangshad.jpg",
+  "audio/music/intro-dark.mp3",
+  "models/animations/idle.json",
+  "models/animations/walk.json",
+  "models/animations/run.json",
+  "models/animations/jump.json",
 ];
 
 const TIPS = [
-  'সত্যের পথে একা হাঁটলেও, শেষে মানুষ পাশে আসে।',
-  'প্রতিটি সিদ্ধান্ত জনগণের আস্থা বদলে দেয়।',
-  'Esc চাপলে খেলা থামবে, সেখান থেকে সেভ করা যাবে।',
+  "সত্যের পথে একা হাঁটলেও, শেষে মানুষ পাশে আসে।",
+  "প্রতিটি সিদ্ধান্ত জনগণের আস্থা বদলে দেয়।",
+  "Esc চাপলে খেলা থামবে, সেখান থেকে সেভ করা যাবে।",
 ];
 
 export function LoadingScreen() {
@@ -23,21 +25,21 @@ export function LoadingScreen() {
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
 
   useEffect(() => {
-    new Preloader(FILES, ['remy']).run(setProgress).then(() => setReady(true));
+    new Preloader(FILES, ["remy"]).run(setProgress).then(() => setReady(true));
   }, []);
 
   // The first click also unlocks sound in the browser, so the menu music can start.
   const enter = () => {
     if (!ready) return;
     AudioManager.get().click();
-    goTo('menu');
+    goTo("menu");
   };
 
   useEffect(() => {
     if (!ready) return;
     const onKey = () => enter();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   });
 
   return (
@@ -45,10 +47,15 @@ export function LoadingScreen() {
       <div className="loading-title">জনতার নেতা</div>
       <div className="loading-sub">THE PEOPLE'S LEADER</div>
       <div className="loading-bar">
-        <div className="loading-fill" style={{ width: `${Math.round(progress * 100)}%` }} />
+        <div
+          className="loading-fill"
+          style={{ width: `${Math.round(progress * 100)}%` }}
+        />
       </div>
       <div className="loading-text">
-        {ready ? 'শুরু করতে ক্লিক করুন বা যেকোনো কী চাপুন' : `লোড হচ্ছে... ${Math.round(progress * 100)}%`}
+        {ready
+          ? "শুরু করতে ক্লিক করুন বা যেকোনো কী চাপুন"
+          : `লোড হচ্ছে... ${Math.round(progress * 100)}%`}
       </div>
       <div className="loading-tip">{tip}</div>
     </div>
