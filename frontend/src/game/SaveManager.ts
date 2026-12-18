@@ -10,9 +10,9 @@ export interface SaveData {
 }
 
 /**
- * Where saves are kept. Today: the browser (LocalSaveStorage).
- * Later the backend team can add ApiSaveStorage (Spring Boot + MySQL)
- * without changing the rest of the game (Strategy pattern).
+ * Where saves are kept: the browser (LocalSaveStorage) or the
+ * Spring Boot server (ApiSaveStorage). The rest of the game does not
+ * change when we switch (Strategy pattern).
  */
 export interface SaveStorage {
   list(): Promise<SaveData[]>;
@@ -21,11 +21,11 @@ export interface SaveStorage {
 }
 
 export class LocalSaveStorage implements SaveStorage {
-  private readonly key = "tpl.saves";
+  private readonly key = 'tpl.saves';
 
   private read(): SaveData[] {
     try {
-      return JSON.parse(localStorage.getItem(this.key) ?? "[]") as SaveData[];
+      return JSON.parse(localStorage.getItem(this.key) ?? '[]') as SaveData[];
     } catch {
       return [];
     }
@@ -42,10 +42,7 @@ export class LocalSaveStorage implements SaveStorage {
   }
 
   async remove(id: string): Promise<void> {
-    localStorage.setItem(
-      this.key,
-      JSON.stringify(this.read().filter((s) => s.id !== id)),
-    );
+    localStorage.setItem(this.key, JSON.stringify(this.read().filter((s) => s.id !== id)));
   }
 }
 
@@ -53,14 +50,18 @@ export class LocalSaveStorage implements SaveStorage {
 export class SaveManager {
   private static instance: SaveManager | null = null;
   static get(): SaveManager {
-    if (!SaveManager.instance)
-      SaveManager.instance = new SaveManager(new LocalSaveStorage());
+    if (!SaveManager.instance) SaveManager.instance = new SaveManager(new LocalSaveStorage());
     return SaveManager.instance;
   }
 
-  private readonly storage: SaveStorage;
+  private storage: SaveStorage;
 
   constructor(storage: SaveStorage) {
+    this.storage = storage;
+  }
+
+  /** Switches where saves go (browser when offline, server when logged in). */
+  useStorage(storage: SaveStorage): void {
     this.storage = storage;
   }
 
@@ -69,14 +70,9 @@ export class SaveManager {
   }
 
   /** Saving with a name that already exists overwrites that save. */
-  async save(
-    name: string,
-    state: Omit<SaveData, "id" | "name" | "savedAt">,
-  ): Promise<SaveData> {
-    const clean = name.trim() || "Untitled";
-    const existing = (await this.storage.list()).find(
-      (s) => s.name.toLowerCase() === clean.toLowerCase(),
-    );
+  async save(name: string, state: Omit<SaveData, 'id' | 'name' | 'savedAt'>): Promise<SaveData> {
+    const clean = name.trim() || 'Untitled';
+    const existing = (await this.storage.list()).find((s) => s.name.toLowerCase() === clean.toLowerCase());
     const data: SaveData = {
       ...state,
       id: existing?.id ?? crypto.randomUUID(),
