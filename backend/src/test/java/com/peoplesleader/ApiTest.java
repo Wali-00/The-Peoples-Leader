@@ -38,7 +38,8 @@ class ApiTest {
                 .content(SAVE.formatted(1)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.name").value("Gram"))
-            .andExpect(jsonPath("$.player.rotY").value(3.14));
+            .andExpect(jsonPath("$.player.rotY").value(3.14))
+            .andExpect(jsonPath("$.savedAt").isString());
 
         // same name = overwrite, still one save
         mvc.perform(post("/api/players/1/saves").contentType(MediaType.APPLICATION_JSON)
@@ -53,6 +54,11 @@ class ApiTest {
         mvc.perform(get("/api/players/1/saves/" + id)).andExpect(status().isOk());
         mvc.perform(delete("/api/players/1/saves/" + id)).andExpect(status().isNoContent());
         mvc.perform(get("/api/players/1/saves/" + id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void statusIsOk() throws Exception {
+        mvc.perform(get("/api/status")).andExpect(jsonPath("$.status").value("ok"));
     }
 
     @Test
