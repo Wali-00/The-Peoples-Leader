@@ -464,3 +464,84 @@
   z-index: 30;
   animation: fadein 0.3s;
 }
+
+/* ---------- Part 4: fight HUD ---------- */
+.health {
+  position: fixed;
+  top: 18px;
+  left: 20px;
+  width: 280px;
+  z-index: 5;
+  font-family: "Hind Siliguri", sans-serif;
+  color: #f3e6c8;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000;
+}
+.health-name {
+  font-weight: 700;
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.health-track {
+  height: 14px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(243, 212, 138, 0.5);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.health-fill {
+  height: 100%;
+  transition: width 0.25s ease-out;
+}
+.health-fill.high {
+  background: linear-gradient(90deg, #b88a2e, #e6c25a);
+}
+.health-fill.mid {
+  background: linear-gradient(90deg, #b8561e, #e08a3a);
+}
+.health-fill.low {
+  background: linear-gradient(90deg, #8e1f18, #d33a2c);
+  animation: low-pulse 0.8s infinite alternate;
+}
+@keyframes low-pulse {
+  to {
+    filter: brightness(1.5);
+  }
+}
+.health-number {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+
+.death-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(circle, rgba(60, 0, 0, 0.55), rgba(0, 0, 0, 0.9));
+  font-family: "Hind Siliguri", sans-serif;
+  color: #f3e6c8;
+  text-align: center;
+  animation: fade-in 0.8s ease-out;
+}
+.death-screen h1 {
+  font-size: 46px;
+  color: #e0503f;
+  margin: 0;
+  text-shadow: 0 4px 18px #000;
+}
+.death-screen p {
+  font-size: 18px;
+  margin: 0 0 10px;
+  opacity: 0.9;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

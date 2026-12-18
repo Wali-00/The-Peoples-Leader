@@ -16,6 +16,7 @@ export class AudioManager {
   private music: HTMLAudioElement | null = null;
   private musicSrc = "";
   private ctx: AudioContext | null = null;
+  private readonly effects = new Map<string, HTMLAudioElement>();
   private settings: Settings;
   private readonly base = import.meta.env.BASE_URL;
 
@@ -49,6 +50,21 @@ export class AudioManager {
     this.music?.pause();
     this.music = null;
     this.musicSrc = "";
+  }
+
+  /** Plays a short sound file from public/audio/sfx/ (punch, kick...) at the Effects volume. */
+  playEffect(file: string, volume = 1): void {
+    const vol = this.volume("effects") * volume;
+    if (vol <= 0) return;
+    let base = this.effects.get(file);
+    if (!base) {
+      base = new Audio(`${this.base}audio/sfx/${file}`);
+      this.effects.set(file, base);
+    }
+    // A copy, so the same sound can overlap itself (fast punches).
+    const audio = base.cloneNode() as HTMLAudioElement;
+    audio.volume = Math.min(1, vol);
+    audio.play().catch(() => {});
   }
 
   /** Short UI sound made in code (no file needed). */

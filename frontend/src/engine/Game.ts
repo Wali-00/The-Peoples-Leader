@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { Character } from "../entities/Character";
 import { Player } from "../entities/Player";
+import type { Fighter } from "../entities/Fighter";
+import type { Enemy } from "../entities/Enemy";
+import { AudioManager } from "../audio/AudioManager";
 import { Input } from "./Input";
 import { ThirdPersonCamera } from "./ThirdPersonCamera";
 import { CollisionWorld } from "./Collision";
@@ -15,6 +18,7 @@ import type { SaveData } from "../game/SaveManager";
  * Owns the 3D renderer, scene, camera and the game loop.
  * Part 2: graphics/FPS settings, pause, save state.
  * Part 3: keyboard/mouse input, the player (Shanto) and a follow camera.
+ * Part 4: enemies and the fight (who hits whom, death, win).
  */
 export class Game {
   readonly scene = new THREE.Scene();
@@ -24,6 +28,13 @@ export class Game {
   private readonly sun = new THREE.DirectionalLight("#fff1dd", 2.2);
   private readonly characters: Character[] = [];
   private player: Player | null = null;
+  private readonly enemies: Enemy[] = [];
+  private fightOver = false;
+  private winTimer = 0;
+  /** Called once when Shanto's life reaches 0. */
+  onPlayerDeath: (() => void) | null = null;
+  /** Called once when every enemy is down. */
+  onFightWon: (() => void) | null = null;
   readonly input: Input;
   private readonly cameraRig = new ThirdPersonCamera(this.camera);
   private readonly world = new CollisionWorld();
@@ -146,11 +157,41 @@ export class Game {
   /** Adds the hero. The camera starts right behind him. */
   async addPlayer(player: Player): Promise<void> {
     await player.loadAll();
+    player.setSpawn(player.root.position.clone(), player.root.rotation.y);
     this.scene.add(player.root);
     this.characters.push(player);
     this.player = player;
     this.cameraRig.yaw = player.root.rotation.y + Math.PI;
     this.cameraRig.update(0, player.root.position, true);
+  }
+
+  /** Adds an enemy at a place, facing a direction (radians). */
+  async addEnemy(
+    enemy: Enemy,
+    position: THREE.Vector3,
+    rotY: number,
+  ): Promise<void> {
+    await enemy.loadAll();
+    enemy.setSpawn(position, rotY);
+    this.scene.add(enemy.root);
+    this.characters.push(enemy);
+    this.enemies.push(enemy);
+  }
+
+  get hero(): Player | null {
+    return this.player;
+  }
+
+  /** "Try again": everyone back to the start with full life. */
+  resetFight(): void {
+    this.player?.reset();
+    for (const e of this.enemies) e.reset();
+    this.fightOver = false;
+    this.winTimer = 0;
+    if (this.player) {
+      this.cameraRig.yaw = this.player.root.rotation.y + Math.PI;
+      this.cameraRig.update(0, this.player.root.position, true);
+    }
   }
 
   start(): void {
@@ -175,7 +216,16 @@ export class Game {
       if (this.player) {
         const m = this.input.mouseDelta();
         this.cameraRig.rotate(m.x, m.y, this.input.wheelDelta());
-        this.player.control(dt, this.input, this.cameraRig, this.world);
+        this.player.control(
+          dt,
+          this.input,
+          this.cameraRig,
+          this.world,
+          this.enemies,
+        );
+        for (const e of this.enemies) e.think(dt, this.player, this.world);
+        this.keepApart();
+        this.updateFight(dt);
         this.cameraRig.update(dt, this.player.root.position);
       }
       for (const c of this.characters) c.update(dt);
@@ -183,6 +233,73 @@ export class Game {
     this.input.endFrame();
     this.renderer.render(this.scene, this.camera);
   };
+
+  /** Runs every fighter's timers and checks which punches land. */
+  private updateFight(dt: number): void {
+    const player = this.player!;
+    const fighters: Fighter[] = [player, ...this.enemies];
+    for (const attacker of fighters) {
+      const attack = attacker.combatUpdate(dt);
+      if (!attack) continue;
+      const targets: Fighter[] =
+        attacker === player ? [...this.enemies] : [player];
+      targets.sort(
+        (a, b) =>
+          a.root.position.distanceTo(attacker.root.position) -
+          b.root.position.distanceTo(attacker.root.position),
+      );
+      for (const target of targets) {
+        if (target.isDead) continue;
+        if (
+          target.root.position.distanceTo(attacker.root.position) > attack.range
+        )
+          continue;
+        if (!attacker.isFacing(target.root.position, 0.5)) continue;
+        const result = target.takeHit(attack, attacker);
+        const audio = AudioManager.get();
+        if (result === "blocked") audio.playEffect("block.mp3");
+        else if (result !== "none")
+          audio.playEffect(
+            attack.reaction === "knockdown" ? "kick.mp3" : "punch.mp3",
+          );
+        if (attack.reaction !== "knockdown") break; // a punch hits one man, a kick can hit two
+      }
+    }
+
+    if (this.fightOver) return;
+    if (player.isDead) {
+      this.fightOver = true;
+      this.onPlayerDeath?.();
+    } else if (this.enemies.length > 0 && this.enemies.every((e) => e.isDead)) {
+      this.winTimer += dt;
+      if (this.winTimer > 1.5) {
+        this.fightOver = true;
+        player.health.refill(); // mission done: life full again
+        this.onFightWon?.();
+      }
+    }
+  }
+
+  /** Fighters standing on each other get pushed apart. */
+  private keepApart(): void {
+    const all: Fighter[] = [this.player!, ...this.enemies].filter(
+      (f) => !f.isDead,
+    );
+    const minDist = 0.75;
+    const d = new THREE.Vector3();
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i].root.position;
+        const b = all[j].root.position;
+        d.subVectors(b, a).setY(0);
+        const len = d.length();
+        if (len >= minDist || len < 1e-4) continue;
+        d.multiplyScalar((minDist - len) / len / 2);
+        a.sub(d);
+        b.add(d);
+      }
+    }
+  }
 
   /** The part of the game state that goes into a save file. */
   getSaveState(): Omit<SaveData, "id" | "name" | "savedAt"> {

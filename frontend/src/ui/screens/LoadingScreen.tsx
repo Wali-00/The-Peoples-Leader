@@ -10,6 +10,20 @@ const FILES = [
   "models/animations/walk.json",
   "models/animations/run.json",
   "models/animations/jump.json",
+  // Part 4: fight
+  ...[
+    "fight_idle",
+    "jab",
+    "cross",
+    "hook",
+    "kick",
+    "block",
+    "hit_head",
+    "hit_stomach",
+    "knockdown",
+    "getup",
+  ].map((n) => `models/animations/${n}.json`),
+  ...["punch", "kick", "block", "fall"].map((n) => `audio/sfx/${n}.mp3`),
 ];
 
 const TIPS = [
@@ -25,7 +39,9 @@ export function LoadingScreen() {
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
 
   useEffect(() => {
-    new Preloader(FILES, ["remy"]).run(setProgress).then(() => setReady(true));
+    new Preloader(FILES, ["remy", "ch22", "ch37"])
+      .run(setProgress)
+      .then(() => setReady(true));
   }, []);
 
   // The first click also unlocks sound in the browser, so the menu music can start.

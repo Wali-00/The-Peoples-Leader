@@ -1,49 +1,113 @@
 import * as THREE from "three";
-import { Character, type CharacterOptions } from "./Character";
+import { Fighter, type FighterOptions } from "./Fighter";
+import type { AttackName } from "../combat/attacks";
 import type { Input } from "../engine/Input";
 import type { ThirdPersonCamera } from "../engine/ThirdPersonCamera";
 import type { CollisionWorld } from "../engine/Collision";
 
 type MoveState = "idle" | "walk" | "run" | "jump";
 
+/** Keys for the fight moves (top row or number pad). */
+const ATTACK_KEYS: [string[], AttackName][] = [
+  [["Digit1", "Numpad1"], "jab"],
+  [["Digit2", "Numpad2"], "cross"],
+  [["Digit3", "Numpad3"], "hook"],
+  [["Digit4", "Numpad4"], "kick"],
+];
+const BLOCK_KEYS = ["Digit5", "Numpad5"];
+
+/** Enemies closer than this put Shanto in fighting stance. */
+const FIGHT_RANGE = 6;
+
 /**
  * The hero the player controls (Shanto).
- * Inherits model + animations from Character and adds movement:
- * W A S D walk, Shift run, Space jump. Moves the way the camera looks.
+ * Fighter gives him life, punches, blocking and hit reactions.
+ * This class adds the keyboard: W A S D walk, Shift run, Space jump,
+ * 1 2 3 punches, 4 kick, 5 (hold) block.
  */
-export class Player extends Character {
+export class Player extends Fighter {
   private static readonly WALK_SPEED = 1.9; // metres per second
   private static readonly RUN_SPEED = 5.2;
   private static readonly JUMP_SPEED = 5.0;
   private static readonly GRAVITY = 15;
   private static readonly TURN_SPEED = 12;
-  private static readonly RADIUS = 0.35; // body size for walls
+  static readonly RADIUS = 0.35; // body size for walls
 
   private velocityY = 0;
   private grounded = true;
   private speed = 0;
-  private state: MoveState = "idle";
+  private moveState: MoveState | null = "idle";
+  private inFight = false;
   private readonly forward = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly move = new THREE.Vector3();
 
-  constructor(options: CharacterOptions) {
+  constructor(options: FighterOptions) {
     super(options);
   }
 
   async loadAll(): Promise<void> {
-    await this.load(["idle", "walk", "run", "jump"]);
+    await this.load([
+      "idle",
+      "walk",
+      "run",
+      "jump",
+      "fight_idle",
+      "jab",
+      "cross",
+      "hook",
+      "kick",
+      "block",
+      "hit_head",
+      "hit_stomach",
+      "knockdown",
+      "getup",
+    ]);
     this.play("idle");
   }
 
-  /** Reads the keys, moves Shanto and picks the right animation. */
+  /** Reads the keys, moves Shanto, starts punches and picks the right animation. */
   control(
     dt: number,
     input: Input,
     camera: ThirdPersonCamera,
     world: CollisionWorld,
+    enemies: Fighter[],
   ): void {
-    // 1. Which way do the keys point, relative to the camera?
+    const nearest = this.nearestEnemy(enemies);
+    this.inFight =
+      !!nearest &&
+      nearest.root.position.distanceTo(this.root.position) < FIGHT_RANGE;
+
+    // 1. Fight keys (only on the ground).
+    if (this.grounded) {
+      this.setBlocking(BLOCK_KEYS.some((k) => input.isDown(k)));
+      for (const [keys, attack] of ATTACK_KEYS) {
+        if (!keys.some((k) => input.wasPressed(k))) continue;
+        // Auto-aim: turn to the closest enemy if he is near.
+        if (
+          nearest &&
+          nearest.root.position.distanceTo(this.root.position) < 2.5
+        ) {
+          this.turnTowards(nearest.root.position, 0);
+        }
+        if (this.startAttack(attack)) {
+          this.speed = 0;
+          this.moveState = null;
+        }
+        break;
+      }
+    }
+
+    // 2. Busy (punching, blocking, hurt, on the ground)? Then no walking.
+    if (this.state !== "free") {
+      this.speed = 0;
+      this.applyGravity(dt);
+      world.resolve(this.root.position, Player.RADIUS);
+      return;
+    }
+
+    // 3. Which way do the keys point, relative to the camera?
     camera.forward(this.forward);
     this.right.set(-this.forward.z, 0, this.forward.x);
     this.move.set(0, 0, 0);
@@ -59,7 +123,7 @@ export class Player extends Character {
     const running =
       moving && (input.isDown("ShiftLeft") || input.isDown("ShiftRight"));
 
-    // 2. Speed up / slow down smoothly instead of jumping to full speed.
+    // 4. Speed up / slow down smoothly.
     const target = moving
       ? running
         ? Player.RUN_SPEED
@@ -69,7 +133,6 @@ export class Player extends Character {
 
     if (moving) {
       this.move.normalize();
-      // Turn smoothly to face where we walk.
       const angle = Math.atan2(this.move.x, this.move.z);
       const diff = Math.atan2(
         Math.sin(angle - this.root.rotation.y),
@@ -77,7 +140,6 @@ export class Player extends Character {
       );
       this.root.rotation.y += diff * Math.min(1, Player.TURN_SPEED * dt);
     } else {
-      // keep sliding a tiny bit in the facing direction while stopping
       this.move.set(
         Math.sin(this.root.rotation.y),
         0,
@@ -85,24 +147,16 @@ export class Player extends Character {
       );
     }
     this.root.position.addScaledVector(this.move, this.speed * dt);
-    world.resolve(this.root.position, Player.RADIUS); // walls stop us
+    world.resolve(this.root.position, Player.RADIUS);
 
-    // 3. Jump and gravity.
+    // 5. Jump and gravity.
     if (this.grounded && input.wasPressed("Space")) {
       this.velocityY = Player.JUMP_SPEED;
       this.grounded = false;
     }
-    if (!this.grounded) {
-      this.velocityY -= Player.GRAVITY * dt;
-      this.root.position.y += this.velocityY * dt;
-      if (this.root.position.y <= 0) {
-        this.root.position.y = 0;
-        this.velocityY = 0;
-        this.grounded = true;
-      }
-    }
+    this.applyGravity(dt);
 
-    // 4. Animation follows the state.
+    // 6. Animation follows the state.
     const next: MoveState = !this.grounded
       ? "jump"
       : this.speed > 3.2
@@ -110,16 +164,58 @@ export class Player extends Character {
         : this.speed > 0.3
           ? "walk"
           : "idle";
-    if (next !== this.state) {
-      this.state = next;
+    if (next !== this.moveState) {
+      this.moveState = next;
       if (next === "jump") this.play("jump", 0.1, true);
-      else this.play(next, 0.2);
+      else this.play(next === "idle" ? this.idleClip() : next, 0.2);
+    } else if (next === "idle") {
+      this.play(this.idleClip(), 0.3); // switch stance when enemies come or go
     }
-    // Match leg speed to ground speed so feet do not slide.
-    if (this.state === "walk")
+    if (this.moveState === "walk")
       this.setAnimationSpeed(this.speed / Player.WALK_SPEED);
-    else if (this.state === "run")
+    else if (this.moveState === "run")
       this.setAnimationSpeed(this.speed / Player.RUN_SPEED);
     else this.setAnimationSpeed(1);
+  }
+
+  private applyGravity(dt: number): void {
+    if (this.grounded) return;
+    this.velocityY -= Player.GRAVITY * dt;
+    this.root.position.y += this.velocityY * dt;
+    if (this.root.position.y <= 0) {
+      this.root.position.y = 0;
+      this.velocityY = 0;
+      this.grounded = true;
+    }
+  }
+
+  private idleClip() {
+    return this.inFight ? "fight_idle" : "idle";
+  }
+
+  private nearestEnemy(enemies: Fighter[]): Fighter | null {
+    let best: Fighter | null = null;
+    let bestDist = Infinity;
+    for (const e of enemies) {
+      if (e.isDead) continue;
+      const d = e.root.position.distanceTo(this.root.position);
+      if (d < bestDist) {
+        bestDist = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  protected onFree(): void {
+    this.moveState = null; // the next frame picks idle/walk again
+    this.play(this.idleClip(), 0.2);
+  }
+
+  override reset(): void {
+    this.velocityY = 0;
+    this.grounded = true;
+    this.speed = 0;
+    super.reset();
   }
 }
