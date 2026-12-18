@@ -1,11 +1,14 @@
 package com.peoplesleader.service;
 
-import com.peoplesleader.dto.PlayerRequest;
+import com.peoplesleader.dto.LoginRequest;
 import com.peoplesleader.dto.PlayerResponse;
+import com.peoplesleader.dto.RegisterRequest;
 
 /** What the app can do with players. OOP: interface (abstraction). */
 public interface PlayerService {
-    /** Returns the player with this username, creating it the first time. */
-    PlayerResponse loginOrCreate(PlayerRequest request);
+    /** New account. Fails if the username is taken. */
+    PlayerResponse register(RegisterRequest request);
+    /** Checks username + password. Fails if either is wrong. */
+    PlayerResponse login(LoginRequest request);
     PlayerResponse get(Long id);
 }
