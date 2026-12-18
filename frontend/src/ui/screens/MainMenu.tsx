@@ -6,13 +6,17 @@ import { ExitConfirm } from './ExitConfirm';
 import { LoadGamePanel } from './LoadGamePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { MenuButton } from './MenuButton';
+import { PlayerPanel } from './PlayerPanel';
+import { useAccount } from '../../game/accountStore';
 
 export function MainMenu() {
   const { panel, openPanel, startNewGame } = useUi();
+  const { status, profile, check } = useAccount();
 
   useEffect(() => {
     AudioManager.get().playMusic('intro-dark.mp3');
-  }, []);
+    check(); // is the Spring Boot server running?
+  }, [check]);
 
   return (
     <div className="menu">
@@ -33,13 +37,20 @@ export function MainMenu() {
         <nav className="menu-list">
           <MenuButton bn="নতুন খেলা" en="New Game" onClick={startNewGame} />
           <MenuButton bn="লোড গেম" en="Load Game" onClick={() => openPanel('load')} />
+          <MenuButton bn="প্লেয়ার" en="Player" onClick={() => openPanel('player')} />
           <MenuButton bn="সেটিংস" en="Settings" onClick={() => openPanel('settings')} />
           <MenuButton bn="ক্রেডিট" en="Credits" onClick={() => openPanel('credits')} />
           <MenuButton bn="বের হও" en="Exit" onClick={() => openPanel('exitConfirm')} />
         </nav>
       </div>
 
+      <button className={`account-badge ${status}`} onClick={() => openPanel('player')}>
+        <span className="dot" />
+        {status === 'online' ? (profile ? profile.displayName : 'অনলাইন · লগইন করো') : status === 'offline' ? 'অফলাইন' : '...'}
+      </button>
+
       {panel === 'load' && <LoadGamePanel />}
+      {panel === 'player' && <PlayerPanel />}
       {panel === 'settings' && <SettingsPanel />}
       {panel === 'credits' && <CreditsPanel />}
       {panel === 'exitConfirm' && <ExitConfirm />}

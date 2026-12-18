@@ -8,6 +8,7 @@ export type Panel =
   | "credits"
   | "exitConfirm"
   | "save"
+  | "player"
   | null;
 
 interface UiState {
