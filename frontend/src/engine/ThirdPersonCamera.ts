@@ -43,6 +43,15 @@ export class ThirdPersonCamera {
     );
   }
 
+  /** The story turns the camera gently to an angle and distance. */
+  guide(yaw: number, pitch: number, distance: number, dt: number): void {
+    const k = 1 - Math.exp(-3.2 * dt);
+    const off = yaw - this.yaw;
+    this.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * k;
+    this.pitch += (pitch - this.pitch) * k;
+    this.distance += (distance - this.distance) * k;
+  }
+
   /** Moves the camera smoothly toward its place behind the target. */
   update(dt: number, target: THREE.Vector3, snap = false): void {
     this.focus.set(target.x, target.y + ThirdPersonCamera.HEIGHT, target.z);

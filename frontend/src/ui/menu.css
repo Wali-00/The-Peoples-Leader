@@ -440,13 +440,14 @@
 }
 .click-hint {
   position: fixed;
-  top: 45%;
+  bottom: 62px;
   left: 50%;
   transform: translateX(-50%);
   color: #fff;
-  font-size: 20px;
+  font-family: "Hind Siliguri", sans-serif;
+  font-size: 17px;
   background: rgba(0, 0, 0, 0.55);
-  padding: 10px 22px;
+  padding: 8px 20px;
   border-radius: 8px;
   pointer-events: none;
   animation: pulse 2s infinite;
@@ -759,4 +760,102 @@
 }
 .tutorial b {
   color: var(--gold-soft);
+}
+
+/* The world is frozen: press this key */
+.key-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 22px;
+  padding: 0 4vw 5vh;
+  background:
+    linear-gradient(transparent 62%, rgba(0, 0, 0, 0.8)),
+    radial-gradient(ellipse at 50% 45%, transparent 50%, rgba(0, 0, 0, 0.6));
+  color: #fff;
+  font-family: "Hind Siliguri", sans-serif;
+  text-shadow: 0 2px 8px #000;
+  pointer-events: none;
+  animation: fade-in 0.18s ease-out;
+}
+.key-prompt-title {
+  color: var(--gold-soft);
+  font-size: clamp(18px, 1.8vw, 26px);
+  font-weight: 600;
+}
+.key-prompt-words {
+  min-height: clamp(76px, 12vh, 116px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.key-prompt-key {
+  flex: none;
+  width: clamp(76px, 12vh, 116px);
+  height: clamp(76px, 12vh, 116px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--gold);
+  border-bottom-width: 9px;
+  border-radius: 16px;
+  background: rgba(20, 14, 6, 0.88);
+  font-size: clamp(44px, 7.4vh, 70px);
+  font-weight: 700;
+  line-height: 1;
+  animation: key-press 0.95s ease-in-out infinite;
+}
+.key-prompt-text {
+  font-size: clamp(20px, 2.2vw, 32px);
+  font-weight: 600;
+}
+@keyframes key-press {
+  50% {
+    transform: translateY(6px);
+    border-bottom-width: 3px;
+    box-shadow: 0 0 34px rgba(230, 194, 90, 0.75);
+  }
+}
+
+/* The short scene after the fight */
+.film-bars::before,
+.film-bars::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  height: 0;
+  background: #000;
+  transition: height 0.5s;
+}
+.film-bars::before {
+  top: 0;
+}
+.film-bars::after {
+  bottom: 0;
+}
+.film-bars.on::before,
+.film-bars.on::after {
+  height: 10vh;
+}
+.game-line {
+  position: fixed;
+  bottom: 12.5vh;
+  z-index: 7;
+}
+.film-black {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s;
+}
+.film-black.on {
+  opacity: 1;
 }

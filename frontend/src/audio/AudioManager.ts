@@ -15,6 +15,7 @@ export class AudioManager {
 
   private music: HTMLAudioElement | null = null;
   private musicSrc = "";
+  private voice: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
   private readonly effects = new Map<string, HTMLAudioElement>();
   private settings: Settings;
@@ -26,6 +27,7 @@ export class AudioManager {
     manager.subscribe((s) => {
       this.settings = s;
       if (this.music) this.music.volume = this.volume("music");
+      if (this.voice) this.voice.volume = this.volume("voice");
     });
   }
 
@@ -50,6 +52,26 @@ export class AudioManager {
     this.music?.pause();
     this.music = null;
     this.musicSrc = "";
+  }
+
+  /** Someone speaks: a file from public/audio/voice/. Only one voice at a time. */
+  playVoice(file: string): void {
+    this.stopVoice();
+    this.voice = new Audio(`${this.base}audio/voice/${file}`);
+    this.voice.volume = this.volume("voice");
+    this.voice.play().catch(() => {});
+  }
+
+  /** Holds the voice while the game is paused. */
+  pauseVoice(paused: boolean): void {
+    if (!this.voice || this.voice.ended) return;
+    if (paused) this.voice.pause();
+    else this.voice.play().catch(() => {});
+  }
+
+  stopVoice(): void {
+    this.voice?.pause();
+    this.voice = null;
   }
 
   /** Plays a short sound file from public/audio/sfx/ (punch, kick...) at the Effects volume. */

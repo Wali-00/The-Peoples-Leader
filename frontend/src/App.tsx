@@ -6,7 +6,7 @@ import { GameView } from "./ui/screens/GameView";
 import { GoodbyeScreen } from "./ui/screens/ExitConfirm";
 import "./ui/menu.css";
 
-/** Picks which screen to show: loading → menu → film, or a loaded game. */
+/** Picks which screen to show: loading → menu → film → game. */
 export default function App() {
   const screen = useUi((s) => s.screen);
   const pendingSave = useUi((s) => s.pendingSave);

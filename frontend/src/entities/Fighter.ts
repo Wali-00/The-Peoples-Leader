@@ -9,6 +9,7 @@ import {
   type AttackInfo,
   type AttackName,
 } from "../combat/attacks";
+import { DEATHS, DEATH_SPEED, type Death } from "../combat/falling";
 import { AudioManager } from "../audio/AudioManager";
 
 /** What a fighter is busy with right now. */
@@ -23,10 +24,17 @@ export type CombatState =
 
 export interface FighterOptions extends CharacterOptions {
   maxHealth?: number;
+  /** His own way to fall when his life is over. */
+  death?: keyof typeof DEATHS;
 }
 
 /** Hit reaction and knock-down animations play this much faster. */
 const REACT_SPEED = 1.4;
+/** Seconds into the knock-down animation: his back hits the ground, he starts to rise. */
+const KNOCKDOWN_LANDS = 1.1;
+const KNOCKDOWN_ENDS = 1.75;
+/** A punch may carry the attacker this far forward, so the fist really lands. */
+const LONGEST_STEP = 0.7;
 
 /**
  * Anyone who can fight: the hero and the enemies.
@@ -42,6 +50,14 @@ export abstract class Fighter extends Character {
   private attack: AttackInfo | null = null;
   private hitAt = 0;
   private hitDone = false;
+  /** Who the current punch is meant for. */
+  private target: Fighter | null = null;
+  private readonly death: Death;
+  /** When the falling body reaches the ground (Infinity = not falling). */
+  private landsAt = Infinity;
+  private fallYaw = 0;
+  /** Called when a falling body hits the ground, with the place. */
+  onLanded: ((x: number, z: number) => void) | null = null;
   private readonly spawn = new THREE.Vector3();
   private spawnRotY = 0;
   private readonly tmp = new THREE.Vector3();
@@ -49,6 +65,7 @@ export abstract class Fighter extends Character {
   constructor(options: FighterOptions) {
     super(options);
     this.health = new Health(options.maxHealth ?? 100);
+    this.death = DEATHS[options.death ?? "backward"];
   }
 
   /** Remembers where the fighter starts, for "try again". */
@@ -72,22 +89,44 @@ export abstract class Fighter extends Character {
     return this.combat === "free" || this.combat === "blocking";
   }
 
-  /** Starts a punch or kick. Returns false if busy. */
-  protected startAttack(name: AttackName): boolean {
+  /** Animations this fighter needs besides his own moves. */
+  protected get deathClip() {
+    return this.death.clip;
+  }
+
+  /** Seconds until the punch he is throwing lands (Infinity = none on its way). */
+  get timeToHit(): number {
+    return this.combat === "attacking" && !this.hitDone
+      ? this.hitAt - this.timer
+      : Infinity;
+  }
+
+  /**
+   * Starts a punch or kick. Returns false if busy.
+   * target = whoever it is for: he steps in until the fist can reach.
+   * landsIn = hit after this many seconds, skipping the start of the swing.
+   */
+  startAttack(
+    name: AttackName,
+    target: Fighter | null = null,
+    landsIn = Infinity,
+  ): boolean {
     if (!this.canAct) return false;
     const info = ATTACKS[name];
     this.combat = "attacking";
     this.attack = info;
     this.timer = 0;
-    this.hitAt = info.hitTime / ATTACK_SPEED;
+    this.target = target;
+    this.hitAt = Math.min(landsIn, info.hitTime / ATTACK_SPEED);
     this.stateEnd = this.hitAt + RECOVER_TIME;
     this.hitDone = false;
     this.play(info.clip, 0.08, true, true);
+    this.setAnimationTime(info.hitTime - this.hitAt * ATTACK_SPEED);
     this.setAnimationSpeed(ATTACK_SPEED);
     return true;
   }
 
-  protected setBlocking(on: boolean): void {
+  setBlocking(on: boolean): void {
     if (on && this.combat === "free") {
       this.combat = "blocking";
       this.play("block", 0.1, true);
@@ -120,12 +159,16 @@ export abstract class Fighter extends Character {
       pos.x - this.root.position.x,
       pos.z - this.root.position.z,
     );
-    const diff = Math.atan2(
-      Math.sin(angle - this.root.rotation.y),
-      Math.cos(angle - this.root.rotation.y),
+    this.turnToYaw(
+      angle,
+      turnRate === Infinity ? 1 : Math.min(1, turnRate * dt),
     );
-    const amount = turnRate === Infinity ? 1 : Math.min(1, turnRate * dt);
-    this.root.rotation.y += diff * amount;
+  }
+
+  /** Turns by a part (0..1) of the way to an angle, the short way round. */
+  private turnToYaw(yaw: number, part: number): void {
+    const off = yaw - this.root.rotation.y;
+    this.root.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * part;
   }
 
   /**
@@ -174,8 +217,8 @@ export abstract class Fighter extends Character {
     if (info.reaction === "knockdown") {
       this.combat = "down";
       this.play("knockdown", 0.08, true, true);
-      this.stateEnd = this.clipDuration("knockdown") / REACT_SPEED;
-      AudioManager.get().playEffect("fall.mp3", 0.8);
+      this.stateEnd = KNOCKDOWN_ENDS / REACT_SPEED;
+      this.landsAt = KNOCKDOWN_LANDS / REACT_SPEED;
     } else {
       this.combat = "hurt";
       const clip = info.reaction === "head" ? "hit_head" : "hit_stomach";
@@ -189,10 +232,39 @@ export abstract class Fighter extends Character {
   protected die(): void {
     this.combat = "dead";
     this.attack = null;
-    this.play("knockdown", 0.08, true, true);
-    this.setAnimationSpeed(1.2);
-    AudioManager.get().playEffect("fall.mp3");
+    this.timer = 0;
+    this.fallYaw = this.root.rotation.y;
+    this.landsAt = this.death.landsAt / DEATH_SPEED;
+    this.play(this.death.clip, 0.12, true, true);
+    this.setAnimationSpeed(DEATH_SPEED);
     this.onDeath();
+  }
+
+  /** How far and in which direction he falls when he dies. */
+  get fall(): Death {
+    return this.death;
+  }
+
+  /** The blow turns a dying man this way while he goes down. */
+  fallFacing(yaw: number): void {
+    this.fallYaw = yaw;
+  }
+
+  /** Where a dying man will lie, known as soon as he starts to fall. */
+  landingPoints(): THREE.Vector3[] {
+    const s = Math.sin(this.fallYaw);
+    const c = Math.cos(this.fallYaw);
+    return [0, 0.35, 0.7, 1].map((part) => {
+      const reach = this.death.reach * part;
+      return new THREE.Vector3(s * reach, 0, c * reach).add(this.root.position);
+    });
+  }
+
+  /** Where a lying body is, from head to feet, so others can walk around it. */
+  bodyPoints(): THREE.Vector3[] {
+    return ["Head", "Hips", "LeftFoot", "RightFoot"].map((b) =>
+      this.pose.worldPosition(b).setY(0),
+    );
   }
 
   /**
@@ -201,8 +273,10 @@ export abstract class Fighter extends Character {
    */
   combatUpdate(dt: number): AttackInfo | null {
     this.timer += dt;
+    if (this.timer >= this.landsAt) this.land();
     switch (this.combat) {
       case "attacking":
+        this.stepIn(dt);
         if (this.attack && !this.hitDone && this.timer >= this.hitAt) {
           this.hitDone = true;
           return this.attack;
@@ -216,7 +290,7 @@ export abstract class Fighter extends Character {
         if (this.timer >= this.stateEnd) {
           this.combat = "gettingUp";
           this.timer = 0;
-          this.play("getup", 0.15, true, true);
+          this.play("getup", 0.3, true, true);
           this.setAnimationSpeed(REACT_SPEED);
           this.stateEnd = this.clipDuration("getup") / REACT_SPEED;
         }
@@ -224,8 +298,33 @@ export abstract class Fighter extends Character {
       case "gettingUp":
         if (this.timer >= this.stateEnd) this.becomeFree();
         break;
+      case "dead":
+        if (this.timer < 1) this.turnToYaw(this.fallYaw, 1 - Math.exp(-6 * dt));
+        break;
     }
     return null;
+  }
+
+  /** The body hits the ground: a thud, and dust. */
+  private land(): void {
+    this.landsAt = Infinity;
+    AudioManager.get().playEffect("fall.mp3", this.isDead ? 1 : 0.8);
+    const hips = this.pose.worldPosition("Hips");
+    this.onLanded?.(hips.x, hips.z);
+  }
+
+  /** Moves in during the swing, so the fist reaches him instead of the air. */
+  private stepIn(dt: number): void {
+    const left = this.hitAt - this.timer;
+    if (!this.target || !this.attack || this.hitDone || dt <= 0) return;
+    this.tmp
+      .subVectors(this.target.root.position, this.root.position)
+      .setY(0);
+    const distance = this.tmp.length();
+    const missing = distance - this.attack.contact;
+    if (missing <= 0 || missing > LONGEST_STEP) return;
+    const part = dt / Math.max(dt, left + dt);
+    this.root.position.addScaledVector(this.tmp, (missing * part) / distance);
   }
 
   private becomeFree(): void {
@@ -240,6 +339,7 @@ export abstract class Fighter extends Character {
     this.root.position.copy(this.spawn);
     this.root.rotation.y = this.spawnRotY;
     this.health.refill();
+    this.landsAt = Infinity;
     this.becomeFree();
   }
 

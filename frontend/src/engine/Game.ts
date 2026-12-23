@@ -16,13 +16,19 @@ import {
   type Settings,
 } from "../game/SettingsManager";
 import type { SaveData } from "../game/SaveManager";
+import type { Director } from "../game/story";
+import { fallFacing } from "../combat/falling";
+
+/** Nobody steps closer than this to a man lying on the ground, in metres. */
+const BODY_ROOM = 0.45;
 
 /**
  * Owns the 3D renderer, scene, camera and the game loop.
  * Part 2: graphics/FPS settings, pause, save state.
  * Part 3: keyboard/mouse input, the player (Shanto) and a follow camera.
  * Part 4: enemies and the fight (who hits whom, death, win).
- * Mission 1: the village, and goons who come in waves.
+ * Mission 1: the village. A Director (the tutorial) can stop time, hold the
+ * hero and take over the camera.
  */
 export class Game {
   readonly scene = new THREE.Scene();
@@ -34,25 +40,21 @@ export class Game {
   private readonly characters: Character[] = [];
   private player: Player | null = null;
   private readonly enemies: Enemy[] = [];
-  private fightOver = false;
-  private winTimer = 0;
-  /** The group of goons that is fighting now (0 = first). */
-  private wave = 0;
-  private readonly waveOf = new Map<Enemy, number>();
-  /** Called when the next group joins the fight. */
-  onWave: ((wave: number) => void) | null = null;
+  /** Tells the story: lessons and small scenes. */
+  director: Director | null = null;
   /** Called once when Shanto's life reaches 0. */
   onPlayerDeath: (() => void) | null = null;
-  /** Called once when every enemy is down. */
-  onFightWon: (() => void) | null = null;
   readonly input: Input;
-  private readonly cameraRig = new ThirdPersonCamera(this.camera);
-  private readonly world = new CollisionWorld();
+  readonly cameraRig = new ThirdPersonCamera(this.camera);
+  /** What the camera looks at while the story guides it; else it follows Shanto. */
+  readonly cameraTarget = new THREE.Vector3();
+  readonly world = new CollisionWorld();
   private readonly unsubscribe: () => void;
   private lastTime = 0;
   private lastFrame = 0;
   private fpsLimit = 60;
   private paused = false;
+  private heroFell = false;
   /** Drops below 1 by itself when the computer cannot keep up. */
   private renderScale = 1;
   private slowTime = 0;
@@ -123,50 +125,58 @@ export class Game {
   async addPlayer(player: Player): Promise<void> {
     await player.loadAll();
     player.setSpawn(player.root.position.clone(), player.root.rotation.y);
-    this.scene.add(player.root);
-    this.characters.push(player);
+    this.addFighter(player);
     this.player = player;
-    this.cameraRig.yaw = player.root.rotation.y + Math.PI;
-    this.cameraRig.update(0, player.root.position, true);
+    this.cameraBehindHero();
   }
 
-  /** Adds an enemy at a place, facing a direction (radians). */
+  /** Adds an enemy at a place, facing a direction (radians). He only watches at first. */
   async addEnemy(
     enemy: Enemy,
     position: THREE.Vector3,
     rotY: number,
-    wave = 0,
   ): Promise<void> {
     await enemy.loadAll();
     enemy.setSpawn(position, rotY);
-    this.scene.add(enemy.root);
-    this.characters.push(enemy);
+    this.addFighter(enemy);
     this.enemies.push(enemy);
-    this.waveOf.set(enemy, wave);
-    enemy.setActive(wave <= this.wave);
+    enemy.setOrders("watch");
+  }
+
+  private addFighter(fighter: Fighter): void {
+    fighter.onLanded = (x, z) => this.village?.dust.puff(x, z, 2.4);
+    this.scene.add(fighter.root);
+    this.characters.push(fighter);
   }
 
   get hero(): Player | null {
     return this.player;
   }
 
-  /** "Try again": everyone back to the start with full life. */
-  resetFight(): void {
-    this.player?.reset();
-    for (const e of this.enemies) e.reset();
-    this.startWave(0);
-    this.fightOver = false;
-    this.winTimer = 0;
-    if (this.player) {
-      this.cameraRig.yaw = this.player.root.rotation.y + Math.PI;
-      this.cameraRig.update(0, this.player.root.position, true);
-    }
+  /** Puts the camera at its usual place at once. */
+  cameraBehindHero(): void {
+    if (!this.player) return;
+    this.cameraTarget.copy(this.player.root.position);
+    this.cameraRig.yaw = this.player.root.rotation.y + Math.PI;
+    this.cameraRig.update(0, this.cameraTarget, true);
   }
 
-  private startWave(wave: number): void {
-    this.wave = wave;
-    for (const e of this.enemies) e.setActive(this.waveOf.get(e)! <= wave);
-    this.onWave?.(wave);
+  /** Camera angle in degrees: smaller = closer picture. */
+  setLens(fov: number): void {
+    if (this.camera.fov === fov) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.village?.dust.setView(this.renderer.domElement.height, fov);
+  }
+
+  /** Sharp shadows where a film scene looks. */
+  focusPicture(at: THREE.Vector3): void {
+    this.village?.focus(at);
+  }
+
+  /** Everybody lying on the ground, as points from head to feet. */
+  fallenBodies(): THREE.Vector3[] {
+    return this.enemies.filter((e) => e.isDead).flatMap((e) => e.bodyPoints());
   }
 
   /** Prepares every shader before the first picture, so the start does not stutter. */
@@ -208,30 +218,47 @@ export class Game {
     // Cap dt so a hidden tab does not make everything jump when it comes back.
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
-    if (!this.paused) {
-      if (this.player) {
-        this.keepSmooth(dt);
-        const m = this.input.mouseDelta();
-        this.cameraRig.rotate(m.x, m.y, this.input.wheelDelta());
-        this.player.control(
+    if (!this.paused) this.step(dt);
+    this.input.endFrame();
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  /** One frame of the game. realDt = seconds on the player's clock. */
+  private step(realDt: number): void {
+    const player = this.player;
+    const director = this.director;
+    director?.update(realDt);
+    const dt = realDt * (director?.timeSpeed ?? 1);
+    if (player) {
+      this.keepSmooth(realDt);
+      const mouse = this.input.mouseDelta();
+      if (!director?.holdsHero) {
+        this.cameraRig.rotate(mouse.x, mouse.y, this.input.wheelDelta());
+        player.control(
           dt,
           this.input,
           this.cameraRig,
           this.world,
-          this.enemies,
+          this.enemies.filter((e) => e.isInFight),
         );
-        for (const e of this.enemies) e.think(dt, this.player, this.world);
-        this.keepApart();
-        this.updateFight(dt);
-        this.cameraRig.update(dt, this.player.root.position);
       }
-      for (const c of this.characters) this.updateCharacter(c, dt);
-      if (this.player) this.village?.focus(this.player.root.position);
-      this.village?.update(dt, this.camera);
+      for (const e of this.enemies) e.think(dt, player, this.world);
+      this.keepApart();
+      this.updateFight(dt);
     }
-    this.input.endFrame();
-    this.renderer.render(this.scene, this.camera);
-  };
+    for (const c of this.characters) this.updateCharacter(c, dt);
+    director?.finish(realDt);
+    if (player && !director?.holdsCamera) {
+      if (!director?.holdsHero) {
+        // glide back to Shanto after the story let go of the camera
+        const k = 1 - Math.exp(-25 * realDt);
+        this.cameraTarget.lerp(player.root.position, k);
+      }
+      this.cameraRig.update(realDt, this.cameraTarget);
+      this.village?.focus(player.root.position);
+    }
+    this.village?.update(dt, this.camera);
+  }
 
   /** Moves the body and raises dust where feet or a falling man hit the ground. */
   private updateCharacter(c: Character, dt: number): void {
@@ -249,12 +276,13 @@ export class Game {
   /** Runs every fighter's timers and checks which punches land. */
   private updateFight(dt: number): void {
     const player = this.player!;
-    const fighters: Fighter[] = [player, ...this.enemies];
+    const inFight = this.enemies.filter((e) => e.isInFight || e.isDead);
+    const fighters: Fighter[] = [player, ...inFight];
     for (const attacker of fighters) {
       const attack = attacker.combatUpdate(dt);
       if (!attack) continue;
       const targets: Fighter[] =
-        attacker === player ? [...this.enemies] : [player];
+        attacker === player ? [...inFight] : [player];
       targets.sort(
         (a, b) =>
           a.root.position.distanceTo(attacker.root.position) -
@@ -274,40 +302,43 @@ export class Game {
           audio.playEffect(
             attack.reaction === "knockdown" ? "kick.mp3" : "punch.mp3",
           );
-        if (result === "killed" || attack.reaction === "knockdown") {
-          const at = target.root.position;
-          this.village?.dust.puff(at.x, at.z, 2);
-        }
+        if (result === "killed") this.chooseFall(target, attacker);
         if (attack.reaction !== "knockdown") break; // a punch hits one man, a kick can hit two
       }
     }
 
-    if (this.fightOver) return;
-    if (player.isDead) {
-      this.fightOver = true;
-      this.onPlayerDeath?.();
-    } else if (
-      this.enemies.some((e) => !e.isActive) &&
-      this.enemies.every((e) => !e.isActive || e.isDead)
-    ) {
-      this.startWave(this.wave + 1);
-    } else if (this.enemies.length > 0 && this.enemies.every((e) => e.isDead)) {
-      this.winTimer += dt;
-      if (this.winTimer > 1.5) {
-        this.fightOver = true;
-        player.health.refill(); // mission done: life full again
-        this.onFightWon?.();
-      }
-    }
+    if (player.isDead && !this.heroFell) this.onPlayerDeath?.();
+    this.heroFell = player.isDead;
   }
 
-  /** Fighters standing on each other get pushed apart. */
+  /** A dying man falls into free space, not through somebody. */
+  private chooseFall(victim: Fighter, attacker: Fighter): void {
+    const others = [this.player!, ...this.enemies].filter((f) => f !== victim);
+    victim.fallFacing(
+      fallFacing(
+        victim.root.position,
+        attacker.root.position,
+        victim.fall,
+        others.flatMap((f) => (f.isDead ? f.landingPoints() : [f.root.position])),
+      ),
+    );
+  }
+
+  /** Fighters standing on each other get pushed apart, and nobody walks through a body. */
   private keepApart(): void {
     const all: Fighter[] = [this.player!, ...this.enemies].filter(
       (f) => !f.isDead,
     );
     const minDist = 0.75;
     const d = new THREE.Vector3();
+    for (const p of this.fallenBodies()) {
+      for (const f of all) {
+        d.subVectors(f.root.position, p).setY(0);
+        const len = d.length();
+        if (len >= BODY_ROOM || len < 1e-4) continue;
+        f.root.position.addScaledVector(d, (BODY_ROOM - len) / len);
+      }
+    }
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i].root.position;
@@ -337,17 +368,13 @@ export class Game {
     };
   }
 
-  /** Puts the game back to how it was when the save was made. */
+  /**
+   * Puts the game back to the mission of the save. A mission starts from its
+   * beginning, so the place where Shanto stood is not used.
+   */
   loadSaveState(save: SaveData): void {
     this.chapter = save.chapter;
     this.mission = save.mission;
-    const p = this.player?.root;
-    if (p) {
-      p.position.set(save.player.x, save.player.y, save.player.z);
-      p.rotation.y = save.player.rotY;
-      this.cameraRig.yaw = p.rotation.y + Math.PI;
-      this.cameraRig.update(0, p.position, true);
-    }
   }
 
   private resize = (): void => {

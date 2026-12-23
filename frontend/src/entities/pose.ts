@@ -151,6 +151,15 @@ export class Pose {
     this.bone(`${side}Hand`).updateMatrixWorld(true);
   }
 
+  /** A fist with the first finger stretched out. */
+  pointFinger(side: Side, weight = 1): void {
+    this.curlFingers(side, 0.95, weight);
+    for (let i = 1; i <= 3; i++) {
+      const b = this.bone(`${side}HandIndex${i}`);
+      b.quaternion.slerp(b.userData.restQ as THREE.Quaternion, weight);
+    }
+  }
+
   /** Call once while the model is in its rest pose. */
   rememberRest(): void {
     for (const b of this.bones.values())
