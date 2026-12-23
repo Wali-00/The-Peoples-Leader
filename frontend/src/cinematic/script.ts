@@ -1,0 +1,109 @@
+import type { CharacterId } from "../engine/AssetLoader";
+
+/** The spoken lines of the opening film, in seconds from its start. */
+export interface Line {
+  voice:
+    | "farmer"
+    | "boss"
+    | "threat"
+    | "shanto1"
+    | "goon3"
+    | "shanto2"
+    | "goon4";
+  who: CharacterId;
+  start: number;
+  length: number;
+  name: string;
+  text: string;
+}
+
+export const FILM_LENGTH = 56;
+
+export const LINES: Line[] = [
+  {
+    voice: "farmer",
+    who: "farmer",
+    start: 7.6,
+    length: 9.56,
+    name: "কৃষক",
+    text: "বাবা, আমি খুব গরিব মানুষ। তোমরা আমার এই জমিটা ছাইড়া দাও। এই জমি গেলে আমি না খাইয়া মইরা যামু, বাবা…",
+  },
+  {
+    voice: "boss",
+    who: "goon1",
+    start: 17.7,
+    length: 3.47,
+    name: "গুন্ডা",
+    text: "কিছু করার নাই, চাচা। উপর থেকে অর্ডার আছে।",
+  },
+  {
+    voice: "threat",
+    who: "goon2",
+    start: 21.6,
+    length: 4.21,
+    name: "গুন্ডা",
+    text: "এই বুইড়া! সইরা যা এইখান থেইকা! নাইলে কিন্তু মইরা যাবি!",
+  },
+  {
+    voice: "shanto1",
+    who: "shanto",
+    start: 36.4,
+    length: 3.32,
+    name: "শান্ত",
+    text: "এখানে কী হচ্ছে? আপনারা ওনাকে হুমকি দিচ্ছেন কেন?",
+  },
+  {
+    voice: "goon3",
+    who: "goon3",
+    start: 41,
+    length: 2.93,
+    name: "গুন্ডা",
+    text: "তুই কে রে? তোর এত কিছু জানা লাগবো কেন?",
+  },
+  {
+    voice: "shanto2",
+    who: "shanto",
+    start: 44.5,
+    length: 3.4,
+    name: "শান্ত",
+    text: "একজন বৃদ্ধ মানুষের সাথে আপনারা এমন করতে পারেন না!",
+  },
+  {
+    voice: "goon4",
+    who: "goon4",
+    start: 48.4,
+    length: 2.35,
+    name: "গুন্ডা",
+    text: "তুই এত বেশি কথা বলিস কেন, হ্যাঁ?",
+  },
+];
+
+/** The line being spoken at a moment, for subtitles. */
+export function lineAt(time: number): Line | null {
+  return (
+    LINES.find((l) => time >= l.start && time < l.start + l.length + 0.25) ??
+    null
+  );
+}
+
+/** Where everyone stands when the film ends and the fight begins: x, z, facing. */
+export const FIGHT_PLACES: Record<
+  | "shanto"
+  | "farmer"
+  | "goon1"
+  | "goon2"
+  | "goon3"
+  | "goon4"
+  | "goon5"
+  | "goon6",
+  [x: number, z: number, turn: number]
+> = {
+  shanto: [2.5, -2.3, 0.95],
+  farmer: [9.2, 0.4, -1.75],
+  goon1: [5.4, 0.2, -2.3],
+  goon2: [5.9, 1.9, -2.4],
+  goon3: [4.15, -1.2, -2.15],
+  goon4: [4.2, 0.9, -2.65],
+  goon5: [6.5, -1.9, -1.7],
+  goon6: [4.3, -2.9, -1.25],
+};

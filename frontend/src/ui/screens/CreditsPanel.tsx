@@ -15,7 +15,10 @@ export function CreditsPanel() {
         <h3>মিউজিক · Music</h3>
         <div className="credit-small">"Dark" by Paulyudin (Pixabay)</div>
         <h3>ক্যারেক্টার ও অ্যানিমেশন · Characters</h3>
-        <div className="credit-small">Mixamo (Adobe)</div>
+        <div className="credit-small">MakeHuman (CC0): মানুষ ও পোশাক</div>
+        <div className="credit-small">Mixamo (Adobe): অ্যানিমেশন</div>
+        <h3>ওপেনিং ভিডিওর ভয়েস · Voices</h3>
+        <div className="credit-small">ElevenLabs</div>
         <div className="credit-small">AOOP Project · United International University</div>
       </div>
     </Panel>

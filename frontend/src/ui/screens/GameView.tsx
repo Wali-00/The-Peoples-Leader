@@ -2,26 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Game } from "../../engine/Game";
 import { Player } from "../../entities/Player";
+import { Character } from "../../entities/Character";
 import { Enemy } from "../../entities/Enemy";
 import { AudioManager } from "../../audio/AudioManager";
+import { FIGHT_PLACES } from "../../cinematic/script";
+import { GOONS, LESSONS } from "../../game/openingFight";
 import { useUi } from "../uiStore";
 import { PauseMenu } from "./PauseMenu";
 import { HealthBar } from "./HealthBar";
 import { MenuButton } from "./MenuButton";
-
-/** Practice goons for Part 4. The real six come with Mission 1. */
-const PRACTICE_ENEMIES = [
-  {
-    name: "গুন্ডা ১",
-    model: "ch22" as const,
-    at: new THREE.Vector3(-1.4, 0, 5),
-  },
-  {
-    name: "গুন্ডা ২",
-    model: "ch37" as const,
-    at: new THREE.Vector3(1.6, 0, 6.5),
-  },
-];
 
 /** Shows the 3D game. Click to control with the mouse; Esc opens the pause menu. */
 export function GameView() {
@@ -31,9 +20,12 @@ export function GameView() {
   const [mouseLocked, setMouseLocked] = useState(false);
   const [life, setLife] = useState({ value: 100, max: 100 });
   const [dead, setDead] = useState(false);
+  const [won, setWon] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [lesson, setLesson] = useState<number | null>(null);
 
   useEffect(() => {
-    AudioManager.get().stopMusic();
+    AudioManager.get().playMusic("village-field.mp3"); // wind and birds
     const game = new Game(mountRef.current!);
     gameRef.current = game;
     let unsubscribe = () => {};
@@ -42,49 +34,60 @@ export function GameView() {
       setDead(true);
       document.exitPointerLock?.();
     };
+    game.onWave = setLesson;
     game.onFightWon = () => {
-      useUi
-        .getState()
-        .showToast("জিতেছ! লাইফ আবার পূর্ণ। ৩ সেকেন্ড পর আবার অনুশীলন।");
-      setTimeout(() => gameRef.current?.resetFight(), 3000);
+      setLesson(null);
+      setWon(true);
     };
 
-    const shanto = new Player({
-      model: "remy",
-      name: "Shanto",
-      height: 1.77,
-      hairColor: "#17120e",
-      maxHealth: 100,
-    });
-    game
-      .addPlayer(shanto)
-      .then(async () => {
-        unsubscribe = shanto.health.subscribe((value, max) =>
-          setLife({ value, max }),
-        );
-        for (const e of PRACTICE_ENEMIES) {
-          await game.addEnemy(
-            new Enemy({
-              model: e.model,
-              name: e.name,
-              height: 1.8,
-              maxHealth: 60,
-            }),
-            e.at,
-            Math.PI,
-          );
-        }
-        // If the player chose a save in Load Game, put the world back to it.
-        const save = useUi.getState().pendingSave;
-        if (save) {
-          game.loadSaveState(save);
-          useUi.getState().showToast(`লোড হয়েছে: ${save.name}`);
-        }
-      })
-      .catch((e) => console.error("Player load failed", e));
+    const place = (who: keyof typeof FIGHT_PLACES) => {
+      const [x, z, turn] = FIGHT_PLACES[who];
+      return { position: new THREE.Vector3(x, 0, z), turn };
+    };
+    const buildScene = async () => {
+      await game.loadWorld();
+      const shanto = new Player({
+        model: "shanto",
+        name: "Shanto",
+        height: 1.77,
+        maxHealth: 100,
+        position: place("shanto").position,
+      });
+      shanto.root.rotation.y = place("shanto").turn;
+      const farmer = new Character({
+        model: "farmer",
+        name: "কৃষক",
+        height: 1.62,
+        position: place("farmer").position,
+      });
+      farmer.root.rotation.y = place("farmer").turn;
+      await game.addCharacter(farmer);
+      farmer.setFace("browSad", 1);
+      for (const g of GOONS) {
+        const { position, turn } = place(g.place);
+        const enemy = new Enemy(g.options);
+        await game.addEnemy(enemy, position, turn, g.wave);
+        enemy.setFace("browDown", 0.8);
+      }
+      await game.addPlayer(shanto);
+      unsubscribe = shanto.health.subscribe((value, max) =>
+        setLife({ value, max }),
+      );
+      // If the player chose a save in Load Game, put the world back to it.
+      const save = useUi.getState().pendingSave;
+      if (save) {
+        game.loadSaveState(save);
+        useUi.getState().showToast(`লোড হয়েছে: ${save.name}`);
+      }
+      await game.warmUp();
+      setLesson(0);
+      setReady(true);
+    };
+    buildScene().catch((e) => console.error("Game world failed to load", e));
     game.start();
     return () => {
       unsubscribe();
+      AudioManager.get().stopMusic();
       game.dispose();
       gameRef.current = null;
     };
@@ -129,6 +132,7 @@ export function GameView() {
 
   const tryAgain = () => {
     setDead(false);
+    setWon(false);
     gameRef.current?.resetFight();
     gameRef.current?.input.lockMouse();
   };
@@ -137,7 +141,19 @@ export function GameView() {
     <>
       <div ref={mountRef} className="game-canvas" />
       <HealthBar name="শান্ত" value={life.value} max={life.max} />
-      {!mouseLocked && !paused && !dead && (
+      {ready && lesson !== null && !dead && !paused && (
+        <div className="tutorial" key={lesson}>
+          {LESSONS[lesson].map((part, i) =>
+            i % 2 ? <b key={i}>{part}</b> : <span key={i}>{part}</span>,
+          )}
+        </div>
+      )}
+      {won && !paused && (
+        <div className="tutorial">
+          চাচার জমি বেঁচে গেছে! ছয়জনই হেরে গেছে, আর শান্তর লাইফ আবার পূর্ণ।
+        </div>
+      )}
+      {ready && !mouseLocked && !paused && !dead && (
         <div className="click-hint">
           মাউস দিয়ে ক্যামেরা ঘোরাতে স্ক্রিনে ক্লিক করুন
         </div>
@@ -159,6 +175,9 @@ export function GameView() {
           onResume={resume}
         />
       )}
+      <div className={ready ? "game-curtain open" : "game-curtain"}>
+        {!ready && "গ্রাম তৈরি হচ্ছে..."}
+      </div>
       {toast && <div className="toast">{toast}</div>}
     </>
   );

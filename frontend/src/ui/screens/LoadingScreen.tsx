@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Preloader } from "../../engine/Preloader";
+import type { CharacterId } from "../../engine/AssetLoader";
 import { AudioManager } from "../../audio/AudioManager";
 import { useUi } from "../uiStore";
 
@@ -10,6 +11,20 @@ const FILES = [
   "models/animations/walk.json",
   "models/animations/run.json",
   "models/animations/jump.json",
+  // The village
+  ...[
+    "dirt",
+    "dirt_n",
+    "field",
+    "field_n",
+    "grass",
+    "rice",
+    "tuft",
+    "frond",
+    "banana",
+    "trees",
+    "puff",
+  ].map((n) => `textures/village/${n}.webp`),
   // Part 4: fight
   ...[
     "fight_idle",
@@ -26,6 +41,17 @@ const FILES = [
   ...["punch", "kick", "block", "fall"].map((n) => `audio/sfx/${n}.mp3`),
 ];
 
+const CHARACTERS: CharacterId[] = [
+  "shanto",
+  "farmer",
+  "goon1",
+  "goon2",
+  "goon3",
+  "goon4",
+  "goon5",
+  "goon6",
+];
+
 const TIPS = [
   "সত্যের পথে একা হাঁটলেও, শেষে মানুষ পাশে আসে।",
   "প্রতিটি সিদ্ধান্ত জনগণের আস্থা বদলে দেয়।",
@@ -39,7 +65,7 @@ export function LoadingScreen() {
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
 
   useEffect(() => {
-    new Preloader(FILES, ["remy", "ch22", "ch37"])
+    new Preloader(FILES, CHARACTERS)
       .run(setProgress)
       .then(() => setReady(true));
   }, []);

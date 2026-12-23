@@ -3,7 +3,22 @@ import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 /** Characters in public/models/characters/<id>.glb (Mixamo, converted to GLB). */
-export type CharacterId = "remy" | "ch01" | "ch22" | "ch31" | "ch37" | "swat";
+export type CharacterId =
+  | "remy"
+  | "ch01"
+  | "ch22"
+  | "ch31"
+  | "ch37"
+  | "swat"
+  // The village: made for this story, in Bangladeshi clothes
+  | "shanto"
+  | "farmer"
+  | "goon1"
+  | "goon2"
+  | "goon3"
+  | "goon4"
+  | "goon5"
+  | "goon6";
 
 /** Animations in public/models/animations/<name>.json (Mixamo, converted to JSON). */
 export type ClipName =
@@ -13,6 +28,10 @@ export type ClipName =
   | "jump"
   | "punch"
   | "talking"
+  | "angry"
+  | "point"
+  | "idle2"
+  | "push"
   // Part 4: fight
   | "fight_idle"
   | "jab"
