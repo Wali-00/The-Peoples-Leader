@@ -1,5 +1,5 @@
 import type { FighterOptions } from "../entities/Fighter";
-import type { FIGHT_PLACES } from "../cinematic/script";
+import { NAMES, type FIGHT_PLACES } from "../cinematic/script";
 
 type Place = keyof typeof FIGHT_PLACES;
 
@@ -15,24 +15,24 @@ export const GOONS: Goon[] = [
   {
     place: "goon6",
     wave: 0,
-    options: { model: "goon6", name: "গুন্ডা", height: 1.83, maxHealth: 40 },
+    options: { model: "goon6", name: NAMES.goon6, height: 1.83, maxHealth: 40 },
   },
   {
     place: "goon3",
     wave: 1,
-    options: { model: "goon3", name: "গুন্ডা", height: 1.74, maxHealth: 35 },
+    options: { model: "goon3", name: NAMES.goon3, height: 1.74, maxHealth: 35 },
   },
   {
     place: "goon4",
     wave: 1,
-    options: { model: "goon4", name: "গুন্ডা", height: 1.72, maxHealth: 35 },
+    options: { model: "goon4", name: NAMES.goon4, height: 1.72, maxHealth: 35 },
   },
   {
     place: "goon2",
     wave: 2,
     options: {
       model: "goon2",
-      name: "লাঠিয়াল",
+      name: NAMES.goon2,
       height: 1.76,
       maxHealth: 40,
       prop: "lathi",
@@ -43,7 +43,7 @@ export const GOONS: Goon[] = [
     wave: 2,
     options: {
       model: "goon5",
-      name: "লাঠিয়াল",
+      name: NAMES.goon5,
       height: 1.81,
       maxHealth: 40,
       prop: "lathi",
@@ -52,7 +52,7 @@ export const GOONS: Goon[] = [
   {
     place: "goon1",
     wave: 2,
-    options: { model: "goon1", name: "সর্দার", height: 1.79, maxHealth: 50 },
+    options: { model: "goon1", name: NAMES.goon1, height: 1.79, maxHealth: 50 },
   },
 ];
 

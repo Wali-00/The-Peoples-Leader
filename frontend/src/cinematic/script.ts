@@ -17,6 +17,18 @@ export interface Line {
   text: string;
 }
 
+/** What everyone in the opening is called, in the film and in the game. */
+export const NAMES = {
+  shanto: "শান্ত",
+  farmer: "রহিম চাচা",
+  goon1: "মতি সর্দার",
+  goon2: "কালু",
+  goon3: "বাবু",
+  goon4: "জসিম",
+  goon5: "মন্টু",
+  goon6: "রাজু",
+} as const;
+
 export const FILM_LENGTH = 56;
 
 export const LINES: Line[] = [
@@ -25,7 +37,7 @@ export const LINES: Line[] = [
     who: "farmer",
     start: 7.6,
     length: 9.56,
-    name: "কৃষক",
+    name: NAMES.farmer,
     text: "বাবা, আমি খুব গরিব মানুষ। তোমরা আমার এই জমিটা ছাইড়া দাও। এই জমি গেলে আমি না খাইয়া মইরা যামু, বাবা…",
   },
   {
@@ -33,7 +45,7 @@ export const LINES: Line[] = [
     who: "goon1",
     start: 17.7,
     length: 3.47,
-    name: "গুন্ডা",
+    name: NAMES.goon1,
     text: "কিছু করার নাই, চাচা। উপর থেকে অর্ডার আছে।",
   },
   {
@@ -41,7 +53,7 @@ export const LINES: Line[] = [
     who: "goon2",
     start: 21.6,
     length: 4.21,
-    name: "গুন্ডা",
+    name: NAMES.goon2,
     text: "এই বুইড়া! সইরা যা এইখান থেইকা! নাইলে কিন্তু মইরা যাবি!",
   },
   {
@@ -49,7 +61,7 @@ export const LINES: Line[] = [
     who: "shanto",
     start: 36.4,
     length: 3.32,
-    name: "শান্ত",
+    name: NAMES.shanto,
     text: "এখানে কী হচ্ছে? আপনারা ওনাকে হুমকি দিচ্ছেন কেন?",
   },
   {
@@ -57,7 +69,7 @@ export const LINES: Line[] = [
     who: "goon3",
     start: 41,
     length: 2.93,
-    name: "গুন্ডা",
+    name: NAMES.goon3,
     text: "তুই কে রে? তোর এত কিছু জানা লাগবো কেন?",
   },
   {
@@ -65,7 +77,7 @@ export const LINES: Line[] = [
     who: "shanto",
     start: 44.5,
     length: 3.4,
-    name: "শান্ত",
+    name: NAMES.shanto,
     text: "একজন বৃদ্ধ মানুষের সাথে আপনারা এমন করতে পারেন না!",
   },
   {
@@ -73,7 +85,7 @@ export const LINES: Line[] = [
     who: "goon4",
     start: 48.4,
     length: 2.35,
-    name: "গুন্ডা",
+    name: NAMES.goon4,
     text: "তুই এত বেশি কথা বলিস কেন, হ্যাঁ?",
   },
 ];
