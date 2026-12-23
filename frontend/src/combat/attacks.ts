@@ -11,6 +11,8 @@ export interface AttackInfo {
   damage: number;
   /** How far it reaches, in metres (body centre to body centre). */
   range: number;
+  /** The distance at which the fist or foot really touches him. */
+  contact: number;
   /** Seconds into the animation (at normal speed) when the fist/foot lands. */
   hitTime: number;
   reaction: HitReaction;
@@ -27,8 +29,8 @@ export const BLOCK_FACTOR = 0.2;
 
 /** Keys 1 2 3 = three punches, 4 = kick. hitTime values were measured from the Mixamo files. */
 export const ATTACKS: Record<AttackName, AttackInfo> = {
-  jab:   { clip: 'jab',   damage: 7,  range: 1.35, hitTime: 0.37, reaction: 'head' },
-  cross: { clip: 'cross', damage: 11, range: 1.35, hitTime: 1.13, reaction: 'stomach' },
-  hook:  { clip: 'hook',  damage: 15, range: 1.25, hitTime: 1.13, reaction: 'head' },
-  kick:  { clip: 'kick',  damage: 20, range: 1.6,  hitTime: 1.07, reaction: 'knockdown' },
+  jab:   { clip: 'jab',   damage: 7,  range: 1.35, contact: 0.82, hitTime: 0.37, reaction: 'head' },
+  cross: { clip: 'cross', damage: 11, range: 1.35, contact: 0.82, hitTime: 1.13, reaction: 'stomach' },
+  hook:  { clip: 'hook',  damage: 15, range: 1.25, contact: 0.78, hitTime: 1.13, reaction: 'head' },
+  kick:  { clip: 'kick',  damage: 20, range: 1.6, contact: 0.95,  hitTime: 1.07, reaction: 'knockdown' },
 };

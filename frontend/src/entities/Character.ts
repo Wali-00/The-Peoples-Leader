@@ -4,6 +4,7 @@ import {
   type CharacterId,
   type ClipName,
 } from "../engine/AssetLoader";
+import { GroundContact } from "./GroundContact";
 import { Pose } from "./pose";
 
 /** Face shapes built into the village characters, each from 0 to 1. */
@@ -30,6 +31,13 @@ export interface CharacterOptions {
   prop?: "lathi";
 }
 
+/** Metres per second at which the feet do not slide (measured from the animations). */
+export const WALK_PACE = 1.7;
+export const RUN_PACE = 5.8;
+
+/** In these the feet leave the ground, so the body is not pulled down to it. */
+const AIRBORNE = new Set<ClipName>(["run", "jump"]);
+
 /**
  * A human in the game world: a 3D model plus its animations.
  * Player, NPC and Enemy all extend this class.
@@ -44,6 +52,10 @@ export class Character {
   protected readonly options: CharacterOptions;
   private readonly faceMeshes: THREE.Mesh[] = [];
   private poser: Pose | null = null;
+  private model: THREE.Object3D | null = null;
+  private contact: GroundContact | null = null;
+  /** Height of the model when it simply stands. */
+  private standing = 0;
   /** The bamboo stick, if this character carries one. */
   protected stick: THREE.Object3D | null = null;
   private readonly feet = { Left: 1, Right: 1 };
@@ -64,7 +76,8 @@ export class Character {
     const box = new THREE.Box3().setFromObject(model);
     const scale = (this.options.height ?? 1.75) / (box.max.y - box.min.y);
     model.scale.setScalar(scale);
-    model.position.y = -box.min.y * scale;
+    this.model = model;
+    this.standing = model.position.y = -box.min.y * scale;
 
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -84,11 +97,18 @@ export class Character {
     this.root.add(model);
     this.poser = new Pose(model);
     this.poser.rememberRest();
+    this.contact = new GroundContact(model);
     if (this.options.prop === "lathi") this.giveLathi();
+
+    this.root.updateMatrixWorld(true);
+    const hips = this.poser.bone("Hips");
+    const hipHeight =
+      (this.poser.worldPosition("Hips").y - this.root.position.y) /
+      hips.parent!.getWorldScale(new THREE.Vector3()).y;
 
     this.mixer = new THREE.AnimationMixer(model);
     for (const name of clips) {
-      const clip = await loader.loadClip(name, model);
+      const clip = await loader.loadClip(name, model, hipHeight);
       this.actions.set(name, this.mixer.clipAction(clip));
     }
   }
@@ -192,8 +212,22 @@ export class Character {
   /** Called every frame by the game loop. dt = seconds since last frame. */
   update(dt: number): void {
     this.mixer?.update(dt);
+    if (dt > 0) this.touchGround(dt);
     if (this.stick) this.pose.curlFingers("Right", 0.82);
     this.blink(dt);
+  }
+
+  /** Moves the body so its lowest point rests on the ground, standing or lying. */
+  private touchGround(dt: number): void {
+    const model = this.model;
+    if (!model || !this.contact) return;
+    this.root.updateMatrixWorld(true);
+    const now = model.position.y;
+    const exact = now + this.contact.correction(this.root.position.y);
+    const flying = this.currentName !== null && AIRBORNE.has(this.currentName);
+    model.position.y = flying
+      ? Math.max(exact, THREE.MathUtils.damp(now, this.standing, 10, dt))
+      : exact;
   }
 
   /** Calls back when a foot comes down. */

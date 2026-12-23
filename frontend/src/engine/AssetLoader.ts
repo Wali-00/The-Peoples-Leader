@@ -50,7 +50,20 @@ export type ClipName =
   | "hit_head"
   | "hit_stomach"
   | "knockdown"
-  | "getup";
+  | "getup"
+  // The ways to die: everyone falls differently
+  | "death_backward"
+  | "death_headshot"
+  | "death_forward"
+  | "death_front";
+
+/** These carry the body along: a man falls away from where he stood. */
+const TRAVELLING = new Set<ClipName>([
+  "death_backward",
+  "death_headshot",
+  "death_forward",
+  "death_front",
+]);
 
 /** Saved animation format: one entry per bone track. k = 'q' rotation, 'p' position. */
 interface RawClip {
@@ -101,10 +114,14 @@ export class AssetLoader {
     return scene;
   }
 
-  /** Builds an AnimationClip that fits this model's skeleton. */
+  /**
+   * Builds an AnimationClip that fits this model's skeleton.
+   * hipHeight = from the soles to the hips, in the model's own units.
+   */
   async loadClip(
     name: ClipName,
     model: THREE.Object3D,
+    hipHeight: number,
   ): Promise<THREE.AnimationClip> {
     let raw = this.clips.get(name);
     if (!raw) {
@@ -125,8 +142,11 @@ export class AssetLoader {
       } else {
         // Hip position is stored relative to hip height. Keep only the up/down
         // bounce: the code moves the character, not the animation ("in place").
+        const travels = TRAVELLING.has(name);
         const v = t.v.map((d, i) =>
-          i % 3 === 1 ? rest.y + d * rest.y : rest.getComponent(i % 3),
+          i % 3 === 1 || travels
+            ? rest.getComponent(i % 3) + d * hipHeight
+            : rest.getComponent(i % 3),
         );
         tracks.push(new THREE.VectorKeyframeTrack(t.n, t.t, v));
       }

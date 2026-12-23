@@ -1,78 +1,125 @@
+import type { AttackName } from "../combat/attacks";
 import type { FighterOptions } from "../entities/Fighter";
-import { NAMES, type FIGHT_PLACES } from "../cinematic/script";
+import { NAMES } from "../cinematic/script";
 
-type Place = keyof typeof FIGHT_PLACES;
+export type GoonId = "goon1" | "goon2" | "goon3" | "goon4" | "goon5" | "goon6";
 
-export interface Goon {
-  place: Place;
-  /** The goons come in groups: 0 attacks first, then 1, then 2. */
-  wave: number;
-  options: FighterOptions;
+/**
+ * The six men from the opening film. Heights match the film.
+ * The first three fight; each of them falls in his own way.
+ */
+export const GOONS: Record<GoonId, FighterOptions> = {
+  goon6: {
+    model: "goon6",
+    name: NAMES.goon6,
+    height: 1.83,
+    maxHealth: 70,
+    death: "backward",
+  },
+  goon3: {
+    model: "goon3",
+    name: NAMES.goon3,
+    height: 1.74,
+    maxHealth: 55,
+    death: "forward",
+  },
+  goon4: {
+    model: "goon4",
+    name: NAMES.goon4,
+    height: 1.72,
+    maxHealth: 55,
+    death: "headshot",
+  },
+  goon2: { model: "goon2", name: NAMES.goon2, height: 1.76, prop: "lathi" },
+  goon5: { model: "goon5", name: NAMES.goon5, height: 1.81, prop: "lathi" },
+  goon1: { model: "goon1", name: NAMES.goon1, height: 1.79 },
+};
+
+/** What the frozen screen asks for. */
+export interface Prompt {
+  key: "1" | "2" | "3" | "4" | "5";
+  title: string;
+  text: string;
 }
 
-/** The six men from the opening film. Heights match the film. */
-export const GOONS: Goon[] = [
+export interface PunchLesson extends Prompt {
+  attack: AttackName;
+}
+
+/** The three punches, taught one after the other. */
+export const PUNCHES: PunchLesson[] = [
   {
-    place: "goon6",
-    wave: 0,
-    options: { model: "goon6", name: NAMES.goon6, height: 1.83, maxHealth: 40 },
+    key: "1",
+    attack: "jab",
+    title: "সোজা ঘুষি",
+    text: "সে মারতে আসছে! 1 চেপে আগে মারো",
   },
   {
-    place: "goon3",
-    wave: 1,
-    options: { model: "goon3", name: NAMES.goon3, height: 1.74, maxHealth: 35 },
+    key: "2",
+    attack: "cross",
+    title: "জোরে ঘুষি",
+    text: "আবার আসছে! এবার 2 চাপো",
   },
   {
-    place: "goon4",
-    wave: 1,
-    options: { model: "goon4", name: NAMES.goon4, height: 1.72, maxHealth: 35 },
-  },
-  {
-    place: "goon2",
-    wave: 2,
-    options: {
-      model: "goon2",
-      name: NAMES.goon2,
-      height: 1.76,
-      maxHealth: 40,
-      prop: "lathi",
-    },
-  },
-  {
-    place: "goon5",
-    wave: 2,
-    options: {
-      model: "goon5",
-      name: NAMES.goon5,
-      height: 1.81,
-      maxHealth: 40,
-      prop: "lathi",
-    },
-  },
-  {
-    place: "goon1",
-    wave: 2,
-    options: { model: "goon1", name: NAMES.goon1, height: 1.79, maxHealth: 50 },
+    key: "3",
+    attack: "hook",
+    title: "পাশ থেকে ঘুষি",
+    text: "আরেকবার! এবার 3 চাপো",
   },
 ];
 
-/** What the game teaches in each wave: [text, key, text, key, ...]. */
-export const LESSONS: string[][] = [
-  [
-    "মারতে এলে ",
-    "5",
-    " চেপে ধরে ব্লক করো। তারপর ",
+export const BLOCK: Prompt = {
+  key: "5",
+  title: "ব্লক",
+  text: "দুজন একসাথে মারছে! 5 চেপে ঠেকাও",
+};
+
+export const KICK: Prompt = {
+  key: "4",
+  title: "লাথি",
+  text: "4 চেপে এক লাথিতে দুজনকে ফেলো",
+};
+
+/** Short reminders during the free fights: [text, key, text, key, ...]. */
+export const HINTS = {
+  first: [
+    "এবার নিজে লড়ো! ",
     "1",
     " ",
     "2",
     " ",
     "3",
-    " দিয়ে ঘুষি মারো।",
+    ` চেপে ${NAMES.goon6}কে হারাও।`,
   ],
-  ["দুজন একসাথে এলে ", "4", " চেপে লাথি মারো। এক লাথিতে দুজনই পড়তে পারে।"],
-  [
-    "বাকি তিনজন আসছে। ঘিরে ফেলতে দিও না: ",
-    "Shift",
-    " চেপে দৌড়ে সরে যাও, একজন একজন করে মারো।",
+  pair: [
+    "",
+    "1",
+    " ",
+    "2",
+    " ",
+    "3",
+    " ঘুষি, ",
+    "4",
+    " লাথি, ",
+    "5",
+    " চেপে ধরে ব্লক। দুজনকেই হারাও।",
   ],
-];
+};
+
+/** Words of the last scene. The length is the length of the recording. */
+export const LAST_WORDS = {
+  threat: {
+    file: "flee-threat.mp3",
+    shapes: "fleeThreat",
+    name: NAMES.goon1,
+    text: "তোকে দেখে নিবো! তোকে আমি দেখে নিবো!",
+    length: 3.2,
+  },
+  answer: {
+    file: "flee-answer.mp3",
+    shapes: "fleeAnswer",
+    name: NAMES.shanto,
+    text: "যা করার করে নিস।",
+    length: 1.76,
+  },
+} as const;

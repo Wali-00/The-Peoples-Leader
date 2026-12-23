@@ -6,13 +6,18 @@ import { Character } from "../../entities/Character";
 import { Enemy } from "../../entities/Enemy";
 import { AudioManager } from "../../audio/AudioManager";
 import { FIGHT_PLACES, NAMES } from "../../cinematic/script";
-import { GOONS, LESSONS } from "../../game/openingFight";
+import { GOONS, type GoonId } from "../../game/openingFight";
+import { Tutorial, type TutorialView } from "../../game/Tutorial";
 import { useUi } from "../uiStore";
 import { PauseMenu } from "./PauseMenu";
 import { HealthBar } from "./HealthBar";
 import { MenuButton } from "./MenuButton";
+import { TutorialOverlay } from "./TutorialOverlay";
 
-/** Shows the 3D game. Click to control with the mouse; Esc opens the pause menu. */
+/**
+ * Shows the 3D game: the first fight, which teaches the player to fight.
+ * Click to control with the mouse; Esc opens the pause menu.
+ */
 export function GameView() {
   const mountRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(null);
@@ -20,9 +25,9 @@ export function GameView() {
   const [mouseLocked, setMouseLocked] = useState(false);
   const [life, setLife] = useState({ value: 100, max: 100 });
   const [dead, setDead] = useState(false);
-  const [won, setWon] = useState(false);
   const [ready, setReady] = useState(false);
-  const [lesson, setLesson] = useState<number | null>(null);
+  const tutorialRef = useRef<Tutorial | null>(null);
+  const [view, setView] = useState<TutorialView | null>(null);
 
   useEffect(() => {
     AudioManager.get().playMusic("village-field.mp3"); // wind and birds
@@ -33,11 +38,6 @@ export function GameView() {
     game.onPlayerDeath = () => {
       setDead(true);
       document.exitPointerLock?.();
-    };
-    game.onWave = setLesson;
-    game.onFightWon = () => {
-      setLesson(null);
-      setWon(true);
     };
 
     const place = (who: keyof typeof FIGHT_PLACES) => {
@@ -51,6 +51,7 @@ export function GameView() {
         name: "Shanto",
         height: 1.77,
         maxHealth: 100,
+        death: "front",
         position: place("shanto").position,
       });
       shanto.root.rotation.y = place("shanto").turn;
@@ -63,11 +64,12 @@ export function GameView() {
       farmer.root.rotation.y = place("farmer").turn;
       await game.addCharacter(farmer);
       farmer.setFace("browSad", 1);
-      for (const g of GOONS) {
-        const { position, turn } = place(g.place);
-        const enemy = new Enemy(g.options);
-        await game.addEnemy(enemy, position, turn, g.wave);
-        enemy.setFace("browDown", 0.8);
+      const goons = {} as Record<GoonId, Enemy>;
+      for (const id of Object.keys(GOONS) as GoonId[]) {
+        const { position, turn } = place(id);
+        goons[id] = new Enemy(GOONS[id]);
+        await game.addEnemy(goons[id], position, turn);
+        goons[id].setFace("browDown", 0.8);
       }
       await game.addPlayer(shanto);
       unsubscribe = shanto.health.subscribe((value, max) =>
@@ -80,7 +82,12 @@ export function GameView() {
         useUi.getState().showToast(`লোড হয়েছে: ${save.name}`);
       }
       await game.warmUp();
-      setLesson(0);
+      // The first part of the story ends with the tutorial: back to the menu.
+      const tutorial = new Tutorial(game, shanto, goons, setView, () =>
+        useUi.getState().goTo("menu"),
+      );
+      tutorialRef.current = tutorial;
+      game.director = tutorial;
       setReady(true);
     };
     buildScene().catch((e) => console.error("Game world failed to load", e));
@@ -88,6 +95,7 @@ export function GameView() {
     return () => {
       unsubscribe();
       AudioManager.get().stopMusic();
+      AudioManager.get().stopVoice();
       game.dispose();
       gameRef.current = null;
     };
@@ -95,6 +103,7 @@ export function GameView() {
 
   useEffect(() => {
     gameRef.current?.setPaused(paused);
+    AudioManager.get().pauseVoice(paused);
   }, [paused]);
 
   useEffect(() => {
@@ -132,36 +141,28 @@ export function GameView() {
 
   const tryAgain = () => {
     setDead(false);
-    setWon(false);
-    gameRef.current?.resetFight();
+    tutorialRef.current?.tryAgain();
     gameRef.current?.input.lockMouse();
   };
 
   return (
     <>
       <div ref={mountRef} className="game-canvas" />
-      <HealthBar name="শান্ত" value={life.value} max={life.max} />
-      {ready && lesson !== null && !dead && !paused && (
-        <div className="tutorial" key={lesson}>
-          {LESSONS[lesson].map((part, i) =>
-            i % 2 ? <b key={i}>{part}</b> : <span key={i}>{part}</span>,
-          )}
-        </div>
+      {!view?.film && (
+        <HealthBar name="শান্ত" value={life.value} max={life.max} />
       )}
-      {won && !paused && (
-        <div className="tutorial">
-          রহিম চাচার জমি বেঁচে গেছে! ছয়জনই হেরে গেছে, আর শান্তর লাইফ আবার পূর্ণ।
-        </div>
-      )}
-      {ready && !mouseLocked && !paused && !dead && (
+      {ready && view && !dead && !paused && <TutorialOverlay view={view} />}
+      {ready && view?.free && !mouseLocked && !paused && !dead && (
         <div className="click-hint">
           মাউস দিয়ে ক্যামেরা ঘোরাতে স্ক্রিনে ক্লিক করুন
         </div>
       )}
-      <div className="controls-help">
-        <b>W A S D</b> হাঁটা · <b>Shift</b> দৌড় · <b>Space</b> লাফ ·{" "}
-        <b>1 2 3</b> ঘুষি · <b>4</b> লাথি · <b>5</b> ব্লক · <b>Esc</b> বিরতি
-      </div>
+      {view?.free && (
+        <div className="controls-help">
+          <b>W A S D</b> হাঁটা · <b>Shift</b> দৌড় · <b>Space</b> লাফ ·{" "}
+          <b>1 2 3</b> ঘুষি · <b>4</b> লাথি · <b>5</b> ব্লক · <b>Esc</b> বিরতি
+        </div>
+      )}
       {dead && (
         <div className="death-screen">
           <h1>শান্ত হেরে গেছে</h1>

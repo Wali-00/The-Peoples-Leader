@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RUN_PACE, WALK_PACE } from "./Character";
 import { Fighter, type FighterOptions } from "./Fighter";
 import type { AttackName } from "../combat/attacks";
 import type { Input } from "../engine/Input";
@@ -18,6 +19,8 @@ const BLOCK_KEYS = ["Digit5", "Numpad5"];
 
 /** Enemies closer than this put Shanto in fighting stance. */
 const FIGHT_RANGE = 6;
+/** Punches turn to an enemy this close. */
+const AIM_RANGE = 2.5;
 
 /**
  * The hero the player controls (Shanto).
@@ -62,8 +65,36 @@ export class Player extends Fighter {
       "hit_stomach",
       "knockdown",
       "getup",
+      this.deathClip,
     ]);
     this.play("idle");
+  }
+
+  override startAttack(
+    name: AttackName,
+    target: Fighter | null = null,
+    landsIn = Infinity,
+  ): boolean {
+    if (!super.startAttack(name, target, landsIn)) return false;
+    this.speed = 0;
+    this.moveState = null;
+    return true;
+  }
+
+  /**
+   * The story holds him: he stays where he is and looks at a point.
+   * ready = in fighting stance.
+   */
+  stand(dt: number, lookAt: THREE.Vector3 | null, ready: boolean): void {
+    this.inFight = ready;
+    this.speed = 0;
+    this.applyGravity(dt);
+    if (!this.canAct) return;
+    if (lookAt) this.turnTowards(lookAt, dt, 7);
+    if (this.state !== "free" || !this.grounded) return;
+    this.moveState = null;
+    this.play(this.idleClip(), 0.25);
+    this.setAnimationSpeed(1);
   }
 
   /** Reads the keys, moves Shanto, starts punches and picks the right animation. */
@@ -85,16 +116,13 @@ export class Player extends Fighter {
       for (const [keys, attack] of ATTACK_KEYS) {
         if (!keys.some((k) => input.wasPressed(k))) continue;
         // Auto-aim: turn to the closest enemy if he is near.
-        if (
+        const aim =
           nearest &&
-          nearest.root.position.distanceTo(this.root.position) < 2.5
-        ) {
-          this.turnTowards(nearest.root.position, 0);
-        }
-        if (this.startAttack(attack)) {
-          this.speed = 0;
-          this.moveState = null;
-        }
+          nearest.root.position.distanceTo(this.root.position) < AIM_RANGE
+            ? nearest
+            : null;
+        if (this.canAct && aim) this.turnTowards(aim.root.position, 0);
+        this.startAttack(attack, aim);
         break;
       }
     }
@@ -172,9 +200,9 @@ export class Player extends Fighter {
       this.play(this.idleClip(), 0.3); // switch stance when enemies come or go
     }
     if (this.moveState === "walk")
-      this.setAnimationSpeed(this.speed / Player.WALK_SPEED);
+      this.setAnimationSpeed(this.speed / WALK_PACE);
     else if (this.moveState === "run")
-      this.setAnimationSpeed(this.speed / Player.RUN_SPEED);
+      this.setAnimationSpeed(this.speed / RUN_PACE);
     else this.setAnimationSpeed(1);
   }
 
