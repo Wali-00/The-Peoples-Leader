@@ -14,6 +14,11 @@ export class CollisionWorld {
     this.boxes.push(new THREE.Box3().setFromObject(mesh));
   }
 
+  /** Makes an area solid without a mesh, e.g. the edge of the map. */
+  addBox(box: THREE.Box3): void {
+    this.boxes.push(box);
+  }
+
   /** Pushes a position out of every box it overlaps. radius = body size in metres. */
   resolve(position: THREE.Vector3, radius: number): void {
     for (const box of this.boxes) {

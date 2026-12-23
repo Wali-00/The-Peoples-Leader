@@ -4,6 +4,18 @@ import {
   type CharacterId,
   type ClipName,
 } from "../engine/AssetLoader";
+import { Pose } from "./pose";
+
+/** Face shapes built into the village characters, each from 0 to 1. */
+export type FaceShape =
+  | "jawOpen"
+  | "wide"
+  | "pucker"
+  | "blink"
+  | "browDown"
+  | "browSad"
+  | "frown"
+  | "sneer";
 
 export interface CharacterOptions {
   model: CharacterId;
@@ -14,6 +26,8 @@ export interface CharacterOptions {
   position?: THREE.Vector3;
   /** Paints the hair this colour, e.g. '#141110' for black. */
   hairColor?: string;
+  /** Something held in the right hand. */
+  prop?: "lathi";
 }
 
 /**
@@ -28,6 +42,12 @@ export class Character {
   private current: THREE.AnimationAction | null = null;
   private currentName: ClipName | null = null;
   protected readonly options: CharacterOptions;
+  private readonly faceMeshes: THREE.Mesh[] = [];
+  private poser: Pose | null = null;
+  /** The bamboo stick, if this character carries one. */
+  protected stick: THREE.Object3D | null = null;
+  private readonly feet = { Left: 1, Right: 1 };
+  private nextBlink = 1 + Math.random() * 3;
 
   constructor(options: CharacterOptions) {
     this.options = options;
@@ -49,19 +69,75 @@ export class Character {
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.castShadow = true;
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      // Hair is made of see-through strips; their shadows would be solid blocks.
+      mesh.castShadow = !material.transparent;
       mesh.receiveShadow = true;
       // Skinned meshes move outside their original box; never hide them by mistake.
       mesh.frustumCulled = false;
+      // Soft edges for hair, brows and lashes.
+      if (material.alphaTest > 0) material.alphaToCoverage = true;
+      if (mesh.morphTargetDictionary) this.faceMeshes.push(mesh);
       if (this.options.hairColor && /hair/i.test(mesh.name))
         this.paint(mesh, this.options.hairColor);
     });
     this.root.add(model);
+    this.poser = new Pose(model);
+    this.poser.rememberRest();
+    if (this.options.prop === "lathi") this.giveLathi();
 
     this.mixer = new THREE.AnimationMixer(model);
     for (const name of clips) {
       const clip = await loader.loadClip(name, model);
       this.actions.set(name, this.mixer.clipAction(clip));
+    }
+  }
+
+  /** Puts a bamboo stick in the right hand, lying across the palm. */
+  private giveLathi(): void {
+    const pose = this.poser!;
+    this.root.updateMatrixWorld(true);
+    const { fingers, palm } = pose.handAxes("Right");
+    const across = new THREE.Vector3().crossVectors(fingers, palm).normalize();
+    // Bamboo: slightly thicker at the joints.
+    const g = new THREE.CylinderGeometry(0.0145, 0.018, 1.45, 10, 58);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const joint = Math.abs(((p.getY(i) + 2) % 0.25) - 0.125);
+      const k = joint > 0.113 ? 1.16 : 1;
+      p.setX(i, p.getX(i) * k);
+      p.setZ(i, p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    const stick = new THREE.Mesh(
+      g,
+      new THREE.MeshStandardMaterial({ color: "#b08a4e", roughness: 0.55 }),
+    );
+    stick.castShadow = stick.receiveShadow = true;
+    stick.position
+      .copy(pose.worldPosition("RightHand"))
+      .addScaledVector(fingers, 0.085)
+      .addScaledVector(palm, 0.032);
+    stick.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), across);
+    // held a third of the way up
+    stick.position.addScaledVector(across, -0.3);
+    // attach() keeps the stick where it is now and lets the hand carry it
+    stick.updateMatrixWorld(true);
+    pose.bone("RightHand").attach(stick);
+    this.stick = stick;
+  }
+
+  /** Hand, head and finger corrections. Only after load(). */
+  get pose(): Pose {
+    if (!this.poser) throw new Error(`${this.name} is not loaded`);
+    return this.poser;
+  }
+
+  /** Sets one face shape (0..1). Models without a movable face ignore it. */
+  setFace(shape: FaceShape, amount: number): void {
+    for (const mesh of this.faceMeshes) {
+      const i = mesh.morphTargetDictionary![shape];
+      if (i !== undefined) mesh.morphTargetInfluences![i] = amount;
     }
   }
 
@@ -103,6 +179,11 @@ export class Character {
     return this.currentName;
   }
 
+  /** Jumps to a moment in the current animation, so a crowd does not move as one. */
+  setAnimationTime(seconds: number): void {
+    if (this.current) this.current.time = seconds;
+  }
+
   /** Speeds the current animation up or down (1 = normal). */
   setAnimationSpeed(speed: number): void {
     if (this.current) this.current.timeScale = speed;
@@ -111,5 +192,25 @@ export class Character {
   /** Called every frame by the game loop. dt = seconds since last frame. */
   update(dt: number): void {
     this.mixer?.update(dt);
+    if (this.stick) this.pose.curlFingers("Right", 0.82);
+    this.blink(dt);
+  }
+
+  /** Calls back when a foot comes down. */
+  footsteps(onStep: (x: number, z: number) => void): void {
+    for (const side of ["Left", "Right"] as const) {
+      const foot = this.pose.worldPosition(`${side}ToeBase`);
+      const down = foot.y < 0.058 ? 1 : foot.y > 0.085 ? 0 : this.feet[side];
+      if (down === 1 && this.feet[side] === 0) onStep(foot.x, foot.z);
+      this.feet[side] = down;
+    }
+  }
+
+  private blink(dt: number): void {
+    if (this.faceMeshes.length === 0) return;
+    this.nextBlink -= dt;
+    if (this.nextBlink < -0.16) this.nextBlink = 2 + Math.random() * 3.5;
+    const t = -this.nextBlink / 0.16;
+    this.setFace("blink", t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0);
   }
 }

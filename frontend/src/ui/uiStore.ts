@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { SaveData } from "../game/SaveManager";
 
-export type Screen = "loading" | "menu" | "game" | "exit";
+export type Screen = "loading" | "menu" | "cinematic" | "game" | "exit";
 export type Panel =
   | "load"
   | "settings"
@@ -37,8 +37,9 @@ export const useUi = create<UiState>((set) => ({
   goTo: (screen) => set({ screen, panel: null, paused: false }),
   openPanel: (panel) => set({ panel }),
   setPaused: (paused) => set({ paused, panel: null }),
+  // A new story starts with the film; the film then goes on to the game.
   startNewGame: () =>
-    set({ screen: "game", panel: null, paused: false, pendingSave: null }),
+    set({ screen: "cinematic", panel: null, paused: false, pendingSave: null }),
   loadGame: (save) =>
     set({ screen: "game", panel: null, paused: false, pendingSave: save }),
   showToast: (text) => {

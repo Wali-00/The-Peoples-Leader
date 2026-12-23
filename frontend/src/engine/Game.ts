@@ -7,6 +7,9 @@ import { AudioManager } from "../audio/AudioManager";
 import { Input } from "./Input";
 import { ThirdPersonCamera } from "./ThirdPersonCamera";
 import { CollisionWorld } from "./Collision";
+import { createRenderer } from "./createRenderer";
+import { VillageWorld } from "../world/VillageWorld";
+import { isPaddy } from "../world/layout";
 import {
   GRAPHICS,
   SettingsManager,
@@ -19,18 +22,25 @@ import type { SaveData } from "../game/SaveManager";
  * Part 2: graphics/FPS settings, pause, save state.
  * Part 3: keyboard/mouse input, the player (Shanto) and a follow camera.
  * Part 4: enemies and the fight (who hits whom, death, win).
+ * Mission 1: the village, and goons who come in waves.
  */
 export class Game {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 420);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly container: HTMLElement;
-  private readonly sun = new THREE.DirectionalLight("#fff1dd", 2.2);
+  private village: VillageWorld | null = null;
+  private disposed = false;
   private readonly characters: Character[] = [];
   private player: Player | null = null;
   private readonly enemies: Enemy[] = [];
   private fightOver = false;
   private winTimer = 0;
+  /** The group of goons that is fighting now (0 = first). */
+  private wave = 0;
+  private readonly waveOf = new Map<Enemy, number>();
+  /** Called when the next group joins the fight. */
+  onWave: ((wave: number) => void) | null = null;
   /** Called once when Shanto's life reaches 0. */
   onPlayerDeath: (() => void) | null = null;
   /** Called once when every enemy is down. */
@@ -43,6 +53,10 @@ export class Game {
   private lastFrame = 0;
   private fpsLimit = 60;
   private paused = false;
+  /** Drops below 1 by itself when the computer cannot keep up. */
+  private renderScale = 1;
+  private slowTime = 0;
+  private watchedTime = 0;
 
   /** Which chapter and mission the player is in. Part 2 has only chapter 1, mission 1. */
   chapter = 1;
@@ -51,96 +65,47 @@ export class Game {
   constructor(container: HTMLElement) {
     this.container = container;
     const settings = SettingsManager.get();
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: GRAPHICS[settings.value.graphics].antialias,
-    });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer = createRenderer(GRAPHICS[settings.value.graphics].antialias);
     container.appendChild(this.renderer.domElement);
     this.input = new Input(this.renderer.domElement);
 
-    this.buildWorld();
     this.applySettings(settings.value);
     this.unsubscribe = settings.subscribe((s) => this.applySettings(s));
     this.resize();
     window.addEventListener("resize", this.resize);
   }
 
-  private buildWorld(): void {
-    this.scene.background = new THREE.Color("#1b1f27");
-    this.scene.fog = new THREE.Fog("#1b1f27", 15, 45);
-
-    this.scene.add(new THREE.HemisphereLight("#bcd0ff", "#3a3025", 0.8));
-    this.sun.position.set(4, 8, 5);
-    this.scene.add(this.sun);
-
-    // Test ground for Part 3: tiles so you can see yourself move. The real map comes in Part 6.
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(120, 120),
-      new THREE.MeshStandardMaterial({
-        map: Game.tileTexture(),
-        roughness: 0.9,
-      }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    this.scene.add(floor);
-
-    // A few pillars as landmarks.
-    const pillarMat = new THREE.MeshStandardMaterial({
-      color: "#8a8478",
-      roughness: 0.8,
-    });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const pillar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.8, 3, 0.8),
-        pillarMat,
-      );
-      pillar.position.set(Math.cos(a) * 12, 1.5, Math.sin(a) * 12);
-      pillar.castShadow = true;
-      pillar.receiveShadow = true;
-      this.scene.add(pillar);
-      this.world.addMesh(pillar);
+  /** Builds the village. Call once, before adding people. */
+  async loadWorld(): Promise<void> {
+    const quality = GRAPHICS[SettingsManager.get().value.graphics];
+    const village = await VillageWorld.create(this.renderer, quality.plants);
+    if (this.disposed) {
+      village.dispose();
+      return;
     }
-
-    this.camera.position.set(0, 1.6, 4);
-    this.camera.lookAt(0, 1, 0);
-  }
-
-  /** A grey tile pattern drawn in code (no image file). */
-  private static tileTexture(): THREE.CanvasTexture {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const g = c.getContext("2d")!;
-    g.fillStyle = "#55585e";
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = "#4b4e54";
-    g.fillRect(0, 0, 128, 128);
-    g.fillRect(128, 128, 128, 128);
-    g.strokeStyle = "#3c3f44";
-    g.lineWidth = 3;
-    g.strokeRect(0, 0, 256, 256);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(30, 30);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
+    this.village = village;
+    village.addTo(this.scene);
+    village.addWalls(this.world);
+    // The camera may swing over the fields, but not down between the stalks.
+    this.cameraRig.lowest = (x, z) => (isPaddy(x, z) ? 1.15 : 0.3);
+    this.applySettings(SettingsManager.get().value);
   }
 
   /** Graphics level and FPS limit, called again whenever settings change. */
   private applySettings(s: Settings): void {
     const g = GRAPHICS[s.graphics];
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 2) * g.pixelRatio,
+      Math.min(window.devicePixelRatio, 2) * g.pixelRatio * this.renderScale,
     );
     this.renderer.shadowMap.enabled = g.shadows;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.sun.castShadow = g.shadows;
-    if (this.sun.shadow.mapSize.x !== g.shadowSize) {
-      this.sun.shadow.mapSize.set(g.shadowSize, g.shadowSize);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
+    const sun = this.village?.sun;
+    if (sun) {
+      sun.castShadow = g.shadows;
+      if (sun.shadow.mapSize.x !== g.shadowSize) {
+        sun.shadow.mapSize.set(g.shadowSize, g.shadowSize);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+      }
     }
     this.fpsLimit = s.fps;
     this.resize();
@@ -170,12 +135,15 @@ export class Game {
     enemy: Enemy,
     position: THREE.Vector3,
     rotY: number,
+    wave = 0,
   ): Promise<void> {
     await enemy.loadAll();
     enemy.setSpawn(position, rotY);
     this.scene.add(enemy.root);
     this.characters.push(enemy);
     this.enemies.push(enemy);
+    this.waveOf.set(enemy, wave);
+    enemy.setActive(wave <= this.wave);
   }
 
   get hero(): Player | null {
@@ -186,12 +154,40 @@ export class Game {
   resetFight(): void {
     this.player?.reset();
     for (const e of this.enemies) e.reset();
+    this.startWave(0);
     this.fightOver = false;
     this.winTimer = 0;
     if (this.player) {
       this.cameraRig.yaw = this.player.root.rotation.y + Math.PI;
       this.cameraRig.update(0, this.player.root.position, true);
     }
+  }
+
+  private startWave(wave: number): void {
+    this.wave = wave;
+    for (const e of this.enemies) e.setActive(this.waveOf.get(e)! <= wave);
+    this.onWave?.(wave);
+  }
+
+  /** Prepares every shader before the first picture, so the start does not stutter. */
+  async warmUp(): Promise<void> {
+    await this.renderer.compileAsync(this.scene, this.camera);
+  }
+
+  /**
+   * Keeps the game smooth: if most of the last two seconds ran below about
+   * 40 pictures per second, draw fewer pixels (never less than half).
+   */
+  private keepSmooth(dt: number): void {
+    const wanted = this.fpsLimit === 30 ? 1 / 24 : 1 / 40;
+    this.watchedTime += dt;
+    if (dt > wanted) this.slowTime += dt;
+    if (this.watchedTime < 2) return;
+    if (this.slowTime > this.watchedTime * 0.6 && this.renderScale > 0.5) {
+      this.renderScale = Math.max(0.5, this.renderScale - 0.15);
+      this.applySettings(SettingsManager.get().value);
+    }
+    this.watchedTime = this.slowTime = 0;
   }
 
   start(): void {
@@ -214,6 +210,7 @@ export class Game {
     this.lastTime = now;
     if (!this.paused) {
       if (this.player) {
+        this.keepSmooth(dt);
         const m = this.input.mouseDelta();
         this.cameraRig.rotate(m.x, m.y, this.input.wheelDelta());
         this.player.control(
@@ -228,11 +225,26 @@ export class Game {
         this.updateFight(dt);
         this.cameraRig.update(dt, this.player.root.position);
       }
-      for (const c of this.characters) c.update(dt);
+      for (const c of this.characters) this.updateCharacter(c, dt);
+      if (this.player) this.village?.focus(this.player.root.position);
+      this.village?.update(dt, this.camera);
     }
     this.input.endFrame();
     this.renderer.render(this.scene, this.camera);
   };
+
+  /** Moves the body and raises dust where feet or a falling man hit the ground. */
+  private updateCharacter(c: Character, dt: number): void {
+    c.update(dt);
+    const moving = c.animation === "walk" || c.animation === "run";
+    c.footsteps((x, z) => {
+      if (!moving) return;
+      const running = c.animation === "run";
+      this.village?.dust.puff(x, z, running ? 1.5 : 0.8);
+      if (c === this.player)
+        AudioManager.get().playEffect("step.mp3", running ? 0.5 : 0.28);
+    });
+  }
 
   /** Runs every fighter's timers and checks which punches land. */
   private updateFight(dt: number): void {
@@ -262,6 +274,10 @@ export class Game {
           audio.playEffect(
             attack.reaction === "knockdown" ? "kick.mp3" : "punch.mp3",
           );
+        if (result === "killed" || attack.reaction === "knockdown") {
+          const at = target.root.position;
+          this.village?.dust.puff(at.x, at.z, 2);
+        }
         if (attack.reaction !== "knockdown") break; // a punch hits one man, a kick can hit two
       }
     }
@@ -270,6 +286,11 @@ export class Game {
     if (player.isDead) {
       this.fightOver = true;
       this.onPlayerDeath?.();
+    } else if (
+      this.enemies.some((e) => !e.isActive) &&
+      this.enemies.every((e) => !e.isActive || e.isDead)
+    ) {
+      this.startWave(this.wave + 1);
     } else if (this.enemies.length > 0 && this.enemies.every((e) => e.isDead)) {
       this.winTimer += dt;
       if (this.winTimer > 1.5) {
@@ -335,10 +356,16 @@ export class Game {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.village?.dust.setView(
+      this.renderer.domElement.height,
+      this.camera.fov,
+    );
   };
 
   /** Frees GPU memory and listeners when the game closes. */
   dispose(): void {
+    this.disposed = true;
+    this.village?.dispose();
     this.renderer.setAnimationLoop(null);
     this.input.dispose();
     this.unsubscribe();

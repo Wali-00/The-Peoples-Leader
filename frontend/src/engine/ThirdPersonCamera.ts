@@ -11,6 +11,8 @@ export class ThirdPersonCamera {
   /** Up/down angle in radians. */
   pitch = 0.25;
   private distance = 4;
+  /** Lowest camera height at a place, e.g. above tall crops. */
+  lowest: (x: number, z: number) => number = () => 0.3;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly focus = new THREE.Vector3();
   private readonly wanted = new THREE.Vector3();
@@ -50,7 +52,10 @@ export class ThirdPersonCamera {
       this.focus.y + Math.sin(this.pitch) * this.distance,
       this.focus.z + Math.cos(this.yaw) * horizontal,
     );
-    this.wanted.y = Math.max(this.wanted.y, 0.3); // never under the ground
+    this.wanted.y = Math.max(
+      this.wanted.y,
+      this.lowest(this.wanted.x, this.wanted.z),
+    );
 
     // Frame-rate independent smoothing: the same feel at 30 or 144 FPS.
     const k = snap ? 1 : 1 - Math.exp(-12 * dt);

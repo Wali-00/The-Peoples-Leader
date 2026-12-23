@@ -11,8 +11,10 @@ export class Enemy extends Fighter {
   static readonly RADIUS = 0.35;
   private static readonly WALK_SPEED = 1.3;
   private static readonly ATTACK_DISTANCE = 1.15;
-  private static readonly NOTICE_DISTANCE = 7;
+  private static readonly NOTICE_DISTANCE = 14;
 
+  /** False while he only watches the fight. */
+  private active = true;
   private cooldown = 1.5;
   private walking = false;
   private readonly bar: THREE.Sprite;
@@ -38,6 +40,7 @@ export class Enemy extends Fighter {
 
   async loadAll(): Promise<void> {
     await this.load([
+      "idle",
       "fight_idle",
       "walk",
       "jab",
@@ -51,6 +54,24 @@ export class Enemy extends Fighter {
     this.play("fight_idle");
   }
 
+  /** Sends him into the fight, or makes him stand by. */
+  setActive(active: boolean): void {
+    this.active = active;
+    this.bar.visible = active && !this.health.isDead;
+    if (this.state === "free") {
+      this.walking = false;
+      this.play(this.restClip(), 0.3);
+    }
+  }
+
+  get isActive(): boolean {
+    return this.active;
+  }
+
+  private restClip() {
+    return this.active ? "fight_idle" : "idle";
+  }
+
   private drawBar(ratio: number): void {
     const g = this.barCanvas.getContext("2d")!;
     g.fillStyle = "rgba(0,0,0,0.75)";
@@ -59,11 +80,15 @@ export class Enemy extends Fighter {
       ratio > 0.5 ? "#d9a441" : ratio > 0.25 ? "#e07a2e" : "#d33a2c";
     g.fillRect(3, 3, 122 * ratio, 10);
     this.barTexture.needsUpdate = true;
-    this.bar.visible = ratio > 0;
+    this.bar.visible = ratio > 0 && this.active;
   }
 
   /** Decides what to do this frame. */
   think(dt: number, target: Fighter, world: CollisionWorld): void {
+    if (!this.active) {
+      if (this.state === "free") this.turnTowards(target.root.position, dt, 3);
+      return;
+    }
     if (this.state !== "free" || target.isDead) {
       if (this.walking && this.state === "free") this.stopWalking();
       return;
@@ -98,12 +123,12 @@ export class Enemy extends Fighter {
 
   private stopWalking(): void {
     this.walking = false;
-    this.play("fight_idle", 0.2);
+    this.play(this.restClip(), 0.2);
   }
 
   protected onFree(): void {
     this.walking = false;
-    this.play("fight_idle", 0.2);
+    this.play(this.restClip(), 0.2);
   }
 
   override reset(): void {

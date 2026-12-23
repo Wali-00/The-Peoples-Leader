@@ -16,6 +16,8 @@ export interface GraphicsProfile {
   shadows: boolean;
   shadowSize: number;
   antialias: boolean;
+  /** Amount of rice and grass: 1 = as thick as in the opening film. */
+  plants: number;
 }
 
 export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
@@ -24,10 +26,29 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     shadows: false,
     shadowSize: 512,
     antialias: false,
+    plants: 0.35,
   },
-  standard: { pixelRatio: 1, shadows: true, shadowSize: 1024, antialias: true },
-  ultra: { pixelRatio: 1.5, shadows: true, shadowSize: 2048, antialias: true },
-  max: { pixelRatio: 2, shadows: true, shadowSize: 4096, antialias: true },
+  standard: {
+    pixelRatio: 1,
+    shadows: true,
+    shadowSize: 2048,
+    antialias: true,
+    plants: 0.7,
+  },
+  ultra: {
+    pixelRatio: 1.5,
+    shadows: true,
+    shadowSize: 2048,
+    antialias: true,
+    plants: 1,
+  },
+  max: {
+    pixelRatio: 2,
+    shadows: true,
+    shadowSize: 4096,
+    antialias: true,
+    plants: 1,
+  },
 };
 
 const DEFAULTS: Settings = {

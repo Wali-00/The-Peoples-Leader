@@ -1,0 +1,188 @@
+import * as THREE from "three";
+
+export type Side = "Left" | "Right";
+
+/** Bone names in every character file start with this. */
+export const BONE = "mixamorig";
+const FINGERS = ["Index", "Middle", "Ring", "Pinky"];
+
+const v = Array.from({ length: 8 }, () => new THREE.Vector3());
+const q = Array.from({ length: 4 }, () => new THREE.Quaternion());
+
+/** Turns a bone by a rotation given in world space. */
+function rotateWorld(bone: THREE.Object3D, turn: THREE.Quaternion): void {
+  const world = bone.getWorldQuaternion(q[2]);
+  const parent = bone.parent!.getWorldQuaternion(q[3]);
+  bone.quaternion.copy(parent.invert().multiply(turn).multiply(world));
+  bone.updateMatrixWorld(true);
+}
+
+/** Swings a bone so that the point `end` moves onto the line to `target`. */
+function swing(
+  bone: THREE.Object3D,
+  end: THREE.Vector3,
+  target: THREE.Vector3,
+): void {
+  const from = bone.getWorldPosition(v[0]);
+  const a = v[1].subVectors(end, from).normalize();
+  const b = v[2].subVectors(target, from).normalize();
+  rotateWorld(bone, q[0].setFromUnitVectors(a, b));
+}
+
+/** Directions of an open hand in world space. */
+export interface HandAxes {
+  /** Wrist to finger tips. */
+  fingers: THREE.Vector3;
+  /** Out of the palm. */
+  palm: THREE.Vector3;
+}
+
+/**
+ * Small corrections on top of an animation:
+ * put a hand somewhere, look at someone, close a fist.
+ */
+export class Pose {
+  private readonly bones = new Map<string, THREE.Object3D>();
+
+  constructor(model: THREE.Object3D) {
+    model.traverse((o) => {
+      if (o.name.startsWith(BONE)) this.bones.set(o.name.slice(9), o);
+    });
+  }
+
+  bone(name: string): THREE.Object3D {
+    const b = this.bones.get(name);
+    if (!b) throw new Error(`Bone ${name} not found`);
+    return b;
+  }
+
+  worldPosition(name: string, out = new THREE.Vector3()): THREE.Vector3 {
+    return this.bone(name).getWorldPosition(out);
+  }
+
+  handAxes(side: Side): HandAxes {
+    const wrist = this.worldPosition(`${side}Hand`);
+    const fingers = this.worldPosition(`${side}HandMiddle1`)
+      .sub(wrist)
+      .normalize();
+    const across = this.worldPosition(`${side}HandIndex1`)
+      .sub(this.worldPosition(`${side}HandPinky1`))
+      .normalize();
+    const palm = new THREE.Vector3().crossVectors(across, fingers).normalize();
+    if (side === "Left") palm.negate();
+    return { fingers, palm };
+  }
+
+  /**
+   * Bends shoulder and elbow so the wrist reaches a world point.
+   * elbow = the side the elbow points to. weight 0..1 blends with the animation.
+   */
+  reach(
+    side: Side,
+    target: THREE.Vector3,
+    elbow: THREE.Vector3,
+    weight: number,
+  ): void {
+    if (weight <= 0) return;
+    const arm = this.bone(`${side}Arm`);
+    const fore = this.bone(`${side}ForeArm`);
+    const hand = this.bone(`${side}Hand`);
+    const wrist = hand.getWorldPosition(new THREE.Vector3());
+    const goal = wrist.lerp(target, weight);
+    const shoulder = arm.getWorldPosition(new THREE.Vector3());
+    const joint = fore.getWorldPosition(new THREE.Vector3());
+    const upper = shoulder.distanceTo(joint);
+    const lower = joint.distanceTo(hand.getWorldPosition(v[3]));
+    const line = goal.clone().sub(shoulder);
+    const length = Math.min(line.length(), (upper + lower) * 0.995);
+    line.normalize();
+    goal.copy(shoulder).addScaledVector(line, length);
+    const cos =
+      (upper * upper + length * length - lower * lower) / (2 * upper * length);
+    const bend = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
+    // keep the elbow near where the animation has it, pulled to the wanted side
+    const side3 = joint.clone().sub(shoulder).normalize().lerp(elbow, weight);
+    side3.addScaledVector(line, -side3.dot(line)).normalize();
+    const bent = shoulder
+      .clone()
+      .addScaledVector(line, Math.cos(bend) * upper)
+      .addScaledVector(side3, Math.sin(bend) * upper);
+    swing(arm, joint, bent);
+    swing(fore, hand.getWorldPosition(new THREE.Vector3()), goal);
+  }
+
+  /** Turns the hand so fingers and palm point in the given world directions. */
+  aimHand(side: Side, want: HandAxes, weight: number): void {
+    if (weight <= 0) return;
+    const now = this.handAxes(side);
+    const basis = (a: HandAxes) => {
+      const x = a.fingers.clone().normalize();
+      const y = a.palm.clone().addScaledVector(x, -a.palm.dot(x)).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)),
+      );
+    };
+    const turn = basis(want).multiply(basis(now).invert());
+    rotateWorld(
+      this.bone(`${side}Hand`),
+      new THREE.Quaternion().slerp(turn, weight),
+    );
+  }
+
+  /** Sets how closed the fingers are: 0 = straight, 1 = fist. */
+  curlFingers(side: Side, amount: number, weight = 1): void {
+    if (weight <= 0) return;
+    const { fingers, palm } = this.handAxes(side);
+    const axis = new THREE.Vector3().crossVectors(fingers, palm).normalize();
+    const handQ = this.bone(`${side}Hand`).getWorldQuaternion(
+      new THREE.Quaternion(),
+    );
+    // the bend axis seen from inside the hand bone, the same for every finger
+    const local = axis.applyQuaternion(handQ.invert());
+    const bend = [1.35, 1.6, 1.0];
+    for (const f of FINGERS) {
+      for (let i = 1; i <= 3; i++) {
+        const b = this.bone(`${side}Hand${f}${i}`);
+        const rest = b.userData.restQ as THREE.Quaternion;
+        q[0].setFromAxisAngle(local, bend[i - 1] * amount);
+        b.quaternion.slerp(q[1].copy(q[0]).multiply(rest), weight);
+      }
+    }
+    this.bone(`${side}Hand`).updateMatrixWorld(true);
+  }
+
+  /** Call once while the model is in its rest pose. */
+  rememberRest(): void {
+    for (const b of this.bones.values())
+      b.userData.restQ = b.quaternion.clone();
+  }
+
+  /** Turns neck and head towards a point, never further than a real neck can. */
+  lookAt(target: THREE.Vector3, bodyYaw: number, weight: number): void {
+    if (weight <= 0) return;
+    const head = this.bone("Head");
+    const eye = head.getWorldPosition(v[4]);
+    eye.y += 0.08;
+    const d = v[5].subVectors(target, eye);
+    const yawTo = Math.atan2(d.x, d.z);
+    let yaw = Math.atan2(Math.sin(yawTo - bodyYaw), Math.cos(yawTo - bodyYaw));
+    yaw = THREE.MathUtils.clamp(yaw, -1.15, 1.15);
+    const pitch = THREE.MathUtils.clamp(
+      Math.atan2(d.y, Math.hypot(d.x, d.z)),
+      -0.5,
+      0.5,
+    );
+    // where the face points now: +Z of the head bone in the rest pose
+    const f = v[6].set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q[1]));
+    const a = bodyYaw + yaw;
+    const want = v[7].set(
+      Math.sin(a) * Math.cos(pitch),
+      Math.sin(pitch),
+      Math.cos(a) * Math.cos(pitch),
+    );
+    const turn = new THREE.Quaternion().setFromUnitVectors(f, want);
+    const part = new THREE.Quaternion().slerp(turn, weight * 0.4);
+    rotateWorld(this.bone("Neck"), part);
+    rotateWorld(head, new THREE.Quaternion().slerp(turn, weight * 0.6));
+  }
+}
