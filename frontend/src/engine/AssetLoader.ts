@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 /** Characters in public/models/characters/<id>.glb (Mixamo, converted to GLB). */
@@ -19,6 +20,13 @@ export type CharacterId =
   | "goon4"
   | "goon5"
   | "goon6";
+
+/** Things in public/models/props/<name>.glb (Tripo AI). */
+export type PropName =
+  | "mud-house"
+  | "tin-house"
+  | "tin-house-big"
+  | "bullock-cart";
 
 /** Animations in public/models/animations/<name>.json (Mixamo, converted to JSON). */
 export type ClipName =
@@ -63,7 +71,9 @@ export class AssetLoader {
     return AssetLoader.instance;
   }
 
-  private readonly gltfLoader = new GLTFLoader();
+  private readonly gltfLoader = new GLTFLoader().setMeshoptDecoder(
+    MeshoptDecoder,
+  );
   private readonly models = new Map<CharacterId, Promise<GLTF>>();
   private readonly clips = new Map<ClipName, Promise<RawClip>>();
   private readonly base = import.meta.env.BASE_URL;
@@ -81,6 +91,14 @@ export class AssetLoader {
     }
     // SkeletonUtils.clone copies the bones too, so two characters never share a skeleton.
     return SkeletonUtils.clone((await gltf).scene);
+  }
+
+  /** Loads a prop: a model without bones. */
+  async loadProp(name: PropName): Promise<THREE.Object3D> {
+    const { scene } = await this.gltfLoader.loadAsync(
+      `${this.base}models/props/${name}.glb`,
+    );
+    return scene;
   }
 
   /** Builds an AnimationClip that fits this model's skeleton. */
