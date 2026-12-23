@@ -16,6 +16,7 @@ export function CreditsPanel() {
         <div className="credit-small">"Dark" by Paulyudin (Pixabay)</div>
         <h3>ক্যারেক্টার ও অ্যানিমেশন · Characters</h3>
         <div className="credit-small">MakeHuman (CC0): মানুষ ও পোশাক</div>
+        <div className="credit-small">Tripo AI: ঘরবাড়ি ও গরুর গাড়ি</div>
         <div className="credit-small">Mixamo (Adobe): অ্যানিমেশন</div>
         <h3>ওপেনিং ভিডিওর ভয়েস · Voices</h3>
         <div className="credit-small">ElevenLabs</div>

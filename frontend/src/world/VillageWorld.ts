@@ -4,9 +4,10 @@ import { DustSystem } from "./DustSystem";
 import { createGrass, createRice, createStubble, wind } from "./Foliage";
 import {
   createBananas,
-  createHomestead,
   createPalms,
+  createStrawStack,
   createTreeLine,
+  loadHouses,
 } from "./Scenery";
 import { Sky } from "./Sky";
 import {
@@ -58,9 +59,10 @@ export class VillageWorld {
       "puff",
     ] as const;
     const base = `${import.meta.env.BASE_URL}textures/village/`;
-    const loaded = await Promise.all(
-      names.map((n) => loader.loadAsync(`${base}${n}.webp`)),
-    );
+    const [houses, loaded] = await Promise.all([
+      loadHouses(),
+      Promise.all(names.map((n) => loader.loadAsync(`${base}${n}.webp`))),
+    ]);
     const maps = {} as Record<(typeof names)[number], THREE.Texture>;
     names.forEach((n, i) => {
       const t = loaded[i];
@@ -70,12 +72,13 @@ export class VillageWorld {
       t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       maps[n] = t;
     });
-    return new VillageWorld(renderer, maps, density);
+    return new VillageWorld(renderer, maps, houses, density);
   }
 
   private constructor(
     renderer: THREE.WebGLRenderer,
     maps: Record<string, THREE.Texture>,
+    houses: THREE.Group,
     density: number,
   ) {
     this.textures.push(...Object.values(maps));
@@ -104,7 +107,8 @@ export class VillageWorld {
       createStubble(density),
       createPalms(maps.frond),
       createBananas(maps.banana),
-      createHomestead(maps.field),
+      createStrawStack(maps.field),
+      houses,
       createTreeLine(maps.trees),
       this.dust.points,
     );

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { keepFullFarAway } from "./Foliage";
-import { YARD, groundHeight, seededRandom } from "./layout";
+import { AssetLoader, type PropName } from "../engine/AssetLoader";
+import { groundHeight, seededRandom } from "./layout";
 
 /** Gives plain geometry the attributes needed for merging. */
 function shaded(g: THREE.BufferGeometry, from: string, to: string) {
@@ -197,69 +198,64 @@ export function createBananas(leafMap: THREE.Texture): THREE.Group {
   return group;
 }
 
-/** A small house with mud walls and a tin roof, plus a straw stack. */
-export function createHomestead(straw: THREE.Texture): THREE.Group {
+/** Where a Tripo model stands: place, size, turn, and a colour that fits our light. */
+interface PropPlace {
+  name: PropName;
+  x: number;
+  z: number;
+  size: number;
+  turn: number;
+  tint: string;
+}
+
+/** The models are 1 unit long, and the doors look along -X before the turn. */
+const PROPS: PropPlace[] = [
+  // the farmer's home, in grey delta clay instead of red clay
+  { name: "mud-house", x: -19, z: -34, size: 7.5, turn: 5.41, tint: "#cfe0ea" },
+  {
+    name: "bullock-cart",
+    x: -8.4,
+    z: -34.6,
+    size: 4.6,
+    turn: -0.5,
+    tint: "#ffffff",
+  },
+  // the neighbours
+  {
+    name: "tin-house-big",
+    x: -15,
+    z: -55,
+    size: 9.5,
+    turn: 5.3,
+    tint: "#d6d6d0",
+  },
+  { name: "tin-house", x: 14, z: -48, size: 7.5, turn: 4.2, tint: "#ffffff" },
+];
+
+/** The houses of the village and the things around them. */
+export async function loadHouses(): Promise<THREE.Group> {
   const group = new THREE.Group();
-  const add = (
-    g: THREE.BufferGeometry,
-    m: THREE.Material,
-    x: number,
-    y: number,
-    z: number,
-  ) => {
-    const mesh = new THREE.Mesh(g, m);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
-  };
-  const mud = new THREE.MeshStandardMaterial({
-    map: straw,
-    color: "#e0c39c",
-    roughness: 1,
-  });
-  const dark = new THREE.MeshStandardMaterial({ color: "#2a211a" });
-  const wood = new THREE.MeshStandardMaterial({
-    color: "#5a4230",
-    roughness: 0.9,
-  });
-  add(new THREE.BoxGeometry(6.8, 0.4, 5.2), mud, 0, 0.2, 0);
-  add(new THREE.BoxGeometry(6, 2.3, 3.6), mud, 0, 1.55, -0.5);
-  add(new THREE.BoxGeometry(0.95, 1.85, 0.06), dark, -0.4, 1.32, 1.31);
-  for (const x of [-2.1, 1.8])
-    add(new THREE.BoxGeometry(0.7, 0.7, 0.06), dark, x, 1.75, 1.31);
-  for (const x of [-3, -1.1, 1.1, 3])
-    add(new THREE.CylinderGeometry(0.06, 0.07, 2.1, 7), wood, x, 1.4, 2.4);
+  await Promise.all(
+    PROPS.map(async ({ name, x, z, size, turn, tint }) => {
+      const prop = await AssetLoader.get().loadProp(name);
+      prop.position.set(x, 0, z);
+      prop.scale.setScalar(size);
+      prop.rotation.y = turn;
+      prop.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = mesh.receiveShadow = true;
+        (mesh.material as THREE.MeshStandardMaterial).color.set(tint);
+      });
+      group.add(prop);
+    }),
+  );
+  return group;
+}
 
-  // corrugated tin: a sheet with small waves, weathered with rust
-  const tin = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.42,
-    metalness: 0.55,
-    side: THREE.DoubleSide,
-  });
+/** The straw stack (khorer gada) in the farmer's yard. */
+export function createStrawStack(straw: THREE.Texture): THREE.Mesh {
   const random = seededRandom(8);
-  for (const [depth, y, z, tilt] of [
-    [2.9, 3.35, 1.35, 0.5],
-    [2.6, 3.35, -1.5, -0.52],
-  ]) {
-    const g = new THREE.PlaneGeometry(7.4, depth, 220, 6);
-    const p = g.attributes.position;
-    const c = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) {
-      p.setZ(i, Math.sin(p.getX(i) * 45) * 0.022);
-      const sheet = Math.floor((p.getX(i) + 4) / 0.8);
-      const rust = Math.max(0, Math.sin(sheet * 12.9) * 0.6 + random() * 0.2);
-      new THREE.Color("#aeb4b6")
-        .lerp(new THREE.Color("#8a5230"), rust)
-        .toArray(c, i * 3);
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-    g.computeVertexNormals();
-    add(g, tin, 0, y, z).rotation.x = -Math.PI / 2 + tilt;
-  }
-
-  // khorer gada
   const profile = [0, 1.1, 1.5, 1.62, 1.5, 1.1, 0.5, 0.05].map(
     (r, i) => new THREE.Vector2(r, [0, 0, 0.5, 1.2, 1.9, 2.6, 3.2, 3.6][i]),
   );
@@ -279,11 +275,10 @@ export function createHomestead(straw: THREE.Texture): THREE.Group {
     color: "#ffd98a",
     roughness: 1,
   });
-  add(stack, hay, 5.6, 0, 2.6);
-
-  group.position.set(YARD.x, 0, YARD.z);
-  group.rotation.y = 0.7;
-  return group;
+  const mesh = new THREE.Mesh(stack, hay);
+  mesh.position.set(-13.04, 0, -35.62);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 
 /**

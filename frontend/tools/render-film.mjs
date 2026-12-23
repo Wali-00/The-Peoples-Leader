@@ -60,7 +60,8 @@ const result = spawnSync(
   [
     ["-y", "-framerate", "30", "-i", `${FRAMES}/%05d.jpg`, "-i", VIDEO],
     ["-map", "0:v", "-map", "1:a", "-c:a", "copy"],
-    ["-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p"],
+    ["-c:v", "libx264", "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p"],
+    ["-maxrate", "7000k", "-bufsize", "14000k"], // about 50 MB
     ["-g", "60", "-movflags", "+faststart", "tools/opening-new.mp4"],
   ].flat(),
   { stdio: "inherit" },

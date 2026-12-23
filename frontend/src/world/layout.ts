@@ -7,8 +7,13 @@
 export const ROAD_HALF = 2.1;
 /** The harvested corner of the old farmer's field, beside the road. */
 export const PLOT = { x0: 1.6, x1: 13, z0: -7.5, z1: 7.5 };
-/** Raised yard with the tin-roof house. */
-export const YARD = { x: -19, z: -34, r: 9 };
+/** All raised yards: the farmer's, and the neighbours' further down the road. */
+const YARDS = [
+  { x: -19, z: -34, r: 9 },
+  { x: -8, z: -35, r: 4 }, // from the farmer's yard to the road
+  { x: -15, z: -55, r: 9 },
+  { x: 14, z: -48, r: 8 },
+];
 /** How far the modelled land reaches from the middle. */
 export const LAND = 95;
 
@@ -63,9 +68,15 @@ export function plotMask(x: number, z: number): number {
   return 1 - smoothstep(-0.35, 0.35, Math.max(dx, dz));
 }
 
+/** 1 in a yard, 0 outside, with an uneven border. */
 export function yardMask(x: number, z: number): number {
-  const d = Math.hypot(x - YARD.x, z - YARD.z) + noise(x * 0.4, z * 0.4) * 2;
-  return 1 - smoothstep(YARD.r - 1, YARD.r + 1.5, d);
+  const wobble = noise(x * 0.4, z * 0.4) * 2;
+  let best = 0;
+  for (const yard of YARDS) {
+    const d = Math.hypot(x - yard.x, z - yard.z) + wobble;
+    best = Math.max(best, 1 - smoothstep(yard.r - 1, yard.r + 1.5, d));
+  }
+  return best;
 }
 
 /** 1 on top of a mud bank, 0 in the field. */
