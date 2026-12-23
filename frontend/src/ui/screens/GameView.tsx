@@ -5,7 +5,7 @@ import { Player } from "../../entities/Player";
 import { Character } from "../../entities/Character";
 import { Enemy } from "../../entities/Enemy";
 import { AudioManager } from "../../audio/AudioManager";
-import { FIGHT_PLACES } from "../../cinematic/script";
+import { FIGHT_PLACES, NAMES } from "../../cinematic/script";
 import { GOONS, LESSONS } from "../../game/openingFight";
 import { useUi } from "../uiStore";
 import { PauseMenu } from "./PauseMenu";
@@ -56,7 +56,7 @@ export function GameView() {
       shanto.root.rotation.y = place("shanto").turn;
       const farmer = new Character({
         model: "farmer",
-        name: "কৃষক",
+        name: NAMES.farmer,
         height: 1.62,
         position: place("farmer").position,
       });
@@ -150,7 +150,7 @@ export function GameView() {
       )}
       {won && !paused && (
         <div className="tutorial">
-          চাচার জমি বেঁচে গেছে! ছয়জনই হেরে গেছে, আর শান্তর লাইফ আবার পূর্ণ।
+          রহিম চাচার জমি বেঁচে গেছে! ছয়জনই হেরে গেছে, আর শান্তর লাইফ আবার পূর্ণ।
         </div>
       )}
       {ready && !mouseLocked && !paused && !dead && (
