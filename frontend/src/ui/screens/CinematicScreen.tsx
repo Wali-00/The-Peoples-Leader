@@ -5,8 +5,8 @@ import { SettingsManager } from "../../game/SettingsManager";
 import { useUi } from "../uiStore";
 
 /**
- * The opening film after New Game. When it ends (or is skipped)
- * the same place and the same people continue in the game.
+ * The opening film after New Game. For now the story stops here: when it
+ * ends (or is skipped) the main menu comes back.
  */
 export function CinematicScreen() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -38,7 +38,7 @@ export function CinematicScreen() {
     const onKey = (e: KeyboardEvent) => {
       if (["Escape", "Enter", "Space"].includes(e.code)) {
         e.preventDefault();
-        goTo("game");
+        goTo("menu");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -62,8 +62,8 @@ export function CinematicScreen() {
         src={`${import.meta.env.BASE_URL}video/opening.mp4`}
         playsInline
         preload="auto"
-        onEnded={() => goTo("game")}
-        onError={() => goTo("game")} // no film is no reason to block the game
+        onEnded={() => goTo("menu")}
+        onError={() => goTo("menu")} // no film: do not leave a black screen
       />
       {line && (
         <div className="cinematic-line">
@@ -75,7 +75,7 @@ export function CinematicScreen() {
           ভিডিও শুরু করতে ক্লিক করুন
         </button>
       )}
-      <button className="cinematic-skip" onClick={() => goTo("game")}>
+      <button className="cinematic-skip" onClick={() => goTo("menu")}>
         এড়িয়ে যান · Skip <kbd>Esc</kbd>
       </button>
     </div>

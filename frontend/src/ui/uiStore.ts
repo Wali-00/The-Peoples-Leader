@@ -37,7 +37,7 @@ export const useUi = create<UiState>((set) => ({
   goTo: (screen) => set({ screen, panel: null, paused: false }),
   openPanel: (panel) => set({ panel }),
   setPaused: (paused) => set({ paused, panel: null }),
-  // A new story starts with the film; the film then goes on to the game.
+  // A new story starts with the film; after it the menu comes back.
   startNewGame: () =>
     set({ screen: "cinematic", panel: null, paused: false, pendingSave: null }),
   loadGame: (save) =>
