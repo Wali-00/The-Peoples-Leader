@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioManager } from "../../audio/AudioManager";
-import { ARREST_LINES, lineAt, LINES, type Line } from "../../cinematic/script";
+import {
+  ARREST_LINES,
+  lineAt,
+  LINES,
+  type Line,
+  RELEASE_LINES,
+} from "../../cinematic/script";
 import { SettingsManager } from "../../game/SettingsManager";
-import { type Film, type Screen, useUi } from "../uiStore";
+import { type Film, useUi } from "../uiStore";
 
 /** What is said in each film, and what follows it. */
-const FILMS: Record<Film, { lines: Line[]; next: Screen }> = {
+const FILMS: Record<Film, { lines: Line[]; next: () => void }> = {
   // the fight begins right where the opening stops
-  opening: { lines: LINES, next: "game" },
-  // the story ends here for now
-  arrest: { lines: ARREST_LINES, next: "menu" },
+  opening: { lines: LINES, next: () => useUi.getState().goTo("game") },
+  // 103 days later
+  arrest: {
+    lines: ARREST_LINES,
+    next: () => useUi.getState().playFilm("release"),
+  },
+  // the end of the first part; the missions will follow here
+  release: { lines: RELEASE_LINES, next: () => useUi.getState().goTo("menu") },
 };
 
 /** Plays a film of the story. It can be skipped. */
 export function CinematicScreen() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const goTo = useUi((s) => s.goTo);
   const film = useUi((s) => s.film);
   const { lines, next } = FILMS[film];
   const [line, setLine] = useState<Line | null>(null);
@@ -47,7 +57,7 @@ export function CinematicScreen() {
       if (e.repeat) return; // still held down from the fight
       if (["Escape", "Enter", "Space"].includes(e.code)) {
         e.preventDefault();
-        goTo(next);
+        next();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -57,7 +67,7 @@ export function CinematicScreen() {
       unsubscribe();
       video.pause();
     };
-  }, [goTo, lines, next]);
+  }, [lines, next]);
 
   const start = () => {
     setNeedsClick(false);
@@ -71,8 +81,8 @@ export function CinematicScreen() {
         src={`${import.meta.env.BASE_URL}video/${film}.mp4`}
         playsInline
         preload="auto"
-        onEnded={() => goTo(next)}
-        onError={() => goTo(next)} // no film: do not leave a black screen
+        onEnded={next}
+        onError={next} // no film: do not leave a black screen
       />
       {line && (
         <div className="cinematic-line">
@@ -84,7 +94,7 @@ export function CinematicScreen() {
           ভিডিও শুরু করতে ক্লিক করুন
         </button>
       )}
-      <button className="cinematic-skip" onClick={() => goTo(next)}>
+      <button className="cinematic-skip" onClick={next}>
         এড়িয়ে যান · Skip <kbd>Esc</kbd>
       </button>
     </div>

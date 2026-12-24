@@ -11,7 +11,11 @@ export interface Line {
     | "shanto2"
     | "goon4"
     | "arrest_shanto"
-    | "arrest_mitu";
+    | "arrest_mitu"
+    | "release_jakir1"
+    | "release_shanto1"
+    | "release_jakir2"
+    | "release_shanto2";
   who: CharacterId;
   start: number;
   length: number;
@@ -30,6 +34,7 @@ export const NAMES = {
   goon5: "মন্টু",
   goon6: "রাজু",
   mitu: "মিতু",
+  jakir: "অধ্যাপক জাকির",
 } as const;
 
 export const FILM_LENGTH = 56;
@@ -112,6 +117,44 @@ export const ARREST_LINES: Line[] = [
     length: 3.52,
     name: NAMES.mitu,
     text: "শান্তর কোনো দোষ নেই! ওকে কেন অ্যারেস্ট করছেন?",
+  },
+];
+
+export const RELEASE_LENGTH = 60;
+
+/** After 103 days in jail: Shanto's teacher sends him on his way. */
+export const RELEASE_LINES: Line[] = [
+  {
+    voice: "release_jakir1",
+    who: "jakir",
+    start: 12.75,
+    length: 2.25,
+    name: NAMES.jakir,
+    text: "অবশেষে আজ বের হচ্ছো!",
+  },
+  {
+    voice: "release_shanto1",
+    who: "shanto",
+    start: 15.8,
+    length: 1.45,
+    name: NAMES.shanto,
+    text: "জি, স্যার।",
+  },
+  {
+    voice: "release_jakir2",
+    who: "jakir",
+    start: 21.0,
+    length: 6.64,
+    name: NAMES.jakir,
+    text: "শান্ত, এই ১০৩ দিনে যা যা শিখিয়েছি, এই সব প্ল্যান মাথায় রেখে এগোতে হবে।",
+  },
+  {
+    voice: "release_shanto2",
+    who: "shanto",
+    start: 28.3,
+    length: 1.5,
+    name: NAMES.shanto,
+    text: "আচ্ছা, স্যার।",
   },
 ];
 

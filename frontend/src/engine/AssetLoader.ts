@@ -26,6 +26,10 @@ export type CharacterId =
   | "police2"
   | "police3"
   | "police4"
+  // The jail, 103 days later
+  | "shanto_jail"
+  | "jakir"
+  | "police5"
   // Its people, with fewer triangles: they stay in the background
   | `extras/${Extra}`;
 

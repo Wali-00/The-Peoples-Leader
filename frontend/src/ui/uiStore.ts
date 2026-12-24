@@ -3,7 +3,7 @@ import type { SaveData } from "../game/SaveManager";
 
 export type Screen = "loading" | "menu" | "cinematic" | "game" | "exit";
 /** The films of the story, each public/video/<name>.mp4. */
-export type Film = "opening" | "arrest";
+export type Film = "opening" | "arrest" | "release";
 export type Panel =
   | "load"
   | "settings"

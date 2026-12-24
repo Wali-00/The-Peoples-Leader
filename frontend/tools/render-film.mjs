@@ -1,10 +1,10 @@
 /**
  * Makes a film again after its story, people or place change:
- * public/video/opening.mp4 or public/video/arrest.mp4.
+ * public/video/opening.mp4, arrest.mp4 or release.mp4.
  *
  *   npm i --no-save playwright && npx playwright install chromium
  *   npx vite --port 5199          (in another terminal)
- *   node tools/render-film.mjs opening            (or: arrest)
+ *   node tools/render-film.mjs opening            (or: arrest, release)
  *   node tools/render-film.mjs arrest sound.wav   (with a new sound)
  *
  * Needs ffmpeg. Without a sound file the sound of the present film is kept.
@@ -17,7 +17,7 @@ import { chromium } from "playwright";
 
 const WORKERS = 4;
 const [film = "opening", sound] = process.argv.slice(2);
-if (!["opening", "arrest"].includes(film))
+if (!["opening", "arrest", "release"].includes(film))
   throw new Error(`There is no film called ${film}`);
 const FRAMES = `tools/frames-${film}`;
 const VIDEO = `public/video/${film}.mp4`;
