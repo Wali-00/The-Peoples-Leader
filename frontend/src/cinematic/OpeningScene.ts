@@ -1,18 +1,14 @@
 import * as THREE from "three";
 import type { ClipName } from "../engine/AssetLoader";
-import {
-  Character,
-  type CharacterOptions,
-  type FaceShape,
-} from "../entities/Character";
+import type { CharacterOptions } from "../entities/Character";
 import { VillageWorld } from "../world/VillageWorld";
-import { noise, smoothstep } from "../world/layout";
+import { smoothstep } from "../world/layout";
+import { Actor, performanceClock } from "./Actor";
+import { type Shot, aimCamera } from "./camera";
 import { FIGHT_PLACES, FILM_LENGTH, LINES } from "./script";
 import voiceShapes from "./voiceShapes.json";
 
 type Name = keyof typeof FIGHT_PLACES;
-type Expression = Partial<Record<FaceShape, number>>;
-type Vec = [number, number, number];
 
 const CLIPS: ClipName[] = [
   "idle",
@@ -23,148 +19,6 @@ const CLIPS: ClipName[] = [
   "fight_idle",
   "cross",
 ];
-
-/** A film actor: a character that can also act (look, talk, gesture). */
-class Actor extends Character {
-  /** Name of whoever this actor looks at. */
-  watching: Name | null = null;
-  expression: Expression = {};
-  private readonly face: Record<FaceShape, number> = {
-    jawOpen: 0,
-    wide: 0,
-    pucker: 0,
-    blink: 0,
-    browDown: 0,
-    browSad: 0,
-    frown: 0,
-    sneer: 0,
-  };
-  readonly lookPoint = new THREE.Vector3(0, 1.5, 0);
-  /** 0..1: hands folded in front of the chest, begging. */
-  begging = 0;
-  /** 0..1: the stick stands on the ground in front. */
-  leaning = 0;
-  /** 0..1: the stick is lifted, ready to strike. */
-  raised = 0;
-
-  async prepare(): Promise<void> {
-    await this.load(CLIPS);
-  }
-
-  act(dt: number, voice: { open: number; shape: number } | null): void {
-    this.update(dt);
-    this.root.updateMatrixWorld(true);
-    const yaw = this.root.rotation.y;
-    this.pose.lookAt(this.lookPoint, yaw, this.watching ? 0.85 : 0);
-    if (this.begging > 0) this.beg();
-    if (this.leaning > 0 || this.raised > 0) this.holdStick();
-
-    const want: Expression = { ...this.expression };
-    if (voice) {
-      want.jawOpen = voice.open * 0.5;
-      want.wide = Math.max(0, voice.shape) * voice.open * 0.6;
-      want.pucker = Math.max(0, -voice.shape) * voice.open * 0.7;
-    }
-    for (const key of Object.keys(this.face) as FaceShape[]) {
-      if (key === "blink") continue;
-      const quick = key === "jawOpen" || key === "wide" || key === "pucker";
-      this.face[key] = THREE.MathUtils.damp(
-        this.face[key],
-        want[key] ?? 0,
-        quick ? 28 : 5,
-        dt,
-      );
-      this.setFace(key, this.face[key]);
-    }
-  }
-
-  /** A point given as right / up / forward of this actor. */
-  private near(right: number, up: number, front: number): THREE.Vector3 {
-    const s = Math.sin(this.root.rotation.y);
-    const c = Math.cos(this.root.rotation.y);
-    return new THREE.Vector3(
-      this.root.position.x - c * right + s * front,
-      up,
-      this.root.position.z + s * right + c * front,
-    );
-  }
-
-  private direction(right: number, up: number, front: number): THREE.Vector3 {
-    return this.near(right, up, front)
-      .sub(this.near(0, 0, 0))
-      .normalize();
-  }
-
-  private beg(): void {
-    const w = this.begging;
-    const chest = this.pose.worldPosition("Spine2");
-    const shake = Math.sin(performanceClock.time * 5.2) * 0.008;
-    const y = chest.y + 0.03 + shake;
-    const reach =
-      0.3 + Math.sin(performanceClock.time * 1.3) * 0.02 + this.chestFront();
-    for (const side of ["Left", "Right"] as const) {
-      const s = side === "Right" ? 1 : -1;
-      const out = this.direction(s, -0.9, 0.1);
-      this.pose.reach(side, this.near(s * 0.03, y - 0.08, reach), out, w);
-      this.pose.aimHand(
-        side,
-        {
-          fingers: this.direction(0, 1, 0.42),
-          palm: this.direction(-s, 0, 0),
-        },
-        w,
-      );
-      this.pose.curlFingers(side, 0.06, w);
-    }
-  }
-
-  /** How far the chest is in front of the feet (a stooped back). */
-  private chestFront(): number {
-    const chest = this.pose.worldPosition("Spine2").sub(this.root.position);
-    return chest.dot(this.direction(0, 0, 1)) + 0.02;
-  }
-
-  private holdStick(): void {
-    const up = this.raised;
-    if (this.leaning > 0) {
-      this.pose.reach(
-        "Right",
-        this.near(0.36, 1.0, 0.27),
-        this.direction(1, -0.7, -0.5),
-        this.leaning,
-      );
-      this.pose.aimHand(
-        "Right",
-        {
-          fingers: this.direction(-0.35, 0.05, 1),
-          palm: this.direction(-1, 0, -0.35),
-        },
-        this.leaning,
-      );
-    }
-    if (up > 0) {
-      this.pose.reach(
-        "Right",
-        this.near(0.42, 1.6, 0.24),
-        this.direction(1, -0.3, -0.1),
-        up,
-      );
-      // the long end of the stick points up and a little forward
-      const long = this.direction(0.25, 1, 0.3);
-      const fingers = this.direction(-0.75, 0, 0.65);
-      fingers.addScaledVector(long, -fingers.dot(long)).normalize();
-      this.pose.aimHand(
-        "Right",
-        { fingers, palm: fingers.clone().cross(long) },
-        up,
-      );
-    }
-    this.pose.curlFingers("Right", 0.82);
-  }
-}
-
-/** The film clock, for small repeating movements. */
-const performanceClock = { time: 0 };
 
 const CAST: Record<Name, CharacterOptions> = {
   shanto: { model: "shanto", height: 1.77 },
@@ -220,21 +74,6 @@ const WALKS: Partial<Record<Name, Path>> = {
     [52.9, 3.6, -2.75],
   ],
 };
-
-/** The camera: from, to, looking from, looking to, and the lens. */
-interface Shot {
-  start: number;
-  from: Vec;
-  to?: Vec;
-  look: Vec;
-  lookTo?: Vec;
-  fov: number;
-  fovTo?: number;
-  /** Hand-held movement: 0 = on rails. */
-  shake?: number;
-  /** Move at a steady speed instead of easing in and out. */
-  steady?: boolean;
-}
 
 const SHOTS: Shot[] = [
   // The village from above, sinking down to the field
@@ -499,7 +338,7 @@ export class OpeningScene {
     density: number,
   ): Promise<OpeningScene> {
     const film = new OpeningScene(await VillageWorld.create(renderer, density));
-    await Promise.all(Object.values(film.cast).map((a) => a.prepare()));
+    await Promise.all(Object.values(film.cast).map((a) => a.load(CLIPS)));
     for (const a of Object.values(film.cast)) film.scene.add(a.root);
     return film;
   }
@@ -538,7 +377,8 @@ export class OpeningScene {
     for (const name of Object.keys(this.cast) as Name[]) {
       const actor = this.cast[name];
       if (actor.watching) {
-        const eyes = this.cast[actor.watching].pose.worldPosition("Head");
+        const eyes =
+          this.cast[actor.watching as Name].pose.worldPosition("Head");
         eyes.y += 0.06;
         actor.lookPoint.lerp(eyes, 1 - Math.exp(-7 * dt));
       }
@@ -592,7 +432,7 @@ export class OpeningScene {
       }
     }
     if (actor.watching && actor.animation !== "walk") {
-      const other = this.cast[actor.watching].root.position;
+      const other = this.cast[actor.watching as Name].root.position;
       const angle = Math.atan2(other.x - at.x, other.z - at.z);
       const off = Math.atan2(
         Math.sin(angle - actor.root.rotation.y),
@@ -622,35 +462,8 @@ export class OpeningScene {
   }
 
   private moveCamera(pictureHeight: number): void {
-    let i = 0;
-    while (i < SHOTS.length - 1 && this.time >= SHOTS[i + 1].start - 1e-6) i++;
-    const s = SHOTS[i];
-    const end = SHOTS[i + 1]?.start ?? BLACK_AT;
-    let k = Math.min(1, (this.time - s.start) / (end - s.start));
-    if (!s.steady) k = smoothstep(0, 1, k);
-    const from = new THREE.Vector3(...s.from).lerp(
-      new THREE.Vector3(...(s.to ?? s.from)),
-      k,
-    );
-    const look = new THREE.Vector3(...s.look).lerp(
-      new THREE.Vector3(...(s.lookTo ?? s.look)),
-      k,
-    );
-    const hand = (s.shake ?? 0) * 0.011;
-    const drift = (seed: number) =>
-      (noise(this.time * 0.8 + seed, seed) - 0.5) * 2 +
-      (noise(this.time * 2.3 + seed, seed * 2) - 0.5) * 0.6;
-    this.camera.position.set(
-      from.x + drift(11) * hand,
-      from.y + drift(23) * hand,
-      from.z + drift(37) * hand,
-    );
-    const far = from.distanceTo(look);
-    look.x += drift(51) * hand * far * 0.5;
-    look.y += drift(63) * hand * far * 0.5;
-    this.camera.lookAt(look);
-    this.camera.fov = s.fov + ((s.fovTo ?? s.fov) - s.fov) * k;
-    this.camera.updateProjectionMatrix();
+    const look = aimCamera(this.camera, SHOTS, this.time, BLACK_AT);
+    const far = this.camera.position.distanceTo(look);
     this.world.dust.setView(pictureHeight, this.camera.fov);
     const focus = far < 25 ? look : this.cast.farmer.root.position;
     this.world.focus(this.time < 7 ? this.cast.farmer.root.position : focus);

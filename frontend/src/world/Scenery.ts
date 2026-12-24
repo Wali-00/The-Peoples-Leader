@@ -67,15 +67,19 @@ function leafMaterial(
   return m;
 }
 
+/** Where a plant stands: x, z, size, turn. */
+export type Spot = [number, number, number, number];
+
 function place(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
-  spots: [number, number, number, number][],
+  spots: Spot[],
+  ground = groundHeight,
 ): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
   const dummy = new THREE.Object3D();
   spots.forEach(([x, z, size, turn], i) => {
-    dummy.position.set(x, groundHeight(x, z) - 0.05, z);
+    dummy.position.set(x, ground(x, z) - 0.05, z);
     dummy.rotation.y = turn;
     dummy.scale.setScalar(size);
     dummy.updateMatrix();
@@ -86,7 +90,7 @@ function place(
   return mesh;
 }
 
-const PALMS: [number, number, number, number][] = [
+const PALMS: Spot[] = [
   [-4.6, -26, 1, 0.4],
   [4.4, -37, 1.1, 2.1],
   [-4.4, 29, 1.05, 3.4],
@@ -100,7 +104,7 @@ const PALMS: [number, number, number, number][] = [
   [-26, 31, 1.05, 0.9],
 ];
 
-const BANANAS: [number, number, number, number][] = [
+const BANANAS: Spot[] = [
   [-10.5, -31, 1, 0],
   [-11.6, -28.6, 0.85, 1.1],
   [-12.4, -26.2, 1.05, 2.2],
@@ -112,7 +116,11 @@ const BANANAS: [number, number, number, number][] = [
 ];
 
 /** Coconut palms beside the road and around the house. */
-export function createPalms(frond: THREE.Texture): THREE.Group {
+export function createPalms(
+  frond: THREE.Texture,
+  spots = PALMS,
+  ground = groundHeight,
+): THREE.Group {
   const random = seededRandom(5);
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
@@ -168,14 +176,19 @@ export function createPalms(frond: THREE.Texture): THREE.Group {
     place(
       wood,
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-      PALMS,
+      spots,
+      ground,
     ),
-    place(mergeGeometries(leaves), leafMaterial(frond), PALMS),
+    place(mergeGeometries(leaves), leafMaterial(frond), spots, ground),
   );
   return group;
 }
 
-export function createBananas(leafMap: THREE.Texture): THREE.Group {
+export function createBananas(
+  leafMap: THREE.Texture,
+  spots = BANANAS,
+  ground = groundHeight,
+): THREE.Group {
   const random = seededRandom(6);
   const stem = new THREE.CylinderGeometry(0.09, 0.15, 1.9, 10);
   stem.translate(0, 0.95, 0);
@@ -191,9 +204,10 @@ export function createBananas(leafMap: THREE.Texture): THREE.Group {
     place(
       shaded(stem, "#6d6a3a", "#9aa55a"),
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
-      BANANAS,
+      spots,
+      ground,
     ),
-    place(mergeGeometries(leaves), leafMaterial(leafMap, 0.68), BANANAS),
+    place(mergeGeometries(leaves), leafMaterial(leafMap, 0.68), spots, ground),
   );
   return group;
 }

@@ -82,9 +82,9 @@ export function GameView() {
         useUi.getState().showToast(`লোড হয়েছে: ${save.name}`);
       }
       await game.warmUp();
-      // The first part of the story ends with the tutorial: back to the menu.
+      // After the tutorial the story goes on in the night bazaar.
       const tutorial = new Tutorial(game, shanto, goons, setView, () =>
-        useUi.getState().goTo("menu"),
+        useUi.getState().playFilm("arrest"),
       );
       tutorialRef.current = tutorial;
       game.director = tutorial;

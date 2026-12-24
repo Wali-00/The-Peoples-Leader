@@ -19,14 +19,38 @@ export type CharacterId =
   | "goon3"
   | "goon4"
   | "goon5"
-  | "goon6";
+  | "goon6"
+  // The night bazaar
+  | "mitu"
+  | "police1"
+  | "police2"
+  | "police3"
+  | "police4"
+  // Its people, with fewer triangles: they stay in the background
+  | `extras/${Extra}`;
+
+/** Files in public/models/characters/extras. */
+export type Extra =
+  | "neta"
+  | "imam_chacha"
+  | "henna_dada"
+  | "matbor"
+  | "master_moshai"
+  | "dokandar"
+  | "rakib"
+  | "sohel"
+  | "majhi"
+  | "rickshawala"
+  | "apa1"
+  | "apa2";
 
 /** Things in public/models/props/<name>.glb (Tripo AI). */
 export type PropName =
   | "mud-house"
   | "tin-house"
   | "tin-house-big"
-  | "bullock-cart";
+  | "bullock-cart"
+  | "police-pickup";
 
 /** Animations in public/models/animations/<name>.json (Mixamo, converted to JSON). */
 export type ClipName =
@@ -40,6 +64,11 @@ export type ClipName =
   | "point"
   | "idle2"
   | "push"
+  | "sit"
+  | "climb"
+  | "sneak"
+  | "typing"
+  | "pickup"
   // Part 4: fight
   | "fight_idle"
   | "jab"

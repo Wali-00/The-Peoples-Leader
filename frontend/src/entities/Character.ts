@@ -4,6 +4,7 @@ import {
   type CharacterId,
   type ClipName,
 } from "../engine/AssetLoader";
+import { groundHeight } from "../world/layout";
 import { GroundContact } from "./GroundContact";
 import { Pose } from "./pose";
 
@@ -38,6 +39,9 @@ export const RUN_PACE = 5.8;
 /** In these the feet leave the ground, so the body is not pulled down to it. */
 const AIRBORNE = new Set<ClipName>(["run", "jump"]);
 
+/** These do not end as they began: they are played forwards, then backwards. */
+const THERE_AND_BACK = new Set<ClipName>(["typing", "pickup"]);
+
 /**
  * A human in the game world: a 3D model plus its animations.
  * Player, NPC and Enemy all extend this class.
@@ -45,10 +49,16 @@ const AIRBORNE = new Set<ClipName>(["run", "jump"]);
 export class Character {
   readonly root = new THREE.Group();
   readonly name: string;
+  /** Height of the ground at a point; every place has its own. */
+  ground: (x: number, z: number) => number = groundHeight;
   protected mixer: THREE.AnimationMixer | null = null;
   private readonly actions = new Map<ClipName, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
   private currentName: ClipName | null = null;
+  /** The change to the current animation: how far (0..1) and how long it takes. */
+  private blend = { done: 1, seconds: 0 };
+  /** What the earlier animations weighed when that change began. */
+  private readonly before = new Map<THREE.AnimationAction, number>();
   protected readonly options: CharacterOptions;
   private readonly faceMeshes: THREE.Mesh[] = [];
   private poser: Pose | null = null;
@@ -180,13 +190,48 @@ export class Character {
       next.reset().play();
       return;
     }
-    next.reset();
-    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    const shown = next.isRunning() ? next.getEffectiveWeight() : 0;
+    // One that is still fading out simply comes back; it must not jump to its start.
+    if (shown === 0 || once || restart) next.reset();
+    const loop = THERE_AND_BACK.has(name)
+      ? THREE.LoopPingPong
+      : THREE.LoopRepeat;
+    next.setLoop(once ? THREE.LoopOnce : loop, Infinity);
     next.clampWhenFinished = once;
-    next.fadeIn(fade).play();
-    this.current?.fadeOut(fade);
+    next.play();
+
+    this.before.clear();
+    for (const action of this.actions.values()) {
+      const weight = action.getEffectiveWeight();
+      if (
+        action !== next &&
+        action.enabled &&
+        action.isScheduled() &&
+        weight > 0
+      )
+        this.before.set(action, weight);
+    }
+    this.blend = { done: this.before.size > 0 ? shown : 1, seconds: fade };
     this.current = next;
     this.currentName = name;
+    this.weigh(0);
+  }
+
+  /** Shares the pose between the old and the new animation; together always 1. */
+  private weigh(dt: number): void {
+    if (!this.current) return;
+    const { blend, before } = this;
+    blend.done = blend.seconds > 0 ? blend.done + dt / blend.seconds : 1;
+    if (before.size === 0 || blend.done >= 1) {
+      blend.done = 1;
+      for (const action of before.keys()) action.stop();
+      before.clear();
+    }
+    this.current.setEffectiveWeight(blend.done);
+    let sum = 0;
+    for (const weight of before.values()) sum += weight;
+    for (const [action, weight] of before)
+      action.setEffectiveWeight((weight / sum) * (1 - blend.done));
   }
 
   /** Length of a loaded animation in seconds (0 if it is not loaded). */
@@ -211,7 +256,10 @@ export class Character {
 
   /** Called every frame by the game loop. dt = seconds since last frame. */
   update(dt: number): void {
+    this.weigh(dt);
+    this.poser?.undo();
     this.mixer?.update(dt);
+    this.poser?.rememberAnimated();
     if (dt > 0) this.touchGround(dt);
     if (this.stick) this.pose.curlFingers("Right", 0.82);
     this.blink(dt);
@@ -223,7 +271,8 @@ export class Character {
     if (!model || !this.contact) return;
     this.root.updateMatrixWorld(true);
     const now = model.position.y;
-    const exact = now + this.contact.correction(this.root.position.y);
+    const exact =
+      now + this.contact.correction(this.root.position.y, this.ground);
     const flying = this.currentName !== null && AIRBORNE.has(this.currentName);
     model.position.y = flying
       ? Math.max(exact, THREE.MathUtils.damp(now, this.standing, 10, dt))

@@ -43,6 +43,8 @@ export interface HandAxes {
  */
 export class Pose {
   private readonly bones = new Map<string, THREE.Object3D>();
+  /** How the animation alone has every bone, without the corrections. */
+  private readonly animated = new Map<THREE.Object3D, THREE.Quaternion>();
 
   constructor(model: THREE.Object3D) {
     model.traverse((o) => {
@@ -83,10 +85,38 @@ export class Pose {
     elbow: THREE.Vector3,
     weight: number,
   ): void {
+    this.bend(
+      [`${side}Arm`, `${side}ForeArm`, `${side}Hand`],
+      target,
+      elbow,
+      weight,
+    );
+  }
+
+  /** Bends hip and knee so the ankle reaches a world point. */
+  step(
+    side: Side,
+    target: THREE.Vector3,
+    knee: THREE.Vector3,
+    weight: number,
+  ): void {
+    this.bend(
+      [`${side}UpLeg`, `${side}Leg`, `${side}Foot`],
+      target,
+      knee,
+      weight,
+    );
+  }
+
+  /** Moves the end of an arm or leg to a point by bending its two joints. */
+  private bend(
+    limb: [string, string, string],
+    target: THREE.Vector3,
+    towards: THREE.Vector3,
+    weight: number,
+  ): void {
     if (weight <= 0) return;
-    const arm = this.bone(`${side}Arm`);
-    const fore = this.bone(`${side}ForeArm`);
-    const hand = this.bone(`${side}Hand`);
+    const [arm, fore, hand] = limb.map((name) => this.bone(name));
     const wrist = hand.getWorldPosition(new THREE.Vector3());
     const goal = wrist.lerp(target, weight);
     const shoulder = arm.getWorldPosition(new THREE.Vector3());
@@ -99,14 +129,14 @@ export class Pose {
     goal.copy(shoulder).addScaledVector(line, length);
     const cos =
       (upper * upper + length * length - lower * lower) / (2 * upper * length);
-    const bend = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
-    // keep the elbow near where the animation has it, pulled to the wanted side
-    const side3 = joint.clone().sub(shoulder).normalize().lerp(elbow, weight);
-    side3.addScaledVector(line, -side3.dot(line)).normalize();
+    const angle = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
+    // keep the joint near where the animation has it, pulled to the wanted side
+    const side = joint.clone().sub(shoulder).normalize().lerp(towards, weight);
+    side.addScaledVector(line, -side.dot(line)).normalize();
     const bent = shoulder
       .clone()
-      .addScaledVector(line, Math.cos(bend) * upper)
-      .addScaledVector(side3, Math.sin(bend) * upper);
+      .addScaledVector(line, Math.cos(angle) * upper)
+      .addScaledVector(side, Math.sin(angle) * upper);
     swing(arm, joint, bent);
     swing(fore, hand.getWorldPosition(new THREE.Vector3()), goal);
   }
@@ -157,6 +187,23 @@ export class Pose {
     for (let i = 1; i <= 3; i++) {
       const b = this.bone(`${side}HandIndex${i}`);
       b.quaternion.slerp(b.userData.restQ as THREE.Quaternion, weight);
+    }
+  }
+
+  /**
+   * Takes the corrections off again. The mixer only writes bones that the
+   * animation moved, so on the others a correction would be added twice.
+   */
+  undo(): void {
+    for (const [bone, turn] of this.animated) bone.quaternion.copy(turn);
+  }
+
+  /** Call right after the animation has moved the bones. */
+  rememberAnimated(): void {
+    for (const bone of this.bones.values()) {
+      const turn = this.animated.get(bone);
+      if (turn) turn.copy(bone.quaternion);
+      else this.animated.set(bone, bone.quaternion.clone());
     }
   }
 
