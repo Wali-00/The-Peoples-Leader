@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SaveManager, type SaveData } from '../../game/SaveManager';
+import { savePlace } from '../../game/savePlace';
 import { useUi } from '../uiStore';
 import { Panel } from './Panel';
 
@@ -13,9 +14,14 @@ export function SaveGamePanel({ getState }: { getState: () => Omit<SaveData, 'id
   }, []);
 
   const save = async (n: string) => {
-    const data = await SaveManager.get().save(n, getState());
-    showToast(`সেভ হয়েছে: ${data.name}`);
-    openPanel(null);
+    try {
+      const data = await SaveManager.get().save(n, getState());
+      showToast(`সেভ হয়েছে: ${data.name}`);
+      openPanel(null);
+    } catch (e) {
+      console.error('Save failed', e);
+      showToast('সেভ হয়নি, আবার চেষ্টা করো'); // e.g. the server is off
+    }
   };
 
   return (
@@ -38,9 +44,7 @@ export function SaveGamePanel({ getState }: { getState: () => Omit<SaveData, 'id
           <li key={s.id}>
             <button className="save-item" onClick={() => save(s.name)}>
               <b>{s.name}</b>
-              <span>
-                অধ্যায় {s.chapter} · মিশন {s.mission}
-              </span>
+              <span>{savePlace(s)}</span>
             </button>
           </li>
         ))}

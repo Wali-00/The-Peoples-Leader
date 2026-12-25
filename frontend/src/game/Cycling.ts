@@ -262,6 +262,49 @@ export class Cycling {
     learn("cycle");
   }
 
+  /** It stands where a film or a visit goes on: it is moved to the nearest place outside. */
+  standAside(at: THREE.Vector3, room: number): void {
+    const { bike, bath, middle } = this;
+    if (this.busy || bath.wet || middle.distanceTo(at) > room) return;
+    const { position, rotation } = bike.root;
+    const { x, z } = position;
+    const own = bike.ridden;
+    bike.ridden = true; // it is not in its own way
+    for (let far = 0.5; far < room * 2 + 3; far += 0.5)
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const [px, pz] = [x + Math.sin(a) * far, z + Math.cos(a) * far];
+        if (!this.mayPark(px, pz, at, room)) continue;
+        position.set(px, this.land.ground(px, pz, position.y), pz);
+        bike.root.updateMatrixWorld(true);
+        bike.root.localToWorld(middle.set(0, 0, WHEELBASE / 2));
+        bath.remember();
+        bike.ridden = own;
+        rotation.z = 0;
+        return;
+      }
+    bike.ridden = own;
+  }
+
+  /** With its hind wheel here it stands free on flat, dry ground, away from that point. */
+  private mayPark(x: number, z: number, at: THREE.Vector3, room: number): boolean {
+    const { land, game, bike } = this;
+    const { y: turned } = bike.root.rotation;
+    const height = land.ground(x, z, bike.root.position.y);
+    return [0, WHEELBASE / 2, WHEELBASE].every((along) => {
+      const [px, pz] = [x + Math.sin(turned) * along, z + Math.cos(turned) * along];
+      const y = land.ground(px, pz, height);
+      return (
+        Math.hypot(px - at.x, pz - at.z) > room &&
+        Math.abs(y - height) < 0.12 &&
+        land.depth(px, pz) === 0 &&
+        !land.onRoad(pz) &&
+        !land.closed(px, pz) &&
+        game.world.depth(this.tmp.set(px, y, pz), BODY + 0.1) < TOUCH
+      );
+    });
+  }
+
   // ---- into the water ----
 
   /** The bicycle stops in the water and he does not: he flies over the handlebar. */

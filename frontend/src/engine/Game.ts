@@ -61,6 +61,12 @@ export class Game {
   director: Director | null = null;
   /** Called once when Shanto's life reaches 0. */
   onPlayerDeath: (() => void) | null = null;
+  /**
+   * Called when the graphics card has dropped everything, e.g. because its memory was full.
+   * Pictures that were made while loading (skin, map) are gone then, so the place has to
+   * be built again.
+   */
+  onGraphicsLost: (() => void) | null = null;
   readonly input: Input;
   readonly cameraRig = new ThirdPersonCamera(this.camera);
   /** What the camera looks at while the story guides it; else it follows Shanto. */
@@ -95,6 +101,7 @@ export class Game {
     this.fpsLimit = settings.value.fps;
     this.renderer = createRenderer(this.quality.antialias);
     container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.addEventListener("webglcontextlost", this.graphicsLost);
     this.input = new Input(this.renderer.domElement);
 
     this.unsubscribe = settings.subscribe((s) => this.applySettings(s));
@@ -509,7 +516,6 @@ export class Game {
   getSaveState(): Omit<SaveData, "id" | "name" | "savedAt"> {
     const p = this.player?.root;
     return {
-      ...this.extraState(),
       chapter: this.chapter,
       mission: this.mission,
       player: {
@@ -518,6 +524,7 @@ export class Game {
         z: p?.position.z ?? 0,
         rotY: p?.rotation.y ?? 0,
       },
+      ...this.extraState(),
     };
   }
 
@@ -546,16 +553,24 @@ export class Game {
     );
   };
 
+  private graphicsLost = (): void => {
+    this.renderer.setAnimationLoop(null);
+    this.onGraphicsLost?.();
+  };
+
   /** Frees GPU memory and listeners when the game closes. */
   dispose(): void {
     this.disposed = true;
     this.place?.dispose();
     this.effects.dispose();
     this.renderer.setAnimationLoop(null);
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.graphicsLost);
     this.input.dispose();
     this.unsubscribe();
     window.removeEventListener("resize", this.resize);
     this.renderer.dispose();
+    // else the graphics card keeps this village while the next one loads
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

@@ -8,8 +8,8 @@ export const SOUTH = 0;
 export const EAST = Math.PI / 2;
 export const WEST = -Math.PI / 2;
 
-/** The simpler figures, and two people of the story: Mitu and the farmer Rahim. */
-export type Villager = Extra | "mitu" | "farmer";
+/** The simpler figures, and people of the story: Mitu, the farmer Rahim and কালু, a man of Moti Sardar. */
+export type Villager = Extra | "mitu" | "farmer" | "goon2";
 
 /** Somebody who stays at one place. */
 export interface Standing {
@@ -21,8 +21,12 @@ export interface Standing {
   does: "stands" | "sits" | "talks";
   /** Under a roof: takes the light of the room and is not seen from far away. */
   indoor?: boolean;
+  /** A film shows his face from nearby: he is the finer figure. */
+  fine?: boolean;
   /** He is at work and cannot go away with Shanto. */
   works?: boolean;
+  /** A mission calls him to other places; he does not go away with Shanto either. */
+  called?: boolean;
 }
 
 const BAZAAR: Standing[] = [
@@ -75,11 +79,11 @@ const HAMLETS: Standing[] = [
   { who: "mitu", height: 1.6, at: [-49.9, 23.9], turn: 0.1, does: "stands" },
   { who: "apa1", height: 1.56, at: [-49.7, 25.2], turn: -2.95, does: "talks" },
   // the headman on his veranda, with a guest
-  { who: "matbor", height: 1.7, at: [5.14, 32.65], turn: EAST, does: "sits" },
-  { who: "henna_dada", height: 1.66, at: [5.14, 31.95], turn: EAST, does: "sits" },
+  { who: "matbor", height: 1.7, at: [5.14, 32.65], turn: EAST, does: "sits", fine: true },
+  { who: "henna_dada", height: 1.66, at: [5.14, 31.95], turn: EAST, does: "sits", fine: true },
   // Rahim rests in front of his cottage; his neighbour has come over
-  { who: "farmer", height: 1.62, at: [36.2, -127], turn: WEST, does: "sits" },
-  { who: "apa2", height: 1.54, at: [32.9, -124.2], turn: -0.4, does: "stands" },
+  { who: "farmer", height: 1.62, at: [36.2, -127], turn: WEST, does: "sits", called: true },
+  { who: "apa2", height: 1.54, at: [34.5, -128], turn: 1.05, does: "stands" },
   { who: "majhi", height: 1.66, at: [127.5, 24.34], turn: SOUTH, does: "sits" },
   { who: "apa1", height: 1.56, at: [-47.6, 56.9], turn: -2.6, does: "stands" },
   { who: "rickshawala", height: 1.65, at: [-98.4, 58], turn: 2.9, does: "stands" },
@@ -92,7 +96,9 @@ const HAMLETS: Standing[] = [
   // at the steps of the pond, and at the landing place
   { who: "chele2", height: 1.33, at: [48.1, 25.4], turn: 1.3, does: "talks" },
   { who: "chele1", height: 1.36, at: [49.2, 25.7], turn: -1.8, does: "stands" },
-  { who: "majhi", height: 1.66, at: [81.4, -48.6], turn: 1.2, does: "stands" },
+  { who: "majhi", height: 1.66, at: [81.4, -48.6], turn: 1.2, does: "stands", fine: true, called: true },
+  // he comes only when the story needs him
+  { who: "goon2", height: 1.74, at: [12.5, 34.5], turn: WEST, does: "stands", called: true },
 ];
 
 export const STANDING: Standing[] = [...BAZAAR, ...PUBLIC, ...HAMLETS];
@@ -171,10 +177,10 @@ export const STROLLS: Stroll[] = [
     from: 0.4,
   },
   {
-    who: "majhi",
+    who: "sohel",
     height: 1.66,
     pace: 1.3,
-    path: [[21.5, -47], [48, -47], [70, -48.5], [79, -49.5]],
+    path: [[21.5, -47], [48, -47], [70, -48.5]],
     beside: -0.5,
     from: 0.5,
   },

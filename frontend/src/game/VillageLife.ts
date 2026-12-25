@@ -10,6 +10,10 @@ import type { Screen, ShopVisit, VisitView } from "./ShopVisit";
 import type { Townsfolk } from "./Townsfolk";
 import type { TeaVisit } from "./TeaVisit";
 import type { VillageSound } from "./VillageSound";
+import { useMissions } from "./missionStore";
+import type { LandMission } from "./missions/LandMission";
+import type { MissionPlay } from "./missions/MissionPlay";
+import type { PapersMission } from "./missions/PapersMission";
 import type { Director } from "./story";
 
 /** While he is served, nobody pushes him aside. */
@@ -30,7 +34,17 @@ function placeAt(at: THREE.Vector3): string | null {
 
 /** What the screen of the village shows; tells React only about real changes. */
 export class VillageScreen implements Screen {
-  view: VisitView = { part: "walk", shop: null, hint: null, black: false };
+  view: VisitView = {
+    part: "walk",
+    shop: null,
+    hint: null,
+    black: false,
+    film: false,
+    card: null,
+    line: null,
+    map: null,
+    answers: null,
+  };
   private readonly show: (view: VisitView) => void;
 
   constructor(show: (view: VisitView) => void) {
@@ -55,6 +69,10 @@ export class VillageLife implements Director {
   readonly tea: TeaVisit;
   readonly rest: Resting;
   readonly cycling: Cycling;
+  /** In these missions the player clicks on things. */
+  readonly papers: PapersMission;
+  readonly land: LandMission;
+  private readonly missions: MissionPlay[];
   private readonly sound: VillageSound;
   private readonly visits: ShopVisit[];
   private readonly hero: Player;
@@ -69,6 +87,7 @@ export class VillageLife implements Director {
     rest: Resting,
     cycling: Cycling,
     sound: VillageSound,
+    missions: { papers: PapersMission; fresh: MissionPlay; land: LandMission },
     shops: { salon: SalonVisit; cloth: ClothVisit; shoes: ShoeVisit; tea: TeaVisit },
   ) {
     this.hero = hero;
@@ -77,11 +96,15 @@ export class VillageLife implements Director {
     this.rest = rest;
     this.cycling = cycling;
     this.sound = sound;
+    this.papers = missions.papers;
+    this.land = missions.land;
+    this.missions = Object.values(missions);
     this.salon = shops.salon;
     this.cloth = shops.cloth;
     this.shoes = shops.shoes;
     this.tea = shops.tea;
-    this.visits = [shops.salon, shops.cloth, shops.shoes, shops.tea];
+    const scenes = this.missions.flatMap((mission) => mission.scenes);
+    this.visits = [...scenes, shops.salon, shops.cloth, shops.shoes, shops.tea];
   }
 
   get holdsHero(): boolean {
@@ -101,19 +124,34 @@ export class VillageLife implements Director {
     const { rest, cycling } = this;
     this.sound.update(dt, at);
     this.folk.update(dt, this.now || rest.busy ? FAR_AWAY : at);
+    for (const mission of this.missions) mission.close();
+    for (const mission of this.missions) mission.update();
     for (const visit of this.visits) {
       const runs = visit.update(dt, this.now === null && !rest.busy && !cycling.busy);
-      if (runs) this.now = visit;
+      if (runs) {
+        this.now = visit;
+        // behind the black picture, so nobody sees it move
+        if (visit.holdsCamera || this.screen.view.black) this.makeRoom(visit.stage);
+      }
       else if (this.now === visit) this.now = null;
     }
     rest.update(dt, this.now === null && !cycling.busy);
     cycling.update(dt, this.now === null && !rest.busy);
     if (this.now) return;
     if (rest.busy) return this.screen.set({ hint: rest.hint() });
+    // he has just got up for the first time: these are the missions of the game
+    const missions = useMissions.getState();
+    if (!missions.shown) missions.setOpen(true);
     if (cycling.busy)
       return this.screen.set({ hint: cycling.hint() ?? placeAt(at) });
     const near = this.visits.map((v) => v.hint(at)).find((h) => h !== null);
     this.screen.set({ hint: near ?? cycling.hint() ?? rest.hint() ?? placeAt(at) });
+  }
+
+  /** Nobody walks through a bicycle or a friend who waits there. */
+  private makeRoom({ at, room }: ShopVisit["stage"]): void {
+    this.cycling.standAside(at, room);
+    this.folk.clear(at, room);
   }
 
   finish(dt: number): void {
@@ -121,12 +159,15 @@ export class VillageLife implements Director {
     this.cycling.finish(dt);
     this.folk.finish(dt, this.hero);
     for (const visit of this.visits) visit.finish(dt);
+    for (const mission of this.missions) mission.finish(dt, !this.now && !this.rest.busy);
+    if (this.now?.holdsCamera) this.folk.lookAgain();
   }
 
   dispose(): void {
     this.folk.dispose();
     this.cycling.dispose();
     this.sound.dispose();
+    for (const mission of this.missions) mission.dispose();
     for (const visit of this.visits) visit.dispose();
   }
 }

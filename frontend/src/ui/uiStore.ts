@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { SaveData } from "../game/SaveManager";
 import { useHero } from "../game/heroStore";
+import { useMissions } from "../game/missionStore";
 
 export type Screen = "loading" | "menu" | "cinematic"
   | "game"
@@ -25,6 +26,8 @@ interface UiState {
   paused: boolean;
   /** A save chosen in Load Game; the game applies it once the world is ready. */
   pendingSave: SaveData | null;
+  /** Counts the starts of the game: a save that is loaded twice begins again, too. */
+  start: number;
   /** Short message at the bottom of the screen, e.g. "Game saved". */
   toast: string | null;
   goTo: (screen: Screen) => void;
@@ -35,6 +38,8 @@ interface UiState {
   /** Straight into ভালোপুর, without the films. */
   enterVillage: () => void;
   loadGame: (save: SaveData) => void;
+  /** Builds the present place again. In the village money and missions stay as they are. */
+  rebuild: () => void;
   showToast: (text: string) => void;
 }
 
@@ -45,6 +50,7 @@ export const useUi = create<UiState>((set) => ({
   panel: null,
   paused: false,
   pendingSave: null,
+  start: 0,
   toast: null,
   goTo: (screen) => set({ screen, panel: null, paused: false }),
   playFilm: (film) =>
@@ -54,6 +60,7 @@ export const useUi = create<UiState>((set) => ({
   // A new story starts with the film; the first fight follows it.
   startNewGame: () => {
     useHero.getState().restore();
+    useMissions.getState().restore();
     set({
       screen: "cinematic",
       film: "opening",
@@ -66,8 +73,21 @@ export const useUi = create<UiState>((set) => ({
     set({ screen: "village", panel: null, paused: false, pendingSave: null }),
   // The first chapter is the fight; after it the hero lives in the village.
   loadGame: (save) =>
-    set({
-      screen: save.chapter > 1 ? "village" : "game", panel: null, paused: false, pendingSave: save }),
+    set(({ start }) => ({
+      screen: save.chapter > 1 ? "village" : "game",
+      panel: null,
+      paused: false,
+      pendingSave: save,
+      start: start + 1,
+    })),
+  rebuild: () =>
+    set(({ screen, start, pendingSave }) => ({
+      panel: null,
+      paused: false,
+      // since that save he may have come further
+      pendingSave: screen === "village" ? null : pendingSave,
+      start: start + 1,
+    })),
   showToast: (text) => {
     set({ toast: text });
     setTimeout(

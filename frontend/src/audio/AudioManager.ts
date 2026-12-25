@@ -86,6 +86,11 @@ export class AudioManager {
     this.loop(`music/${file}`, this.volume("music") * loud);
   }
 
+  /** No sounds around the hero while the game is paused; the next call of playNearby brings them back. */
+  hushPlaces(): void {
+    for (const audio of this.loops.values()) audio.pause();
+  }
+
   private loop(path: string, volume: number): void {
     const vol = Math.min(1, volume);
     let audio = this.loops.get(path);

@@ -1,4 +1,5 @@
 import type { HeroState } from "./heroStore";
+import type { MissionProgress } from "./missionStore";
 
 /** Everything needed to continue the game from where it was saved. */
 export interface SaveData {
@@ -10,6 +11,8 @@ export interface SaveData {
   player: { x: number; y: number; z: number; rotY: number };
   /** Money and looks. Older saves do not have it. */
   hero?: HeroState;
+  /** How far he is with the missions of ভালোপুর. */
+  missions?: MissionProgress;
   savedAt: string; // ISO date
 }
 

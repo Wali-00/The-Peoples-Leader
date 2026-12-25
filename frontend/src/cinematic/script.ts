@@ -35,6 +35,8 @@ export const NAMES = {
   goon6: "রাজু",
   mitu: "মিতু",
   jakir: "অধ্যাপক জাকির",
+  matbor: "মাতব্বর চাচা",
+  majhi: "মাঝি চাচা",
 } as const;
 
 export const FILM_LENGTH = 56;
