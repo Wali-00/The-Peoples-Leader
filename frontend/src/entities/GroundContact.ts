@@ -72,7 +72,7 @@ export class GroundContact {
     const chosen = new Set<number>();
     for (const list of best.values())
       for (const { index } of list) chosen.add(index);
-    for (const index of chosen) 
+    for (const index of chosen)
       this.points.push({ mesh, index, at: new THREE.Vector3() });
   }
 
@@ -80,7 +80,10 @@ export class GroundContact {
    * How far up (+) or down (-) the body must move to rest on the ground.
    * base = the height the character is meant to be at (above 0 in a jump).
    */
-  correction(base: number): number {
+  correction(
+    base: number,
+    ground: (x: number, z: number) => number = groundHeight,
+  ): number {
     let lowest = Infinity;
     for (const { mesh, index, at } of this.points) {
       mesh.getVertexPosition(index, at).applyMatrix4(mesh.matrixWorld);
@@ -89,7 +92,7 @@ export class GroundContact {
     let need = -Infinity;
     for (const { at } of this.points) {
       if (at.y > lowest + UNEVEN) continue;
-      need = Math.max(need, groundHeight(at.x, at.z) - (at.y - base));
+      need = Math.max(need, ground(at.x, at.z) - (at.y - base));
     }
     return need === -Infinity ? 0 : need;
   }

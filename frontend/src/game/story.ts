@@ -1,3 +1,5 @@
+import type * as THREE from "three";
+
 /**
  * A piece of story, written like a film script: one step after the other.
  * `yield` waits for the next frame and gives back the seconds that passed.
@@ -25,6 +27,11 @@ export interface Director {
   readonly holdsHero: boolean;
   /** True while the story moves the camera, not the player. */
   readonly holdsCamera: boolean;
+  /**
+   * The story holds the hero, but the player may look around: the camera
+   * circles round this point.
+   */
+  readonly looksAt?: THREE.Vector3 | null;
   /** Before anybody moves. dt = real seconds. */
   update(dt: number): void;
   /** After everybody moved: faces, looks and the camera. */

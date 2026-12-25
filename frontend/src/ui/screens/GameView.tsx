@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Game } from "../../engine/Game";
+import { LoadProgress } from "../../engine/LoadProgress";
 import { Player } from "../../entities/Player";
 import { Character } from "../../entities/Character";
 import { Enemy } from "../../entities/Enemy";
@@ -8,11 +9,16 @@ import { AudioManager } from "../../audio/AudioManager";
 import { FIGHT_PLACES, NAMES } from "../../cinematic/script";
 import { GOONS, type GoonId } from "../../game/openingFight";
 import { Tutorial, type TutorialView } from "../../game/Tutorial";
+import { VillageWorld } from "../../world/VillageWorld";
 import { useUi } from "../uiStore";
 import { PauseMenu } from "./PauseMenu";
 import { HealthBar } from "./HealthBar";
+import { LoadingCurtain } from "./LoadingCurtain";
 import { MenuButton } from "./MenuButton";
 import { TutorialOverlay } from "./TutorialOverlay";
+
+/** About so many files make the place of the fight. */
+const FILES = 60;
 
 /**
  * Shows the 3D game: the first fight, which teaches the player to fight.
@@ -26,6 +32,7 @@ export function GameView() {
   const [life, setLife] = useState({ value: 100, max: 100 });
   const [dead, setDead] = useState(false);
   const [ready, setReady] = useState(false);
+  const [progress, setProgress] = useState(0);
   const tutorialRef = useRef<Tutorial | null>(null);
   const [view, setView] = useState<TutorialView | null>(null);
 
@@ -34,6 +41,7 @@ export function GameView() {
     const game = new Game(mountRef.current!);
     gameRef.current = game;
     let unsubscribe = () => {};
+    const loading = new LoadProgress(FILES, setProgress);
 
     game.onPlayerDeath = () => {
       setDead(true);
@@ -45,7 +53,7 @@ export function GameView() {
       return { position: new THREE.Vector3(x, 0, z), turn };
     };
     const buildScene = async () => {
-      await game.loadWorld();
+      await game.loadWorld(VillageWorld.create);
       const shanto = new Player({
         model: "shanto",
         name: "Shanto",
@@ -81,19 +89,26 @@ export function GameView() {
         game.loadSaveState(save);
         useUi.getState().showToast(`লোড হয়েছে: ${save.name}`);
       }
-      await game.warmUp();
-      // The first part of the story ends with the tutorial: back to the menu.
+      await game.warmUp(loading.prepare);
+      loading.stop();
+      if (gameRef.current !== game) return;
+      // After the tutorial the story goes on in the night bazaar.
       const tutorial = new Tutorial(game, shanto, goons, setView, () =>
-        useUi.getState().goTo("menu"),
+        useUi.getState().playFilm("arrest"),
       );
       tutorialRef.current = tutorial;
       game.director = tutorial;
+      game.start();
       setReady(true);
     };
-    buildScene().catch((e) => console.error("Game world failed to load", e));
-    game.start();
+    // React opens and closes every screen once on trial (StrictMode); do not load for that
+    const soon = setTimeout(() => {
+      buildScene().catch((e) => console.error("Game world failed to load", e));
+    });
     return () => {
+      clearTimeout(soon);
       unsubscribe();
+      loading.stop();
       AudioManager.get().stopMusic();
       AudioManager.get().stopVoice();
       game.dispose();
@@ -176,9 +191,13 @@ export function GameView() {
           onResume={resume}
         />
       )}
-      <div className={ready ? "game-curtain open" : "game-curtain"}>
-        {!ready && "গ্রাম তৈরি হচ্ছে..."}
-      </div>
+      <LoadingCurtain
+        picture="load-fight.webp"
+        title="প্রথম লড়াই"
+        text="গ্রামের মাঠ তৈরি হচ্ছে..."
+        progress={progress}
+        done={ready}
+      />
       {toast && <div className="toast">{toast}</div>}
     </>
   );

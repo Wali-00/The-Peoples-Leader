@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { keepFullFarAway } from "./Foliage";
+import { inPatches, keepFullFarAway } from "./Foliage";
 import { AssetLoader, type PropName } from "../engine/AssetLoader";
 import { groundHeight, seededRandom } from "./layout";
 
@@ -67,26 +67,30 @@ function leafMaterial(
   return m;
 }
 
+/** Where a plant stands: x, z, size, turn. */
+export type Spot = [number, number, number, number];
+
 function place(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
-  spots: [number, number, number, number][],
-): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+  spots: Spot[],
+  ground = groundHeight,
+): THREE.InstancedMesh[] {
   const dummy = new THREE.Object3D();
-  spots.forEach(([x, z, size, turn], i) => {
-    dummy.position.set(x, groundHeight(x, z) - 0.05, z);
+  const places = spots.map(([x, z, size, turn]) => {
+    dummy.position.set(x, ground(x, z) - 0.05, z);
     dummy.rotation.y = turn;
     dummy.scale.setScalar(size);
     dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
+    return dummy.matrix.clone();
   });
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  return inPatches(geometry, material, places, PATCH);
 }
 
-const PALMS: [number, number, number, number][] = [
+/** Plants in a square of this size are drawn together. */
+const PATCH = 48;
+
+const PALMS: Spot[] = [
   [-4.6, -26, 1, 0.4],
   [4.4, -37, 1.1, 2.1],
   [-4.4, 29, 1.05, 3.4],
@@ -100,7 +104,7 @@ const PALMS: [number, number, number, number][] = [
   [-26, 31, 1.05, 0.9],
 ];
 
-const BANANAS: [number, number, number, number][] = [
+const BANANAS: Spot[] = [
   [-10.5, -31, 1, 0],
   [-11.6, -28.6, 0.85, 1.1],
   [-12.4, -26.2, 1.05, 2.2],
@@ -112,7 +116,11 @@ const BANANAS: [number, number, number, number][] = [
 ];
 
 /** Coconut palms beside the road and around the house. */
-export function createPalms(frond: THREE.Texture): THREE.Group {
+export function createPalms(
+  frond: THREE.Texture,
+  spots = PALMS,
+  ground = groundHeight,
+): THREE.Group {
   const random = seededRandom(5);
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
@@ -165,17 +173,22 @@ export function createPalms(frond: THREE.Texture): THREE.Group {
   const wood = mergeGeometries([shaded(trunk, "#7d6f5c", "#94836b"), ...nuts]);
   const group = new THREE.Group();
   group.add(
-    place(
+    ...place(
       wood,
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-      PALMS,
+      spots,
+      ground,
     ),
-    place(mergeGeometries(leaves), leafMaterial(frond), PALMS),
+    ...place(mergeGeometries(leaves), leafMaterial(frond), spots, ground),
   );
   return group;
 }
 
-export function createBananas(leafMap: THREE.Texture): THREE.Group {
+export function createBananas(
+  leafMap: THREE.Texture,
+  spots = BANANAS,
+  ground = groundHeight,
+): THREE.Group {
   const random = seededRandom(6);
   const stem = new THREE.CylinderGeometry(0.09, 0.15, 1.9, 10);
   stem.translate(0, 0.95, 0);
@@ -188,12 +201,18 @@ export function createBananas(leafMap: THREE.Texture): THREE.Group {
   }
   const group = new THREE.Group();
   group.add(
-    place(
+    ...place(
       shaded(stem, "#6d6a3a", "#9aa55a"),
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
-      BANANAS,
+      spots,
+      ground,
     ),
-    place(mergeGeometries(leaves), leafMaterial(leafMap, 0.68), BANANAS),
+    ...place(
+      mergeGeometries(leaves),
+      leafMaterial(leafMap, 0.68),
+      spots,
+      ground,
+    ),
   );
   return group;
 }
@@ -286,15 +305,17 @@ export function createStrawStack(straw: THREE.Texture): THREE.Mesh {
  * Near and far trees are painted together in that picture, and the ring is blended
  * instead of cut out. So nothing overlaps, and no edge flickers when the camera moves.
  */
-export function createTreeLine(map: THREE.Texture): THREE.Mesh {
-  const RADIUS = 88;
-  const REPEATS = 6; // whole number: the picture joins with itself
+export function createTreeLine(
+  map: THREE.Texture,
+  radius = 88,
+  repeats = 6, // whole number: the picture joins with itself
+): THREE.Mesh {
   const { width, height } = map.image as { width: number; height: number };
-  const tall = ((Math.PI * 2 * RADIUS) / REPEATS) * (height / width);
+  const tall = ((Math.PI * 2 * radius) / repeats) * (height / width);
   map.wrapS = THREE.RepeatWrapping;
-  map.repeat.x = REPEATS;
+  map.repeat.x = repeats;
   const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(RADIUS, RADIUS, tall, 128, 1, true),
+    new THREE.CylinderGeometry(radius, radius, tall, 128, 1, true),
     new THREE.MeshBasicMaterial({
       map,
       color: "#cbccba",

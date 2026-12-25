@@ -2,11 +2,31 @@ import { useEffect, useState } from 'react';
 import { SettingsManager, type FpsLimit, type GraphicsLevel, type Settings } from '../../game/SettingsManager';
 import { Panel } from './Panel';
 
-const LEVELS: { id: GraphicsLevel; bn: string; en: string }[] = [
-  { id: 'smooth', bn: 'স্মুথ', en: 'Smooth' },
-  { id: 'standard', bn: 'স্ট্যান্ডার্ড', en: 'Standard' },
-  { id: 'ultra', bn: 'আল্ট্রা', en: 'Ultra' },
-  { id: 'max', bn: 'ম্যাক্স', en: 'Max' },
+const LEVELS: { id: GraphicsLevel; bn: string; en: string; hint: string }[] = [
+  {
+    id: 'smooth',
+    bn: 'স্মুথ',
+    en: 'Smooth',
+    hint: 'ছবি হালকা, ঘাস আর ছায়া কম। দুর্বল ল্যাপটপে সবচেয়ে ভালো চলে।',
+  },
+  {
+    id: 'standard',
+    bn: 'স্ট্যান্ডার্ড',
+    en: 'Standard',
+    hint: 'মানুষের ছায়া, পানিতে প্রতিবিম্ব আর কাছের ঘাস। বেশিরভাগ ল্যাপটপের জন্য।',
+  },
+  {
+    id: 'ultra',
+    bn: 'আল্ট্রা',
+    en: 'Ultra',
+    hint: 'বেশি ঘাস, কোণায় নরম ছায়া, বাতির আভা। ভালো গ্রাফিক্স কার্ড লাগবে।',
+  },
+  {
+    id: 'max',
+    bn: 'ম্যাক্স',
+    en: 'Max',
+    hint: 'সবচেয়ে পরিষ্কার ছবি, ঘন ঘাস, অনেক দূর পর্যন্ত মানুষ। শক্তিশালী গ্রাফিক্স কার্ডের জন্য।',
+  },
 ];
 const FPS: { id: FpsLimit; label: string }[] = [
   { id: 30, label: '30 FPS' },
@@ -53,7 +73,7 @@ export function SettingsPanel() {
           </button>
         ))}
       </div>
-      <p className="hint">Smooth দুর্বল ল্যাপটপে ভালো চলে। Max শক্তিশালী গ্রাফিক্স কার্ডের জন্য।</p>
+      <p className="hint">{LEVELS.find((l) => l.id === s.graphics)?.hint}</p>
 
       <h3>ফ্রেম রেট · Frame rate</h3>
       <div className="choice-row">

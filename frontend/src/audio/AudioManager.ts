@@ -18,6 +18,8 @@ export class AudioManager {
   private voice: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
   private readonly effects = new Map<string, HTMLAudioElement>();
+  /** Everything that plays in a loop around the hero, by its path. */
+  private readonly loops = new Map<string, HTMLAudioElement>();
   private settings: Settings;
   private readonly base = import.meta.env.BASE_URL;
 
@@ -72,6 +74,30 @@ export class AudioManager {
   stopVoice(): void {
     this.voice?.pause();
     this.voice = null;
+  }
+
+  /** The sound of a place in public/audio/sfx/, in a loop; loud = 0 to 1, 0 stops it. */
+  playNearby(file: string, loud: number): void {
+    this.loop(`sfx/${file}`, this.volume("effects") * loud);
+  }
+
+  /** The background of a place in public/audio/music/; several of them can fade into each other. */
+  playPlace(file: string, loud: number): void {
+    this.loop(`music/${file}`, this.volume("music") * loud);
+  }
+
+  private loop(path: string, volume: number): void {
+    const vol = Math.min(1, volume);
+    let audio = this.loops.get(path);
+    if (!audio) {
+      if (vol < 0.01) return;
+      audio = new Audio(`${this.base}audio/${path}`);
+      audio.loop = true;
+      this.loops.set(path, audio);
+    }
+    audio.volume = vol;
+    if (vol < 0.01) audio.pause();
+    else if (audio.paused) audio.play().catch(() => {});
   }
 
   /** Plays a short sound file from public/audio/sfx/ (punch, kick...) at the Effects volume. */

@@ -1,0 +1,132 @@
+import * as THREE from "three";
+import type { Player } from "../entities/Player";
+import { LANDMARKS } from "../world/valopur/places";
+import type { ClothVisit } from "./ClothVisit";
+import type { Cycling } from "./Cycling";
+import type { Resting } from "./Resting";
+import type { SalonVisit } from "./SalonVisit";
+import type { ShoeVisit } from "./ShoeVisit";
+import type { Screen, ShopVisit, VisitView } from "./ShopVisit";
+import type { Townsfolk } from "./Townsfolk";
+import type { TeaVisit } from "./TeaVisit";
+import type { VillageSound } from "./VillageSound";
+import type { Director } from "./story";
+
+/** While he is served, nobody pushes him aside. */
+const FAR_AWAY = new THREE.Vector3(0, 0, -50);
+
+/** The name of a place, for somebody who comes near it. */
+function placeAt(at: THREE.Vector3): string | null {
+  let name: string | null = null;
+  let nearest = 9;
+  for (const { door, name: here } of LANDMARKS) {
+    const away = Math.hypot(door[0] - at.x, door[1] - at.z);
+    if (away >= nearest) continue;
+    nearest = away;
+    name = here;
+  }
+  return name;
+}
+
+/** What the screen of the village shows; tells React only about real changes. */
+export class VillageScreen implements Screen {
+  view: VisitView = { part: "walk", shop: null, hint: null, black: false };
+  private readonly show: (view: VisitView) => void;
+
+  constructor(show: (view: VisitView) => void) {
+    this.show = show;
+  }
+
+  set(change: Partial<VisitView>): void {
+    const next = { ...this.view, ...change };
+    const keys = Object.keys(next) as (keyof VisitView)[];
+    if (keys.every((k) => next[k] === this.view[k])) return;
+    this.view = next;
+    this.show(next);
+  }
+}
+
+/** Free walking through ভালোপুর: its people, and the shops one can visit. */
+export class VillageLife implements Director {
+  readonly timeSpeed = 1;
+  readonly salon: SalonVisit;
+  readonly cloth: ClothVisit;
+  readonly shoes: ShoeVisit;
+  readonly tea: TeaVisit;
+  readonly rest: Resting;
+  readonly cycling: Cycling;
+  private readonly sound: VillageSound;
+  private readonly visits: ShopVisit[];
+  private readonly hero: Player;
+  private readonly folk: Townsfolk;
+  private readonly screen: Screen;
+  private now: ShopVisit | null = null;
+
+  constructor(
+    hero: Player,
+    folk: Townsfolk,
+    screen: Screen,
+    rest: Resting,
+    cycling: Cycling,
+    sound: VillageSound,
+    shops: { salon: SalonVisit; cloth: ClothVisit; shoes: ShoeVisit; tea: TeaVisit },
+  ) {
+    this.hero = hero;
+    this.folk = folk;
+    this.screen = screen;
+    this.rest = rest;
+    this.cycling = cycling;
+    this.sound = sound;
+    this.salon = shops.salon;
+    this.cloth = shops.cloth;
+    this.shoes = shops.shoes;
+    this.tea = shops.tea;
+    this.visits = [shops.salon, shops.cloth, shops.shoes, shops.tea];
+  }
+
+  get holdsHero(): boolean {
+    return this.now?.holdsHero ?? (this.rest.busy || this.cycling.busy);
+  }
+
+  get looksAt(): THREE.Vector3 | null {
+    return this.now ? null : (this.rest.looksAt ?? this.cycling.looksAt);
+  }
+
+  get holdsCamera(): boolean {
+    return this.now?.holdsCamera ?? false;
+  }
+
+  update(dt: number): void {
+    const at = this.hero.root.position;
+    const { rest, cycling } = this;
+    this.sound.update(dt, at);
+    this.folk.update(dt, this.now || rest.busy ? FAR_AWAY : at);
+    for (const visit of this.visits) {
+      const runs = visit.update(dt, this.now === null && !rest.busy && !cycling.busy);
+      if (runs) this.now = visit;
+      else if (this.now === visit) this.now = null;
+    }
+    rest.update(dt, this.now === null && !cycling.busy);
+    cycling.update(dt, this.now === null && !rest.busy);
+    if (this.now) return;
+    if (rest.busy) return this.screen.set({ hint: rest.hint() });
+    if (cycling.busy)
+      return this.screen.set({ hint: cycling.hint() ?? placeAt(at) });
+    const near = this.visits.map((v) => v.hint(at)).find((h) => h !== null);
+    this.screen.set({ hint: near ?? cycling.hint() ?? rest.hint() ?? placeAt(at) });
+  }
+
+  finish(dt: number): void {
+    this.rest.finish(dt);
+    this.cycling.finish(dt);
+    this.folk.finish(dt, this.hero);
+    for (const visit of this.visits) visit.finish(dt);
+  }
+
+  dispose(): void {
+    this.folk.dispose();
+    this.cycling.dispose();
+    this.sound.dispose();
+    for (const visit of this.visits) visit.dispose();
+  }
+}

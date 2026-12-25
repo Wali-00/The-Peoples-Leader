@@ -422,6 +422,18 @@
   padding-left: 8vw;
   z-index: 10;
 }
+.pause.see-through {
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.45), transparent 60%);
+  backdrop-filter: none;
+}
+.pause.see-through .pause-box {
+  visibility: hidden;
+}
+.pause.see-through .panel-backdrop {
+  background: none;
+  justify-content: flex-end;
+  padding-right: 3vw;
+}
 .controls-help {
   position: fixed;
   bottom: 14px;
@@ -718,22 +730,86 @@
   padding: 14px 28px;
   font-size: 21px;
 }
-.game-curtain {
+/* ---------- Loading bar before a new part of the game ---------- */
+.curtain {
   position: fixed;
   inset: 0;
   z-index: 15;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow: hidden;
   background: #000;
-  color: rgba(255, 255, 255, 0.6);
+  color: #fff;
   font-family: "Hind Siliguri", sans-serif;
-  font-size: 18px;
   transition: opacity 0.9s;
 }
-.game-curtain.open {
+.curtain.open {
   opacity: 0;
   pointer-events: none;
+}
+.curtain-picture {
+  position: absolute;
+  inset: -2%;
+  background-position: center;
+  background-size: cover;
+  animation: curtain-drift 24s ease-out forwards;
+}
+.curtain-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.9) 6%,
+    rgba(0, 0, 0, 0.45) 38%,
+    rgba(0, 0, 0, 0.1) 70%
+  );
+}
+@keyframes curtain-drift {
+  to {
+    transform: scale(1.06);
+  }
+}
+.curtain-words {
+  position: absolute;
+  left: clamp(24px, 6vw, 96px);
+  right: clamp(24px, 6vw, 96px);
+  bottom: clamp(28px, 7vh, 72px);
+}
+.curtain-words h1 {
+  margin: 0 0 14px;
+  font-size: clamp(34px, 5vw, 62px);
+  line-height: 1.15;
+  color: var(--gold);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+.curtain-words p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.curtain-words b {
+  font-variant-numeric: tabular-nums;
+}
+.curtain-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+/* a transform keeps moving smoothly while the game is busy */
+.curtain-bar div {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #a07b2c, var(--gold));
+  transform-origin: left;
+  transition: transform 0.5s ease-out;
+  will-change: transform;
+}
+.curtain-words i {
+  display: block;
+  margin-top: 14px;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.72);
 }
 .tutorial {
   position: fixed;
@@ -858,4 +934,263 @@
 }
 .film-black.on {
   opacity: 1;
+}
+
+/* ---------- ভালোপুর: money and shops ---------- */
+.money {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  z-index: 11;
+  padding: 6px 20px 4px;
+  border: 1px solid rgba(243, 212, 138, 0.5);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font:
+    700 27px "Hind Siliguri",
+    sans-serif;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+}
+.money span {
+  color: #7ed08a;
+}
+.money.changing {
+  color: #ff8a76;
+}
+.turn-area {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  cursor: grab;
+  touch-action: none;
+}
+.turn-area:active {
+  cursor: grabbing;
+}
+.shop-menu {
+  position: fixed;
+  top: 84px;
+  right: 22px;
+  z-index: 7;
+  width: min(330px, 38vw);
+  max-height: calc(100vh - 110px);
+  overflow: auto;
+  padding: 16px 18px 12px;
+  border: 1px solid rgba(232, 196, 106, 0.4);
+  border-radius: 10px;
+  background: rgba(10, 9, 7, 0.82);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  animation: fadein 0.3s;
+}
+.shop-menu h2 {
+  margin: 0 0 12px;
+  color: var(--gold);
+  font-size: 21px;
+}
+.styles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.style {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #eee;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.style b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.style span {
+  color: #a9c9a9;
+  font-size: 14px;
+}
+.style:hover,
+.style:focus-visible {
+  border-color: var(--gold-soft);
+}
+.style.on {
+  border-color: var(--gold);
+  background: rgba(232, 196, 106, 0.18);
+}
+.pay,
+.stand-up {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 7px;
+  font:
+    700 18px "Hind Siliguri",
+    sans-serif;
+  cursor: pointer;
+}
+.pay {
+  border: none;
+  background: var(--gold);
+  color: #14110a;
+}
+.pay:disabled {
+  background: rgba(232, 196, 106, 0.25);
+  color: rgba(255, 255, 255, 0.6);
+  cursor: default;
+}
+.stand-up {
+  margin-top: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: #eee;
+}
+.shop-menu .hint {
+  margin: 10px 0 0;
+  text-align: center;
+}
+.style:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- the round map and the big map ---------- */
+.minimap {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  z-index: 11;
+  width: 196px;
+  height: 196px;
+  border-radius: 50%;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+.minimap canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.minimap kbd {
+  position: absolute;
+  right: 6px;
+  bottom: 14px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #d9b667;
+  border-radius: 6px;
+  background: rgba(20, 16, 10, 0.92);
+  color: #f3e6c8;
+  font:
+    700 14px/25px "Hind Siliguri",
+    sans-serif;
+  text-align: center;
+}
+.minimap-target {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  margin-bottom: 8px;
+  padding: 4px 12px 2px;
+  border: 1px solid rgba(255, 90, 54, 0.8);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font:
+    600 16px "Hind Siliguri",
+    sans-serif;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.big-map {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 7, 5, 0.72);
+  animation: fadein 0.2s;
+}
+.big-map-sheet {
+  position: relative;
+  width: min(94vw, calc(92vh * 1.0815));
+  border: 5px solid #3a2c18;
+  border-radius: 10px;
+  outline: 2px solid #d9b667;
+  box-shadow: 0 10px 50px #000;
+}
+.big-map-sheet > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+}
+.big-map-sheet h2,
+.big-map-sheet p,
+.big-map-close {
+  position: absolute;
+  margin: 0;
+  border-radius: 8px;
+  background: rgba(20, 16, 10, 0.85);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+}
+.big-map-sheet h2 {
+  top: 12px;
+  left: 12px;
+  padding: 6px 18px 2px;
+  color: var(--gold);
+  font-size: 26px;
+}
+.big-map-sheet p {
+  bottom: 12px;
+  left: 50%;
+  padding: 7px 18px 4px;
+  font-size: 17px;
+  transform: translateX(-50%);
+}
+.big-map-close {
+  top: 12px;
+  right: 12px;
+  padding: 8px 18px;
+  border: 1px solid #d9b667;
+  font-size: 16px;
+  cursor: pointer;
+}
+.place {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 2px 4px;
+  border: 1px solid rgba(243, 212, 138, 0.75);
+  border-radius: 14px;
+  background: rgba(22, 18, 12, 0.84);
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(-13px, -50%);
+}
+.place i {
+  font-size: 15px;
+  font-style: normal;
+}
+.place:hover,
+.place:focus-visible {
+  z-index: 2;
+  background: #4a3517;
+}
+.place.cycle {
+  background: #0f5a3f;
+}
+.place.on {
+  border-color: #ff5a36;
+  background: #8a2411;
 }

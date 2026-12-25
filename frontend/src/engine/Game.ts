@@ -3,16 +3,19 @@ import { Character } from "../entities/Character";
 import { Player } from "../entities/Player";
 import type { Fighter } from "../entities/Fighter";
 import type { Enemy } from "../entities/Enemy";
+import type { ClipName } from "./AssetLoader";
 import { AudioManager } from "../audio/AudioManager";
 import { Input } from "./Input";
 import { ThirdPersonCamera } from "./ThirdPersonCamera";
 import { CollisionWorld } from "./Collision";
 import { createRenderer } from "./createRenderer";
-import { VillageWorld } from "../world/VillageWorld";
-import { isPaddy } from "../world/layout";
+import { PostEffects } from "./PostEffects";
+import { drawEverything, nextPicture, uploadPictures } from "./warmUp";
+import type { Place } from "../world/Place";
 import {
   GRAPHICS,
   SettingsManager,
+  type GraphicsProfile,
   type Settings,
 } from "../game/SettingsManager";
 import type { SaveData } from "../game/SaveManager";
@@ -21,6 +24,15 @@ import { fallFacing } from "../combat/falling";
 
 /** Nobody steps closer than this to a man lying on the ground, in metres. */
 const BODY_ROOM = 0.45;
+/** More points than this for one point of the screen cannot be seen. */
+const MOST_POINTS = 2.4;
+/** The browser is still busy in the first seconds; that says nothing about the computer. */
+const SETTLING = 5;
+/**
+ * A screen refresh is skipped only when it comes much too early. So the pictures keep an
+ * even rhythm on every screen: on one with 144 Hz each second refresh, not 2, 3, 2, 3.
+ */
+const EARLY = 0.65;
 
 /**
  * Owns the 3D renderer, scene, camera and the game loop.
@@ -35,7 +47,12 @@ export class Game {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 420);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly container: HTMLElement;
-  private village: VillageWorld | null = null;
+  private readonly effects = new PostEffects();
+  /** What the chosen graphics level means. */
+  private quality: GraphicsProfile;
+  /** True while shaders for a new graphics level are made; the old picture stays. */
+  private changing = false;
+  private place: Place | null = null;
   private disposed = false;
   private readonly characters: Character[] = [];
   private player: Player | null = null;
@@ -59,6 +76,13 @@ export class Game {
   private renderScale = 1;
   private slowTime = 0;
   private watchedTime = 0;
+  /** Seconds since the start. */
+  private running = 0;
+
+  /** How far small things and people are seen, 1 = as usual. */
+  get sight(): number {
+    return this.quality.sight;
+  }
 
   /** Which chapter and mission the player is in. Part 2 has only chapter 1, mission 1. */
   chapter = 1;
@@ -67,65 +91,131 @@ export class Game {
   constructor(container: HTMLElement) {
     this.container = container;
     const settings = SettingsManager.get();
-    this.renderer = createRenderer(GRAPHICS[settings.value.graphics].antialias);
+    this.quality = GRAPHICS[settings.value.graphics];
+    this.fpsLimit = settings.value.fps;
+    this.renderer = createRenderer(this.quality.antialias);
     container.appendChild(this.renderer.domElement);
     this.input = new Input(this.renderer.domElement);
 
-    this.applySettings(settings.value);
     this.unsubscribe = settings.subscribe((s) => this.applySettings(s));
     this.resize();
     window.addEventListener("resize", this.resize);
   }
 
-  /** Builds the village. Call once, before adding people. */
-  async loadWorld(): Promise<void> {
-    const quality = GRAPHICS[SettingsManager.get().value.graphics];
-    const village = await VillageWorld.create(this.renderer, quality.plants);
+  /** Builds the place. Call once, before adding people. */
+  async loadWorld<P extends Place>(
+    create: (renderer: THREE.WebGLRenderer) => Promise<P>,
+  ): Promise<P> {
+    const place = await create(this.renderer);
     if (this.disposed) {
-      village.dispose();
-      return;
+      place.dispose();
+      return place;
     }
-    this.village = village;
-    village.addTo(this.scene);
-    village.addWalls(this.world);
-    // The camera may swing over the fields, but not down between the stalks.
-    this.cameraRig.lowest = (x, z) => (isPaddy(x, z) ? 1.15 : 0.3);
-    this.applySettings(SettingsManager.get().value);
+    this.place = place;
+    place.addTo(this.scene);
+    place.addWalls(this.world);
+    this.cameraRig.lowest = (x, z, feet) => place.lowest(x, z, feet);
+    this.cameraRig.walls = this.world;
+    place.setQuality(this.quality);
+    this.resize();
+    return place;
   }
 
-  /** Graphics level and FPS limit, called again whenever settings change. */
+  /** Called whenever the player changes a setting. */
   private applySettings(s: Settings): void {
-    const g = GRAPHICS[s.graphics];
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 2) * g.pixelRatio * this.renderScale,
-    );
-    this.renderer.shadowMap.enabled = g.shadows;
-    const sun = this.village?.sun;
-    if (sun) {
-      sun.castShadow = g.shadows;
-      if (sun.shadow.mapSize.x !== g.shadowSize) {
-        sun.shadow.mapSize.set(g.shadowSize, g.shadowSize);
-        sun.shadow.map?.dispose();
-        sun.shadow.map = null;
-      }
-    }
     this.fpsLimit = s.fps;
+    const quality = GRAPHICS[s.graphics];
+    if (quality === this.quality) return;
+    this.quality = quality;
+    // a new level starts with its full number of points
+    this.renderScale = 1;
+    this.slowTime = this.watchedTime = 0;
+    void this.changeQuality();
+  }
+
+  /**
+   * Shadows and effects need other shaders. They are made in the background, and until
+   * they are ready the last picture stays on the screen.
+   */
+  private async changeQuality(): Promise<void> {
+    const { quality, place } = this;
+    this.changing = true;
+    place?.setQuality(quality);
+    await this.makeShaders();
+    if (this.disposed || quality !== this.quality) return;
     this.resize();
+    place?.update(0, this.camera);
+    this.drawStillShadows();
+    this.changing = false;
+  }
+
+  private async makeShaders(): Promise<void> {
+    const { renderer, scene, camera } = this;
+    // a mirror is drawn like a picture for the effects, not like the screen
+    const targets = new Set([this.effects.picture, this.canvas]);
+    const ready: Promise<unknown>[] = [];
+    for (const target of targets) {
+      renderer.setRenderTarget(target);
+      ready.push(renderer.compileAsync(scene, camera));
+    }
+    await Promise.all(ready);
+  }
+
+  /** Where the scene is drawn: on the screen, or in a picture that is worked on first. */
+  private get canvas(): THREE.WebGLRenderTarget | null {
+    const { shade, glow, antialias } = this.quality;
+    const smooth = !antialias || this.renderer.getContextAttributes()?.antialias;
+    return shade || glow || !smooth ? this.effects.picture : null;
+  }
+
+  private draw(): void {
+    if (this.canvas)
+      this.effects.render(this.renderer, this.scene, this.camera, this.quality);
+    else {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  /** Things that never move throw their shadow once, without the people. */
+  private drawStillShadows(): void {
+    if (!this.place?.prepare) return;
+    const people = new Set<THREE.Object3D>(this.characters.map(({ root }) => root));
+    const moving = this.scene.children.filter(
+      (o) => o.visible && (people.has(o) || o.userData.moves),
+    );
+    for (const o of moving) o.visible = false;
+    this.place.prepare(this.camera.position);
+    this.draw();
+    for (const o of moving) o.visible = true;
   }
 
   /** Adds a non-player character to the world, standing idle. */
-  async addCharacter(character: Character): Promise<void> {
-    await character.load(["idle"]);
+  async addCharacter(
+    character: Character,
+    more: ClipName[] = [],
+  ): Promise<void> {
+    await character.load(["idle", ...more]);
     character.play("idle");
+    this.stand(character);
     this.scene.add(character.root);
     this.characters.push(character);
   }
 
   /** Adds the hero. The camera starts right behind him. */
-  async addPlayer(player: Player): Promise<void> {
-    await player.loadAll();
+  async addPlayer(player: Player, more: ClipName[] = []): Promise<void> {
+    await player.loadAll(more);
+    this.stand(player);
     player.setSpawn(player.root.position.clone(), player.root.rotation.y);
     this.addFighter(player);
+    player.onSplash = (x, z, strength) => {
+      this.place?.ripple?.(x, z, strength);
+      if (strength > 0.1)
+        AudioManager.get().playEffect(
+          strength > 0.5 ? "splash.mp3" : "stroke.mp3",
+          Math.min(0.8, 0.3 + strength * 0.5),
+        );
+    };
     this.player = player;
     this.cameraBehindHero();
   }
@@ -137,14 +227,37 @@ export class Game {
     rotY: number,
   ): Promise<void> {
     await enemy.loadAll();
+    this.stand(enemy);
     enemy.setSpawn(position, rotY);
     this.addFighter(enemy);
     this.enemies.push(enemy);
     enemy.setOrders("watch");
   }
 
+  /** Lets a character feel the ground of this place. */
+  private stand(character: Character): void {
+    const { place } = this;
+    if (!place) return;
+    const { position } = character.root;
+    character.ground = (x, z) => place.ground(x, z, position.y);
+    if (place.footing)
+      character.footing = (x, z) => place.footing!(x, z, position.y);
+    // in a jump the hero is higher than the floor under him
+    character.level = () =>
+      character instanceof Player
+        ? place.ground(position.x, position.z, position.y)
+        : position.y;
+    character.depth = (x, z) => place.depth?.(x, z) ?? 0;
+    character.surface = place.surface ?? 0;
+  }
+
+  /** Height of the ground, without the storeys above. */
+  groundAt(x: number, z: number): number {
+    return this.place?.ground(x, z, 0.5) ?? 0;
+  }
+
   private addFighter(fighter: Fighter): void {
-    fighter.onLanded = (x, z) => this.village?.dust.puff(x, z, 2.4);
+    fighter.onLanded = (x, z) => this.place?.dust.puff(x, z, 2.4);
     this.scene.add(fighter.root);
     this.characters.push(fighter);
   }
@@ -166,12 +279,12 @@ export class Game {
     if (this.camera.fov === fov) return;
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
-    this.village?.dust.setView(this.renderer.domElement.height, fov);
+    this.place?.dust.setView(this.renderer.domElement.height, fov);
   }
 
   /** Sharp shadows where a film scene looks. */
   focusPicture(at: THREE.Vector3): void {
-    this.village?.focus(at);
+    this.place?.focus(at);
   }
 
   /** Everybody lying on the ground, as points from head to feet. */
@@ -179,23 +292,38 @@ export class Game {
     return this.enemies.filter((e) => e.isDead).flatMap((e) => e.bodyPoints());
   }
 
-  /** Prepares every shader before the first picture, so the start does not stutter. */
-  async warmUp(): Promise<void> {
-    await this.renderer.compileAsync(this.scene, this.camera);
+  /**
+   * Prepares every shader, picture and shape before the first picture, so the game
+   * does not stutter when Shanto comes to a new place. show = how far it is, 0..1.
+   */
+  async warmUp(show: (part: number) => void = () => {}): Promise<void> {
+    await this.makeShaders();
+    await uploadPictures(this.renderer, this.scene, (part) => show(part * 0.8));
+    if (this.disposed) return;
+    this.drawStillShadows();
+    show(0.9);
+    await nextPicture();
+    if (this.disposed) return;
+    drawEverything(this.renderer, this.scene, this.camera, this.canvas);
+    show(1);
+    await nextPicture();
   }
 
   /**
    * Keeps the game smooth: if most of the last two seconds ran below about
-   * 40 pictures per second, draw fewer pixels (never less than half).
+   * 40 pictures per second, draw fewer pixels, as far as the graphics level allows.
    */
   private keepSmooth(dt: number): void {
+    this.running += dt;
+    if (this.running < SETTLING) return;
     const wanted = this.fpsLimit === 30 ? 1 / 24 : 1 / 40;
     this.watchedTime += dt;
     if (dt > wanted) this.slowTime += dt;
     if (this.watchedTime < 2) return;
-    if (this.slowTime > this.watchedTime * 0.6 && this.renderScale > 0.5) {
-      this.renderScale = Math.max(0.5, this.renderScale - 0.15);
-      this.applySettings(SettingsManager.get().value);
+    const { least } = this.quality;
+    if (this.slowTime > this.watchedTime * 0.6 && this.renderScale > least) {
+      this.renderScale = Math.max(least, this.renderScale - 0.1);
+      this.resize();
     }
     this.watchedTime = this.slowTime = 0;
   }
@@ -211,17 +339,27 @@ export class Game {
 
   private loop = (now: number): void => {
     // FPS limit: skip this screen refresh if the next frame is not due yet.
-    if (this.fpsLimit > 0 && now - this.lastFrame < 1000 / this.fpsLimit - 1)
+    if (this.fpsLimit > 0 && now - this.lastFrame < (1000 / this.fpsLimit) * EARLY)
       return;
     this.lastFrame = now;
 
     // Cap dt so a hidden tab does not make everything jump when it comes back.
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
+    if (this.changing) return;
     if (!this.paused) this.step(dt);
     this.input.endFrame();
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.toneMappingExposure =
+      this.place?.exposure(this.camera.position) ?? 1;
+    // right behind his head only hair would be seen
+    const hero = this.player?.root;
+    if (hero) hero.visible = !this.cameraRig.tooClose || this.guided;
+    this.draw();
   };
+
+  private get guided(): boolean {
+    return this.director?.holdsCamera ?? false;
+  }
 
   /** One frame of the game. realDt = seconds on the player's clock. */
   private step(realDt: number): void {
@@ -232,8 +370,9 @@ export class Game {
     if (player) {
       this.keepSmooth(realDt);
       const mouse = this.input.mouseDelta();
-      if (!director?.holdsHero) {
+      if (!director?.holdsHero || director.looksAt)
         this.cameraRig.rotate(mouse.x, mouse.y, this.input.wheelDelta());
+      if (!director?.holdsHero) {
         player.control(
           dt,
           this.input,
@@ -246,30 +385,40 @@ export class Game {
       this.keepApart();
       this.updateFight(dt);
     }
-    for (const c of this.characters) this.updateCharacter(c, dt);
+    for (const c of this.characters)
+      if (!c.resting) this.updateCharacter(c, dt);
     director?.finish(realDt);
     if (player && !director?.holdsCamera) {
-      if (!director?.holdsHero) {
+      if (!director?.holdsHero || director.looksAt) {
         // glide back to Shanto after the story let go of the camera
         const k = 1 - Math.exp(-25 * realDt);
-        this.cameraTarget.lerp(player.root.position, k);
+        this.cameraTarget.lerp(director?.looksAt ?? player.root.position, k);
       }
+      const { cameraRig } = this;
+      cameraRig.height = THREE.MathUtils.damp(cameraRig.height, player.eyeHeight, 5, realDt);
       this.cameraRig.update(realDt, this.cameraTarget);
-      this.village?.focus(player.root.position);
+      this.place?.focus(player.root.position);
     }
-    this.village?.update(dt, this.camera);
+    this.place?.update(dt, this.camera);
   }
 
   /** Moves the body and raises dust where feet or a falling man hit the ground. */
   private updateCharacter(c: Character, dt: number): void {
     c.update(dt);
-    const moving = c.animation === "walk" || c.animation === "run";
+    const quiet = c.animation === "sneak";
+    const moving = quiet || c.animation === "walk" || c.animation === "run";
     c.footsteps((x, z) => {
       if (!moving) return;
       const running = c.animation === "run";
-      this.village?.dust.puff(x, z, running ? 1.5 : 0.8);
+      if (c.depth(x, z) > 0.05) {
+        this.place?.ripple?.(x, z, 0.25);
+        if (c === this.player) AudioManager.get().playEffect("wade.mp3", 0.4);
+        return;
+      }
+      if (this.place?.dusty(x, z))
+        this.place.dust.puff(x, z, running ? 1.5 : quiet ? 0.35 : 0.8);
       if (c === this.player)
-        AudioManager.get().playEffect("step.mp3", running ? 0.5 : 0.28);
+        AudioManager.get().playEffect("step.mp3", running ? 0.5 : quiet ? 0.1 : 0.28);
     });
   }
 
@@ -353,10 +502,14 @@ export class Game {
     }
   }
 
+  /** What else belongs into a save, e.g. the money. */
+  extraState: () => Partial<SaveData> = () => ({});
+
   /** The part of the game state that goes into a save file. */
   getSaveState(): Omit<SaveData, "id" | "name" | "savedAt"> {
     const p = this.player?.root;
     return {
+      ...this.extraState(),
       chapter: this.chapter,
       mission: this.mission,
       player: {
@@ -382,8 +535,12 @@ export class Game {
     const h = this.container.clientHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    const points =
+      Math.min(window.devicePixelRatio, 2) * this.quality.pixelRatio * this.renderScale;
+    this.renderer.setPixelRatio(Math.min(points, MOST_POINTS));
     this.renderer.setSize(w, h);
-    this.village?.dust.setView(
+    if (this.canvas) this.effects.setSize(this.renderer);
+    this.place?.dust.setView(
       this.renderer.domElement.height,
       this.camera.fov,
     );
@@ -392,7 +549,8 @@ export class Game {
   /** Frees GPU memory and listeners when the game closes. */
   dispose(): void {
     this.disposed = true;
-    this.village?.dispose();
+    this.place?.dispose();
+    this.effects.dispose();
     this.renderer.setAnimationLoop(null);
     this.input.dispose();
     this.unsubscribe();

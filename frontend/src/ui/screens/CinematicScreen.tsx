@@ -1,54 +1,102 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioManager } from "../../audio/AudioManager";
-import { lineAt, type Line } from "../../cinematic/script";
+import {
+  ARREST_LINES,
+  lineAt,
+  LINES,
+  type Line,
+  RELEASE_LINES,
+} from "../../cinematic/script";
 import { SettingsManager } from "../../game/SettingsManager";
-import { useUi } from "../uiStore";
+import { type Film, useUi } from "../uiStore";
+import { LoadingCurtain } from "./LoadingCurtain";
 
-/**
- * The opening film after New Game. When it ends (or is skipped)
- * the fight begins right where the film stopped.
- */
+/** So many seconds of a film must be there before it starts. */
+const AHEAD = 12;
+
+/** What is said in each film, its name, and what follows it. */
+const FILMS: Record<Film, { lines: Line[]; title: string; next: () => void }> = {
+  // the fight begins right where the opening stops
+  opening: {
+    lines: LINES,
+    title: "জনতার নেতা",
+    next: () => useUi.getState().goTo("game"),
+  },
+  // 103 days later
+  arrest: {
+    lines: ARREST_LINES,
+    title: "১০৩ দিন পর",
+    next: () => useUi.getState().playFilm("release"),
+  },
+  // he comes home to his village: from here the player walks freely
+  release: {
+    lines: RELEASE_LINES,
+    title: "মুক্তি",
+    next: () => useUi.getState().goTo("village"),
+  },
+};
+
+/** Plays a film of the story. It can be skipped. */
 export function CinematicScreen() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const goTo = useUi((s) => s.goTo);
+  const film = useUi((s) => s.film);
+  const { lines, title, next } = FILMS[film];
   const [line, setLine] = useState<Line | null>(null);
   const [needsClick, setNeedsClick] = useState(false);
+  /** How much of its beginning is there, 0..1; from 1 on the film runs. */
+  const [ready, setReady] = useState({ film, part: 0 });
+  const loaded = ready.film === film ? ready.part : 0;
 
   useEffect(() => {
     const video = videoRef.current!;
     AudioManager.get().stopMusic();
+    document.exitPointerLock?.(); // after a fight: the Skip button needs the mouse
     const settings = SettingsManager.get();
     const applyVolume = () => {
       video.volume = Math.min(1, settings.value.master);
     };
     applyVolume();
     const unsubscribe = settings.subscribe(applyVolume);
-    // If the browser wants a click before it plays sound, ask for one.
-    video.play().catch((e: DOMException) => {
-      if (e.name === "NotAllowedError") setNeedsClick(true);
-    });
+    // The film starts when enough of it is there, so it does not stop again.
+    const begin = () => {
+      clearInterval(watch);
+      setReady({ film, part: 1 });
+      // If the browser wants a click before it plays sound, ask for one.
+      video.play().catch((e: DOMException) => {
+        if (e.name === "NotAllowedError") setNeedsClick(true);
+      });
+    };
+    const watch = setInterval(() => {
+      const { buffered, readyState, duration } = video;
+      const there = buffered.length > 0 ? buffered.end(0) : 0;
+      const part = there / Math.min(AHEAD, duration || AHEAD);
+      if (part >= 1 || readyState === video.HAVE_ENOUGH_DATA) begin();
+      else setReady({ film, part: Math.min(0.99, part) });
+    }, 150);
 
     let request = 0;
     const tick = () => {
-      setLine(lineAt(video.currentTime));
+      setLine(lineAt(video.currentTime, lines));
       request = requestAnimationFrame(tick);
     };
     request = requestAnimationFrame(tick);
 
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return; // still held down from the fight
       if (["Escape", "Enter", "Space"].includes(e.code)) {
         e.preventDefault();
-        goTo("game");
+        next();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      clearInterval(watch);
       cancelAnimationFrame(request);
       window.removeEventListener("keydown", onKey);
       unsubscribe();
       video.pause();
     };
-  }, [goTo]);
+  }, [film, lines, next]);
 
   const start = () => {
     setNeedsClick(false);
@@ -59,23 +107,30 @@ export function CinematicScreen() {
     <div className="cinematic">
       <video
         ref={videoRef}
-        src={`${import.meta.env.BASE_URL}video/opening.mp4`}
+        src={`${import.meta.env.BASE_URL}video/${film}.mp4`}
         playsInline
         preload="auto"
-        onEnded={() => goTo("game")}
-        onError={() => goTo("game")} // no film: do not leave a black screen
+        onEnded={next}
+        onError={next} // no film: do not leave a black screen
       />
       {line && (
         <div className="cinematic-line">
           <b>{line.name}:</b> {line.text}
         </div>
       )}
+      <LoadingCurtain
+        picture={`load-${film}.webp`}
+        title={title}
+        text="দৃশ্য লোড হচ্ছে..."
+        progress={loaded}
+        done={loaded === 1}
+      />
       {needsClick && (
         <button className="cinematic-start" onClick={start}>
           ভিডিও শুরু করতে ক্লিক করুন
         </button>
       )}
-      <button className="cinematic-skip" onClick={() => goTo("game")}>
+      <button className="cinematic-skip" onClick={next}>
         এড়িয়ে যান · Skip <kbd>Esc</kbd>
       </button>
     </div>

@@ -1,0 +1,610 @@
+import * as THREE from "three";
+import type { CollisionWorld } from "../../engine/Collision";
+import type { GraphicsProfile } from "../../game/SettingsManager";
+import { DustSystem } from "../DustSystem";
+import { plantReach, thinOut, wind } from "../Foliage";
+import type { Place } from "../Place";
+import { type RestPlace, bench } from "../RestPlace";
+import { createTreeLine } from "../Scenery";
+import { Sky } from "../Sky";
+import { SunLight } from "../SunLight";
+import { ASPHALT } from "../asphalt.glsl";
+import type { Look } from "../bazaar/Kit";
+import { LANDSCAPE } from "../layers";
+import { ClothShop } from "../rooms/ClothShop";
+import { ShoeShop } from "../rooms/ShoeShop";
+import { LitRoom } from "../rooms/LitRoom";
+import { RoomAir } from "../rooms/RoomAir";
+import { Salon } from "../salon/Salon";
+import { Building, BuildingKit, loadBuilding } from "./Building";
+import { Boats } from "./Boats";
+import { Greenery } from "./Greenery";
+import { Ground } from "./Ground";
+import { Animals } from "./animals/Animals";
+import { type BeastModels, loadBeasts } from "./animals/Beast";
+import { createLand } from "./Land";
+import { LandPaint } from "./LandPaint";
+import { Sight } from "./Sight";
+import { createNamePost, createSchoolyard } from "./schoolyard";
+import { Water } from "./Water";
+import { POSTS, createGate } from "./gate";
+import type { MapParts } from "./mapPicture";
+import { type BuildingName, SITES } from "./places";
+import {
+  BAMBOO_BRIDGE,
+  BRIDGE,
+  JETTY,
+  LIMIT,
+  ROAD_Z,
+  type Rect,
+  SHEET,
+  WATER,
+} from "./plan";
+import { solidify } from "./solidify";
+import {
+  POLES,
+  createShops,
+  createStructures,
+  ghatSeats,
+  ghatRects,
+  shopRects,
+  stallRects,
+} from "./structures";
+
+/** The same late morning sun as in the village of the opening film. */
+const SUN = new THREE.Vector3(-0.2, 0.74, 0.64).normalize();
+/** The welcome board hangs over the road here. */
+const GATE_X = 52;
+/** The clothes shop stands here, on the same side as the salon. */
+const CLOTH_X = -9.6;
+/** And beside it the shoe shop. */
+const SHOES_X = -18.5;
+
+/** The floors of the shops one can enter. */
+const SHOP_FLOORS: Rect[] = [
+  [-3, -5.8, 3, 0.9],
+  [CLOTH_X - 3, -5.4, CLOTH_X + 3, 2.1],
+  [SHOES_X - 3, -5.4, SHOES_X + 3, 2.1],
+];
+/** Floors that belong to no house. */
+const CROSSINGS: Rect[] = [
+  BRIDGE,
+  BAMBOO_BRIDGE,
+  JETTY,
+  // the steps of the pond, with the landing above them
+  ...ghatRects().map(([x0, z0, x1, z1]): Rect => [x0 - 1, z0 - 1, x1 + 1, z1 + 1]),
+];
+
+/** The board with Rahim's name, where the path comes to his yard. */
+const NAME_POST: [number, number, number] = [30.3, 0, -122.4];
+
+/** These are not drawn from far away; trees hide them there anyway. */
+const SMALL_HOUSES = new Set<BuildingName>(["hut", "mud", "khor", "mitu", "dalan"]);
+
+const PICTURES = [
+  "village/dirt",
+  "village/dirt_n",
+  "village/grass",
+  "village/field",
+  "village/trees",
+  "village/frond",
+  "village/banana",
+  "village/tuft",
+  "village/rice",
+  "village/mustard",
+  "village/puff",
+  "bazaar/asphalt",
+  "bazaar/asphalt_n",
+  "bazaar/leaves",
+  "bazaar/tin",
+  "bazaar/tin_n",
+  "bazaar/wood",
+  "bazaar/wood_n",
+  "bazaar/concrete",
+  "bazaar/concrete_n",
+  "bazaar/jute",
+  "bazaar/jute_n",
+  "bazaar/signs",
+  "valopur/gate",
+  "valopur/bark",
+  "valopur/bark_n",
+  "valopur/straw",
+] as const;
+type Maps = Record<(typeof PICTURES)[number], THREE.Texture>;
+
+/**
+ * ভালোপুর, the village of the game, by day: the bazaar on the paved main road, school,
+ * mosque, temple, health centre and Union Parishad, hamlets, fields, pond and river.
+ * Where everything lies is written in plan.ts.
+ */
+export class ValopurWorld implements Place {
+  readonly root = new THREE.Group();
+  readonly dust: DustSystem;
+  readonly salon: Salon;
+  readonly cloth: ClothShop;
+  readonly shoes: ShoeShop;
+  readonly water: Water;
+  readonly buildings: Building[];
+  readonly boats: Boats;
+  readonly animals: Animals;
+  /** Benches, chairs and beds. */
+  readonly rests: RestPlace[];
+  /** Tin, wood, paint...: what the things of the village are made of. */
+  readonly surfaces: Record<Look, THREE.Material>;
+  /** Everybody who walks through the shops takes their light from here. */
+  readonly air: RoomAir;
+  private readonly floors = new Ground();
+  private readonly paint: LandPaint;
+  private readonly light: SunLight;
+  private readonly sight = new Sight();
+  private readonly greenery: Greenery;
+  private readonly textures: THREE.Texture[];
+  private readonly kit: BuildingKit;
+  private readonly sky = new Sky(SUN);
+  private readonly environment: THREE.Texture;
+  private readonly walls: ((world: CollisionWorld) => void)[] = [];
+  private time = 0;
+  /** Where Shanto is. */
+  private readonly hero = new THREE.Vector3();
+
+  static async create(renderer: THREE.WebGLRenderer): Promise<ValopurWorld> {
+    const loader = new THREE.TextureLoader();
+    const base = import.meta.env.BASE_URL;
+    const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const names = [...new Set(SITES.map(({ model }) => model))];
+    const clothShop = ClothShop.load();
+    const [kit, beasts, models, salon, cloth, shoes, shade, clothShade, ...loaded] = await Promise.all([
+      BuildingKit.load(anisotropy),
+      loadBeasts(),
+      Promise.all(names.map(loadBuilding)),
+      Salon.load(),
+      clothShop,
+      ShoeShop.load(clothShop),
+      loader.loadAsync(`${base}models/places/salon_ground.webp`),
+      loader.loadAsync(`${base}models/places/asha_ground.webp`),
+      ...PICTURES.map((n) => loader.loadAsync(`${base}textures/${n}.webp`)),
+    ]);
+    const maps = {} as Maps;
+    PICTURES.forEach((n, i) => {
+      const t = loaded[i];
+      if (!n.endsWith("_n")) t.colorSpace = THREE.SRGBColorSpace;
+      if (!/frond|banana|tuft|leaves|puff|rice|mustard/.test(n))
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = anisotropy;
+      maps[n] = t;
+    });
+    const byName = Object.fromEntries(
+      names.map((name, i) => [name, models[i]]),
+    ) as Record<BuildingName, (typeof models)[number]>;
+    const buildings = SITES.map(
+      ({ model, at, turns, tint }) =>
+        new Building(kit, byName[model], at[0], at[1], turns, tint),
+    );
+    return new ValopurWorld(
+      renderer,
+      [kit, buildings],
+      [salon, cloth, shoes],
+      [shade, clothShade],
+      maps,
+      beasts,
+    );
+  }
+
+  private constructor(
+    renderer: THREE.WebGLRenderer,
+    [kit, buildings]: [BuildingKit, Building[]],
+    [salon, cloth, shoes]: [Salon, ClothShop, ShoeShop],
+    shades: [salon: THREE.Texture, cloth: THREE.Texture],
+    maps: Maps,
+    beasts: BeastModels,
+  ) {
+    this.salon = salon;
+    this.cloth = cloth;
+    this.shoes = shoes;
+    cloth.standAt(CLOTH_X);
+    shoes.standAt(SHOES_X);
+    this.kit = kit;
+    this.buildings = buildings;
+    this.air = new RoomAir([salon, cloth, shoes, ...buildings]);
+    for (const { fans } of [salon, cloth, shoes])
+      for (const fan of fans) this.air.follow(fan, 0, false);
+    for (const building of buildings) this.floors.add(...building.floors());
+    this.textures = [...shades, ...Object.values(maps)];
+    this.dust = new DustSystem(
+      maps["village/puff"],
+      new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0, ROAD_Z),
+    );
+    this.environment = this.sky.bakeLight(renderer);
+    this.light = new SunLight(
+      SUN,
+      "#fff0d6",
+      3.4,
+      new THREE.Box3(
+        new THREE.Vector3(SHEET[0], -4, SHEET[1]),
+        new THREE.Vector3(SHEET[2], 16, SHEET[3]),
+      ),
+    );
+    this.focus(new THREE.Vector3(0, 0, 1));
+    this.water = new Water(SUN);
+
+    const shops = shopRects();
+    const stalls = stallRects();
+    this.paint = new LandPaint([
+      ...shops.map((rect) => ({ rect, dark: 0.7 })),
+      ...stalls.map((rect) => ({ rect, dark: 0.45 })),
+      { rect: [-3, -5.8, 3, 0], dark: 0.02 },
+      ...[CLOTH_X, SHOES_X].map((x) => ({
+        rect: [x - 3.7, -5.6, x + 3.7, 2] as Rect,
+        dark: 0.02,
+      })),
+      { rect: BRIDGE, dark: 0.02 },
+      ...buildings.map(({ rect }) => ({ rect, dark: 0.55 })),
+    ]);
+    const surfaces = this.createSurfaces(maps);
+    this.surfaces = surfaces;
+    const gate = createGate(surfaces, maps["valopur/gate"]);
+    gate.position.set(GATE_X, 0, ROAD_Z);
+    const land = createLand(
+      {
+        dirt: maps["village/dirt"],
+        dirtN: maps["village/dirt_n"],
+        grass: maps["village/grass"],
+        field: maps["village/field"],
+        asphalt: maps["bazaar/asphalt"],
+        asphaltN: maps["bazaar/asphalt_n"],
+      },
+      this.paint,
+      [
+        { picture: shades[0], x: 0, wide: 5 },
+        // the shoe shop is built like the clothes shop and shades the ground like it
+        { picture: shades[1], x: CLOTH_X, wide: 4.4 },
+        { picture: shades[1], x: SHOES_X, wide: 4.4 },
+      ],
+    );
+    this.greenery = new Greenery(
+      {
+        rice: maps["village/rice"],
+        mustard: maps["village/mustard"],
+        tuft: maps["village/tuft"],
+        frond: maps["village/frond"],
+        banana: maps["village/banana"],
+        leaves: maps["bazaar/leaves"],
+        bark: maps["valopur/bark"],
+        barkN: maps["valopur/bark_n"],
+      },
+      this.paint,
+      this.sight,
+    );
+    const { rows, seats } = createShops(surfaces);
+    this.rests = [
+      ...seats,
+      ...ghatSeats(),
+      ...buildings.flatMap((building) => building.places()),
+      // the benches at the salon and on the two verandas
+      bench(1.62, 0.48, 0.92, 0, 0.8),
+      bench(2.2, 0.5, -2.55, -Math.PI / 2, 1.2, true),
+      bench(CLOTH_X - 1.98, 0.48, 1.22, 0, 0.9),
+      bench(SHOES_X - 1.98, 0.48, 1.22, 0, 0.9),
+    ];
+    const structures = createStructures(surfaces, this.floors, this.walls);
+    const yard = createSchoolyard(
+      { ...surfaces, concrete: kit.material("plaster") },
+      kit.material("art"),
+      this.walls,
+    );
+    const post = createNamePost(surfaces, kit.material("art"), "rahim");
+    post.position.set(...NAME_POST);
+    post.rotation.y = -Math.PI / 2;
+    this.boats = new Boats(surfaces);
+    this.animals = new Animals(beasts, maps["valopur/straw"], WATER, this.sight);
+    this.animals.ducks.ripple = (x, z, strength) => this.ripple(x, z, strength);
+    const trees = createTreeLine(maps["village/trees"], 236, 16);
+    trees.position.x = 15;
+    trees.position.z = -26;
+    const sky = new THREE.HemisphereLight("#e3e9ec", "#a08c60", 0.75);
+    this.root.add(
+      this.sky.mesh,
+      ...this.light.lights,
+      sky,
+      salon.root,
+      cloth.root,
+      shoes.root,
+      ...rows,
+      ...buildings.map((b) => b.root),
+      structures,
+      yard,
+      post,
+      gate,
+      land,
+      this.greenery.root,
+      this.water.mesh,
+      this.boats.root,
+      this.animals.root,
+      trees,
+      this.dust.points,
+    );
+    this.root.updateMatrixWorld(true);
+    for (const row of rows)
+      for (const mesh of row.children)
+        if (mesh.userData.small) this.sight.add(mesh, 48);
+    SITES.forEach(({ model }, i) => {
+      if (SMALL_HOUSES.has(model))
+        this.sight.add(buildings[i].root, 135);
+    });
+    // what the mirrors show
+    for (const seen of [this.sky.mesh, land, sky, trees, ...this.light.lights])
+      LitRoom.reflect(seen);
+    for (const mesh of rows[0].children)
+      if (!mesh.userData.small) LitRoom.reflect(mesh);
+    for (const seen of [
+      this.sky.mesh,
+      sky,
+      trees,
+      structures,
+      this.boats.root,
+      this.greenery.trees,
+      ...this.light.lights,
+      ...rows,
+      buildings[0].root, // the mosque stands at the pond
+    ])
+      seen.traverse((o) => {
+        if (!o.userData.small) o.layers.enable(LANDSCAPE);
+      });
+    this.walls.push((world) => {
+      const solid = ([x0, z0, x1, z1]: readonly number[], top: number) =>
+        world.addBox(
+          new THREE.Box3(
+            new THREE.Vector3(x0, 0, z0),
+            new THREE.Vector3(x1, top, z1),
+          ),
+        );
+      for (const rect of shops) solid(rect, 3);
+      for (const [x0, z0, x1, z1] of stalls)
+        solid([x0 + 0.1, z0 + 0.4, x1 - 0.1, z1 - 0.4], 1);
+      for (const [x, z] of POLES) world.addPost(x, z, 0.16, 8);
+      solidify(
+        [...rows, structures, yard, gate, salon.root, cloth.root, shoes.root],
+        [...shops, ...ghatRects()],
+        (x, z) => this.ground(x, z),
+        world,
+      );
+    });
+  }
+
+  setQuality({ shadowSize, plants, grass, sight, mirror }: GraphicsProfile): void {
+    this.light.setShadows(shadowSize);
+    thinOut(this.greenery.root, plants);
+    this.greenery.meadow.setReach(grass);
+    plantReach.value = sight;
+    this.sight.setScale(sight);
+    this.water.setPicture(mirror);
+  }
+
+  /** Houses and trees as the map shows them. */
+  mapParts(): MapParts {
+    return {
+      houses: [
+        { rect: [-3, -5.8, 3, 1], roof: "#c0563f" },
+        { rect: [CLOTH_X - 3, -5.4, CLOTH_X + 3, 1], roof: "#3f7a9c" },
+        { rect: [SHOES_X - 3, -5.4, SHOES_X + 3, 1], roof: "#b0672f" },
+        ...this.buildings.map(({ rect }, i) => ({ rect, roof: SITES[i].roof })),
+      ],
+      trees: this.greenery.crowns,
+    };
+  }
+
+  /** Puts the village, its air and its light into a scene. */
+  addTo(scene: THREE.Scene): void {
+    scene.add(this.root);
+    scene.background = null;
+    scene.fog = new THREE.Fog("#bcd3e2", 45, 380);
+    scene.environment = this.environment;
+    scene.environmentIntensity = 0.8;
+  }
+
+  focus(point: THREE.Vector3): void {
+    this.hero.copy(point);
+    this.light.focus(point);
+  }
+
+  /** Everything that never moves throws its shadow once, with the next picture. */
+  prepare(eye: THREE.Vector3): void {
+    this.sight.showAll();
+    this.greenery.meadow.update(eye, Infinity);
+    this.light.refresh();
+  }
+
+  addWalls(world: CollisionWorld): void {
+    this.salon.addWalls(world);
+    this.cloth.addWalls(world);
+    this.shoes.addWalls(world);
+    this.greenery.addWalls(world);
+    this.animals.addWalls(world);
+    this.boats.addWalls(world);
+    for (const building of this.buildings) building.addWalls(world);
+    for (const add of this.walls) add(world);
+    const box = (x0: number, x1: number, z0: number, z1: number, top = 3) =>
+      world.addBox(
+        new THREE.Box3(
+          new THREE.Vector3(x0, -9, z0),
+          new THREE.Vector3(x1, top, z1),
+        ),
+      );
+    for (const s of [-1, 1])
+      world.addPost(GATE_X, ROAD_Z + s * POSTS, 0.25, 5);
+    // the end of the hero's world
+    const [x0, z0, x1, z1] = LIMIT;
+    box(x0 - 3, x0, z0 - 3, z1 + 3, 0.9);
+    box(x1, x1 + 3, z0 - 3, z1 + 3, 0.9);
+    box(x0 - 3, x1 + 3, z0 - 3, z0, 0.9);
+    box(x0 - 3, x1 + 3, z1, z1 + 3, 0.9);
+  }
+
+  footing(x: number, z: number, feet: number): number {
+    return this.ground(x, z, feet, true);
+  }
+
+  ground(x: number, z: number, feet?: number, exact = false): number {
+    // these shops only know their own floor: 0 means "not here", not "level ground"
+    const shop = Math.max(this.cloth.ground(x, z), this.shoes.ground(x, z));
+    const land = this.floors.at(x, z, feet, exact);
+    return shop > 0 ? Math.max(land, shop) : land;
+  }
+
+  /** Steps and bridges are not under water. */
+  depth(x: number, z: number): number {
+    if (this.water.depth(x, z) <= 0) return 0;
+    return Math.max(0, WATER - this.floors.at(x, z));
+  }
+
+  readonly surface = WATER;
+
+  ripple(x: number, z: number, strength: number): void {
+    this.water.ring(x, z, strength);
+  }
+
+  lowest(x: number, z: number, feet?: number): number {
+    if (this.water.depth(x, z) > 0) return WATER + 0.35;
+    const crop = this.paint.at(x, z).field > 0.5;
+    return this.ground(x, z, feet) + (crop ? 0.9 : 0.3);
+  }
+
+  exposure(eye: THREE.Vector3): number {
+    const shops = [this.salon, this.cloth, this.shoes];
+    let most = Math.max(...shops.map((shop) => shop.exposure(eye)));
+    for (const building of this.buildings)
+      most = Math.max(most, building.exposure(eye));
+    return most;
+  }
+
+  dusty(x: number, z: number): boolean {
+    if (Math.abs(z - ROAD_Z) < ASPHALT || this.floors.built(x, z)) return false;
+    if (x > SHOES_X - 4.4 && x < 14 && z < 3 && z > -6) return false; // the shops
+    return Math.abs(z - ROAD_Z) < 7 || this.paint.at(x, z).earth > 0.4;
+  }
+
+  /** How well a bicycle rolls here: 1 on a road, less in grass and in the fields. */
+  rolls(x: number, z: number): number {
+    if (Math.abs(z - ROAD_Z) < 6 || this.floors.built(x, z)) return 1;
+    const { earth, field } = this.paint.at(x, z);
+    return field > 0.5 ? 0.5 : 0.7 + Math.min(1, earth * 1.6) * 0.25;
+  }
+
+  /** Where the traffic runs. */
+  onRoad(z: number): boolean {
+    return Math.abs(z - ROAD_Z) < ASPHALT - 0.4;
+  }
+
+  /** In a house, in a shop or on their steps: no place for a bicycle. */
+  indoors(x: number, z: number): boolean {
+    const within = ([x0, z0, x1, z1]: Rect) => x > x0 && x < x1 && z > z0 && z < z1;
+    if (SHOP_FLOORS.some(within)) return true;
+    return this.floors.built(x, z) && !CROSSINGS.some(within);
+  }
+
+  update(dt: number, camera: THREE.Camera): void {
+    this.time += dt;
+    wind.uTime.value = this.time;
+    this.sky.update(this.time);
+    this.sky.mesh.position.copy(camera.position);
+    this.salon.update(dt, camera);
+    this.cloth.update(dt, camera);
+    this.shoes.update(dt, camera);
+    for (const building of this.buildings) building.update(dt, camera);
+    this.air.update();
+    this.water.update(dt);
+    this.boats.update(dt);
+    this.animals.update(dt, this.hero, camera.position);
+    this.dust.update(dt);
+    this.sight.update(dt, camera.position);
+    this.greenery.meadow.update(camera.position);
+  }
+
+  dispose(): void {
+    this.salon.dispose();
+    this.cloth.dispose();
+    this.shoes.dispose();
+    this.dust.dispose();
+    this.water.dispose();
+    this.paint.dispose();
+    this.kit.dispose();
+    this.light.dispose();
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      for (const m of [mesh.material].flat()) m.dispose();
+    });
+    this.textures.forEach((t) => t.dispose());
+    this.environment.dispose();
+  }
+
+  private createSurfaces(maps: Maps): Record<Look, THREE.Material> {
+    const sheet = { value: this.paint.ground };
+    const crops = { value: this.paint.crops };
+    const inShade = <T extends THREE.MeshStandardMaterial>(m: T): T => {
+      m.onBeforeCompile = (s) => {
+        s.uniforms.uSheet = sheet;
+        s.uniforms.uCrops = crops;
+        s.fragmentShader = s.fragmentShader
+          .replace("#include <common>", `#include <common>\n${LandPaint.GLSL}`)
+          .replace(
+            "#include <lights_fragment_maps>",
+            /* glsl */ `
+          #include <lights_fragment_maps>
+          {
+            // less sky is seen from deep under a roof
+            vec3 p = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition;
+            vec3 up = inverseTransformDirection(geometryNormal, viewMatrix);
+            float roof = step(2.2, p.y) * step(0.45, up.y);
+            float open = mix(1.0, 1.0 - texture2D(uSheet, sheetAt(p.xz)).b * 0.9, (1.0 - roof) * step(-0.2, p.y));
+            irradiance *= open;
+            iblIrradiance *= open;
+            radiance *= open;
+          }`,
+          );
+      };
+      return m;
+    };
+    const picture = (
+      name: "tin" | "wood" | "concrete" | "jute",
+      roughness: number,
+      metalness = 0,
+    ) =>
+      inShade(
+        new THREE.MeshStandardMaterial({
+          map: maps[`bazaar/${name}`],
+          normalMap: maps[`bazaar/${name}_n`],
+          vertexColors: true,
+          roughness,
+          metalness,
+          side: THREE.DoubleSide,
+        }),
+      );
+    const plain = (roughness: number, metalness = 0) =>
+      inShade(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness,
+          metalness,
+          side: THREE.DoubleSide,
+        }),
+      );
+    return {
+      tin: picture("tin", 0.72, 0.15),
+      wood: picture("wood", 0.8),
+      concrete: picture("concrete", 0.9),
+      jute: picture("jute", 0.95),
+      paint: plain(0.85),
+      shiny: plain(0.32),
+      metal: plain(0.36, 0.75),
+      sign: inShade(
+        new THREE.MeshStandardMaterial({
+          map: maps["bazaar/signs"],
+          roughness: 0.55,
+        }),
+      ),
+      glow: plain(0.2),
+    };
+  }
+}

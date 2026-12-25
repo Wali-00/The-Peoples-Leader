@@ -43,6 +43,8 @@ export interface HandAxes {
  */
 export class Pose {
   private readonly bones = new Map<string, THREE.Object3D>();
+  /** How the animation alone has every bone, without the corrections. */
+  private readonly animated = new Map<THREE.Object3D, THREE.Quaternion>();
 
   constructor(model: THREE.Object3D) {
     model.traverse((o) => {
@@ -83,10 +85,71 @@ export class Pose {
     elbow: THREE.Vector3,
     weight: number,
   ): void {
+    this.bend(
+      [`${side}Arm`, `${side}ForeArm`, `${side}Hand`],
+      target,
+      elbow,
+      weight,
+    );
+  }
+
+  /** Bends hip and knee so the ankle reaches a world point. */
+  step(
+    side: Side,
+    target: THREE.Vector3,
+    knee: THREE.Vector3,
+    weight: number,
+  ): void {
+    this.bend(
+      [`${side}UpLeg`, `${side}Leg`, `${side}Foot`],
+      target,
+      knee,
+      weight,
+    );
+  }
+
+  /** Turns a foot so that its toes point this way (world); the sole follows. */
+  aimFoot(side: Side, toes: THREE.Vector3, weight: number): void {
     if (weight <= 0) return;
-    const arm = this.bone(`${side}Arm`);
-    const fore = this.bone(`${side}ForeArm`);
-    const hand = this.bone(`${side}Hand`);
+    const foot = this.bone(`${side}Foot`);
+    const now = this.worldPosition(`${side}ToeBase`)
+      .sub(foot.getWorldPosition(v[0]))
+      .normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(now, toes.clone().normalize());
+    rotateWorld(foot, new THREE.Quaternion().slerp(turn, weight));
+  }
+
+  /** Raises a foot by bending the knee a little more; the sole keeps its angle. */
+  lift(side: Side, metres: number): void {
+    if (Math.abs(metres) < 0.004) return;
+    const foot = this.bone(`${side}Foot`);
+    const sole = foot.getWorldQuaternion(new THREE.Quaternion());
+    const hip = this.worldPosition(`${side}UpLeg`);
+    const ankle = this.worldPosition(`${side}Foot`);
+    // the knee goes on pointing where it points now
+    const knee = this.worldPosition(`${side}Leg`)
+      .sub(hip)
+      .normalize()
+      .add(
+        v[7]
+          .set(0, 0, 0.12)
+          .applyQuaternion(this.bone("Hips").getWorldQuaternion(q[1])),
+      );
+    ankle.y += metres;
+    this.step(side, ankle, knee, 1);
+    const now = foot.getWorldQuaternion(new THREE.Quaternion());
+    rotateWorld(foot, sole.multiply(now.invert()));
+  }
+
+  /** Moves the end of an arm or leg to a point by bending its two joints. */
+  private bend(
+    limb: [string, string, string],
+    target: THREE.Vector3,
+    towards: THREE.Vector3,
+    weight: number,
+  ): void {
+    if (weight <= 0) return;
+    const [arm, fore, hand] = limb.map((name) => this.bone(name));
     const wrist = hand.getWorldPosition(new THREE.Vector3());
     const goal = wrist.lerp(target, weight);
     const shoulder = arm.getWorldPosition(new THREE.Vector3());
@@ -99,14 +162,14 @@ export class Pose {
     goal.copy(shoulder).addScaledVector(line, length);
     const cos =
       (upper * upper + length * length - lower * lower) / (2 * upper * length);
-    const bend = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
-    // keep the elbow near where the animation has it, pulled to the wanted side
-    const side3 = joint.clone().sub(shoulder).normalize().lerp(elbow, weight);
-    side3.addScaledVector(line, -side3.dot(line)).normalize();
+    const angle = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
+    // keep the joint near where the animation has it, pulled to the wanted side
+    const side = joint.clone().sub(shoulder).normalize().lerp(towards, weight);
+    side.addScaledVector(line, -side.dot(line)).normalize();
     const bent = shoulder
       .clone()
-      .addScaledVector(line, Math.cos(bend) * upper)
-      .addScaledVector(side3, Math.sin(bend) * upper);
+      .addScaledVector(line, Math.cos(angle) * upper)
+      .addScaledVector(side, Math.sin(angle) * upper);
     swing(arm, joint, bent);
     swing(fore, hand.getWorldPosition(new THREE.Vector3()), goal);
   }
@@ -160,10 +223,63 @@ export class Pose {
     }
   }
 
+  /**
+   * Takes the corrections off again. The mixer only writes bones that the
+   * animation moved, so on the others a correction would be added twice.
+   */
+  undo(): void {
+    for (const [bone, turn] of this.animated) bone.quaternion.copy(turn);
+  }
+
+  /** Call right after the animation has moved the bones. */
+  rememberAnimated(): void {
+    for (const bone of this.bones.values()) {
+      const turn = this.animated.get(bone);
+      if (turn) turn.copy(bone.quaternion);
+      else this.animated.set(bone, bone.quaternion.clone());
+    }
+  }
+
   /** Call once while the model is in its rest pose. */
   rememberRest(): void {
     for (const b of this.bones.values())
       b.userData.restQ = b.quaternion.clone();
+  }
+
+  /** Bends the upper body forward, in radians. */
+  bow(angle: number): void {
+    this.bendForward(["Spine", "Spine1", "Spine2"], angle);
+  }
+
+  /** The same for the head alone. */
+  nod(angle: number): void {
+    this.bendForward(["Neck", "Head"], angle);
+  }
+
+  private bendForward(names: string[], angle: number): void {
+    this.turnBones(names, new THREE.Vector3(1, 0, 0), angle);
+  }
+
+  /** Turns the upper body to its left, in radians. */
+  twist(angle: number): void {
+    this.turnBones(["Spine", "Spine1", "Spine2"], new THREE.Vector3(0, 1, 0), angle);
+  }
+
+  /** Turns the head alone to its left. */
+  turnHead(angle: number): void {
+    this.turnBones(["Neck", "Head"], new THREE.Vector3(0, 1, 0), angle);
+  }
+
+  /** The head leans towards the right shoulder. */
+  tilt(angle: number): void {
+    this.turnBones(["Neck", "Head"], new THREE.Vector3(0, 0, 1), angle);
+  }
+
+  /** Shares a turn between some bones; axis as the hips see it. */
+  private turnBones(names: string[], axis: THREE.Vector3, angle: number): void {
+    axis.applyQuaternion(this.bone("Hips").getWorldQuaternion(q[1]));
+    const part = new THREE.Quaternion().setFromAxisAngle(axis, angle / names.length);
+    for (const name of names) rotateWorld(this.bone(name), part);
   }
 
   /** Turns neck and head towards a point, never further than a real neck can. */

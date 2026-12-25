@@ -19,6 +19,7 @@ export function createRenderer(
   if (!context) throw new Error("WebGL 2 is not available in this browser");
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   return renderer;
 }

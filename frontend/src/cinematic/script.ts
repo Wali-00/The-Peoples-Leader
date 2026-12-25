@@ -1,6 +1,6 @@
 import type { CharacterId } from "../engine/AssetLoader";
 
-/** The spoken lines of the opening film, in seconds from its start. */
+/** A spoken line, in seconds from the start of its film. */
 export interface Line {
   voice:
     | "farmer"
@@ -9,7 +9,13 @@ export interface Line {
     | "shanto1"
     | "goon3"
     | "shanto2"
-    | "goon4";
+    | "goon4"
+    | "arrest_shanto"
+    | "arrest_mitu"
+    | "release_jakir1"
+    | "release_shanto1"
+    | "release_jakir2"
+    | "release_shanto2";
   who: CharacterId;
   start: number;
   length: number;
@@ -27,6 +33,8 @@ export const NAMES = {
   goon4: "জসিম",
   goon5: "মন্টু",
   goon6: "রাজু",
+  mitu: "মিতু",
+  jakir: "অধ্যাপক জাকির",
 } as const;
 
 export const FILM_LENGTH = 56;
@@ -90,10 +98,70 @@ export const LINES: Line[] = [
   },
 ];
 
+export const ARREST_LENGTH = 60;
+
+/** The police take Shanto away from the night bazaar. */
+export const ARREST_LINES: Line[] = [
+  {
+    voice: "arrest_shanto",
+    who: "shanto",
+    start: 34.7,
+    length: 1.76,
+    name: NAMES.shanto,
+    text: "আমাকে কেন অ্যারেস্ট করতেছেন?",
+  },
+  {
+    voice: "arrest_mitu",
+    who: "mitu",
+    start: 37.2,
+    length: 3.52,
+    name: NAMES.mitu,
+    text: "শান্তর কোনো দোষ নেই! ওকে কেন অ্যারেস্ট করছেন?",
+  },
+];
+
+export const RELEASE_LENGTH = 60;
+
+/** After 103 days in jail: Shanto's teacher sends him on his way. */
+export const RELEASE_LINES: Line[] = [
+  {
+    voice: "release_jakir1",
+    who: "jakir",
+    start: 12.75,
+    length: 2.25,
+    name: NAMES.jakir,
+    text: "অবশেষে আজ বের হচ্ছো!",
+  },
+  {
+    voice: "release_shanto1",
+    who: "shanto",
+    start: 15.8,
+    length: 1.45,
+    name: NAMES.shanto,
+    text: "জি, স্যার।",
+  },
+  {
+    voice: "release_jakir2",
+    who: "jakir",
+    start: 21.0,
+    length: 6.64,
+    name: NAMES.jakir,
+    text: "শান্ত, এই ১০৩ দিনে যা যা শিখিয়েছি, এই সব প্ল্যান মাথায় রেখে এগোতে হবে।",
+  },
+  {
+    voice: "release_shanto2",
+    who: "shanto",
+    start: 28.3,
+    length: 1.5,
+    name: NAMES.shanto,
+    text: "আচ্ছা, স্যার।",
+  },
+];
+
 /** The line being spoken at a moment, for subtitles. */
-export function lineAt(time: number): Line | null {
+export function lineAt(time: number, lines = LINES): Line | null {
   return (
-    LINES.find((l) => time >= l.start && time < l.start + l.length + 0.25) ??
+    lines.find((l) => time >= l.start && time < l.start + l.length + 0.25) ??
     null
   );
 }

@@ -1,0 +1,109 @@
+import * as THREE from "three";
+import type { Game } from "../engine/Game";
+import { HeroClothes } from "../entities/HeroClothes";
+import { HeroLook } from "../entities/HeroLook";
+import { Player } from "../entities/Player";
+import { useUi } from "../ui/uiStore";
+import { Bicycle } from "../world/valopur/Bicycle";
+import { SHANTO_BED, SHANTO_CYCLE } from "../world/valopur/places";
+import { ValopurWorld } from "../world/valopur/ValopurWorld";
+import { Barber } from "./Barber";
+import { ClothVisit } from "./ClothVisit";
+import { Cycling } from "./Cycling";
+import { Resting } from "./Resting";
+import { SalonVisit } from "./SalonVisit";
+import { ShoeVisit } from "./ShoeVisit";
+import { HASEM, JOYNAL, Shopkeeper } from "./Shopkeeper";
+import { TeaVisit } from "./TeaVisit";
+import type { VisitView } from "./ShopVisit";
+import { Townsfolk } from "./Townsfolk";
+import { VillageLife, VillageScreen } from "./VillageLife";
+import { VillageSound } from "./VillageSound";
+import { useHero } from "./heroStore";
+
+/**
+ * Fills an empty game with ভালোপুর and its people, and lets the player walk.
+ * Shanto lies in his bed at home and wakes up.
+ * progress = how far the last step is (0..1): everything goes to the graphics card.
+ */
+export async function openValopur(
+  game: Game,
+  show: (view: VisitView) => void,
+  progress: (part: number) => void = () => {},
+): Promise<{ life: VillageLife; world: ValopurWorld }> {
+  game.chapter = 2;
+  const world = await game.loadWorld(ValopurWorld.create);
+  const save = useUi.getState().pendingSave;
+  if (save) {
+    game.loadSaveState(save);
+    if (save.hero) useHero.getState().restore(save.hero);
+  }
+  const hero = new Player({
+    model: "shanto",
+    name: "Shanto",
+    height: 1.77,
+    maxHealth: 100,
+    death: "front",
+    position: new THREE.Vector3(SHANTO_BED[0], 0, SHANTO_BED[1]),
+  });
+  const barber = new Barber();
+  const hasem = new Shopkeeper(HASEM, world.cloth);
+  const joynal = new Shopkeeper(JOYNAL, world.shoes);
+  const [folk] = await Promise.all([
+    Townsfolk.gather(game, world),
+    game.addCharacter(barber.body),
+    game.addCharacter(hasem.body),
+    game.addCharacter(joynal.body),
+    game.addPlayer(hero, ["sit", "swim", "tread"]),
+  ]);
+  world.animals.people = folk.people;
+  const bike = new Bicycle(world.surfaces);
+  const [bx, bz, turn] = SHANTO_CYCLE;
+  bike.root.position.set(bx, world.ground(bx, bz), bz);
+  bike.root.rotation.y = turn;
+  bike.root.userData.moves = true;
+  game.scene.add(bike.root);
+  game.world.addObstacle(bike);
+  barber.equip();
+  game.scene.add(barber.bits);
+  const [look, clothes] = await Promise.all([
+    HeroLook.dress(hero),
+    HeroClothes.dress(hero),
+  ]);
+  // from here on everybody has his own copy of his materials
+  for (const { root } of [hero, barber.body, hasem.body, joynal.body])
+    world.air.follow(root);
+  const state = useHero.getState();
+  await Promise.all([look.prepare(), clothes.prepare()]);
+  await Promise.all([look.show(state.look), clothes.show(state.wears)]);
+  game.extraState = () => ({ hero: useHero.getState().toSave() });
+  await game.warmUp(progress);
+  const screen = new VillageScreen(show);
+  const rest = new Resting(game, hero, folk, world.rests, screen);
+  const land = {
+    ground: (x: number, z: number, feet: number) => world.ground(x, z, feet),
+    depth: (x: number, z: number) => world.depth(x, z),
+    surface: world.surface,
+    ripple: (x: number, z: number, strength: number) => world.ripple(x, z, strength),
+    rolls: (x: number, z: number) => world.rolls(x, z),
+    closed: (x: number, z: number) => world.indoors(x, z),
+    onRoad: (z: number) => world.onRoad(z),
+    dust: (x: number, z: number, strength: number) => {
+      if (world.dusty(x, z)) world.dust.puff(x, z, strength);
+    },
+  };
+  const cycling = new Cycling(game, hero, bike, land, folk, screen);
+  folk.parked = [cycling.middle];
+  const sound = new VillageSound(world.animals, (x, z) => world.indoors(x, z));
+  const life = new VillageLife(hero, folk, screen, rest, cycling, sound, {
+    salon: new SalonVisit(game, hero, look, barber, screen),
+    cloth: new ClothVisit(game, hero, clothes, hasem, world.cloth, screen),
+    shoes: new ShoeVisit(game, hero, clothes, joynal, world.shoes, screen),
+    tea: new TeaVisit(game, hero, screen),
+  });
+  const [x, z] = SHANTO_BED;
+  const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);
+  if (bed) rest.begin(bed);
+  game.director = life;
+  return { life, world };
+}

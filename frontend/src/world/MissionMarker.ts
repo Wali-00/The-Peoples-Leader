@@ -1,0 +1,122 @@
+import * as THREE from "three";
+
+const RADIUS = 0.5;
+const RED = new THREE.Color("#ff2a1c");
+
+/**
+ * The red signal on the ground: whoever steps into it starts what waits there,
+ * a mission or a service in a shop.
+ */
+export class MissionMarker {
+  readonly root = new THREE.Group();
+  private readonly time = { value: 0 };
+  private readonly strength = { value: 1 };
+  private readonly bright = { value: 1 };
+  private readonly arrow: THREE.Mesh;
+  /** After use one has to step out before it works again. */
+  private armed = true;
+  private on = true;
+
+  constructor(at: THREE.Vector3) {
+    this.root.position.copy(at);
+    const paint = new THREE.MeshBasicMaterial({ color: RED, toneMapped: false });
+    const light = new THREE.Mesh(
+      new THREE.CylinderGeometry(RADIUS, RADIUS, 1.5, 48, 1, true),
+      this.glow(/* glsl */ `
+        float up = vUv.y;
+        a = pow(1.0 - up, 2.2) * 0.62;
+        a += smoothstep(0.05, 0.0, up) * 0.5;
+        // waves of light that climb
+        a *= 0.8 + 0.35 * sin(up * 16.0 - uTime * 4.0);`),
+    );
+    light.position.y = 0.75;
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(RADIUS * 3.2, RADIUS * 3.2),
+      this.glow(/* glsl */ `
+        float r = length(vUv - 0.5) * 3.2;
+        a = smoothstep(0.07, 0.0, abs(r - 1.0)) * 0.95;
+        a += smoothstep(1.0, 0.2, r) * 0.22;
+        a += smoothstep(1.6, 1.0, r) * step(1.0, r) * 0.22;
+        // a ring that runs outwards
+        float run = fract(uTime * 0.6);
+        a += smoothstep(0.06, 0.0, abs(r - run)) * (1.0 - run) * 0.5;`),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0.012;
+    this.arrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.13, 0.26, 4).rotateX(Math.PI),
+      paint,
+    );
+    this.arrow.onBeforeRender = (renderer) => {
+      paint.color.copy(RED).multiplyScalar(MissionMarker.dim(renderer));
+    };
+    ground.onBeforeRender = light.onBeforeRender = (renderer) => {
+      this.bright.value = MissionMarker.dim(renderer);
+    };
+    for (const mesh of [light, ground]) mesh.renderOrder = 6;
+    this.root.add(light, ground, this.arrow);
+  }
+
+  /** With effects the whole picture gets its brightness later; the signal stays as it is. */
+  private static dim(renderer: THREE.WebGLRenderer): number {
+    return renderer.getRenderTarget() ? 0.95 / renderer.toneMappingExposure : 1;
+  }
+
+  private glow(alpha: string): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: this.time, uStrength: this.strength, uBright: this.bright },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; uniform float uTime, uStrength, uBright;
+        void main() {
+          float a = 0.0;
+          ${alpha}
+          gl_FragColor = vec4(vec3(1.0, 0.09, 0.05) * uBright, clamp(a, 0.0, 1.0) * uStrength);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+
+  set visible(on: boolean) {
+    this.on = on;
+  }
+
+  /** True once, at the moment someone steps in. */
+  entered(who: THREE.Vector3): boolean {
+    const d = Math.hypot(
+      who.x - this.root.position.x,
+      who.z - this.root.position.z,
+    );
+    if (d > RADIUS * 1.5) this.armed = true;
+    if (!this.on || !this.armed || d > RADIUS) return false;
+    this.armed = false;
+    return true;
+  }
+
+  update(dt: number): void {
+    this.time.value += dt;
+    this.strength.value = THREE.MathUtils.damp(
+      this.strength.value,
+      this.on ? 1 : 0,
+      6,
+      dt,
+    );
+    this.root.visible = this.strength.value > 0.02;
+    this.arrow.scale.setScalar(this.strength.value);
+    this.arrow.position.y = 1.95 + Math.sin(this.time.value * 3) * 0.07;
+    this.arrow.rotation.y += dt * 1.8;
+  }
+
+  dispose(): void {
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    });
+  }
+}
