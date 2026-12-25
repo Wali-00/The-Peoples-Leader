@@ -13,7 +13,8 @@ interface Props {
 export function PauseMenu({ getState, onResume }: Props) {
   const { panel, openPanel, goTo } = useUi();
   return (
-    <div className="pause">
+    // while the settings are open, one sees at once what another graphics level changes
+    <div className={`pause ${panel === "settings" ? "see-through" : ""}`}>
       <div className="pause-box">
         <div className="menu-title small">বিরতি</div>
         <div className="menu-sub">PAUSED</div>

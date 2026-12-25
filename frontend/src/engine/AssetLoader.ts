@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { mergeSkin, shareSkeleton } from "./mergeSkin";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
@@ -27,6 +28,11 @@ export type CharacterId =
   | "police3"
   | "police4"
   // The jail, 103 days later
+  | "rakib"
+  | "dokandar"
+  | "hasem"
+  | "joynal"
+  | "sohel"
   | "shanto_jail"
   | "jakir"
   | "police5"
@@ -46,7 +52,13 @@ export type Extra =
   | "majhi"
   | "rickshawala"
   | "apa1"
-  | "apa2";
+  | "apa2"
+  | "chele1"
+  | "chele2"
+  | "chele3"
+  | "meye1"
+  | "meye2"
+  | "meye3";
 
 /** Things in public/models/props/<name>.glb (Tripo AI). */
 export type PropName =
@@ -54,17 +66,30 @@ export type PropName =
   | "tin-house"
   | "tin-house-big"
   | "bullock-cart"
-  | "police-pickup";
+  | "police-pickup"
+  // made in Blender for the road of ভালোপুর
+  | "cng"
+  | "easybike"
+  | "car";
 
 /** Animations in public/models/animations/<name>.json (Mixamo, converted to JSON). */
 export type ClipName =
   | "idle"
   | "walk"
   | "run"
-  | "jump"
+  | "jump" // a leap while running
+  | "hop" // off both feet, made by hand
+  | "swim" // these two as well
+  | "tread"
+  | "crouch" // on one knee
+  | "shoot"
+  | "cheer"
+  | "clap"
+  | "wave"
   | "punch"
   | "talking"
   | "angry"
+  | "open" // one hand turned up, as if to say "you see"
   | "point"
   | "idle2"
   | "push"
@@ -130,13 +155,27 @@ export class AssetLoader {
   async loadCharacter(id: CharacterId): Promise<THREE.Object3D> {
     let gltf = this.models.get(id);
     if (!gltf) {
-      gltf = this.gltfLoader.loadAsync(
-        `${this.base}models/characters/${id}.glb`,
-      );
+      gltf = this.gltfLoader
+        .loadAsync(`${this.base}models/characters/${id}.glb`)
+        .then((loaded) => {
+          // the villagers are many, so they have to be cheap
+          if (id.startsWith("extras/")) mergeSkin(loaded.scene);
+          return loaded;
+        });
       this.models.set(id, gltf);
     }
     // SkeletonUtils.clone copies the bones too, so two characters never share a skeleton.
-    return SkeletonUtils.clone((await gltf).scene);
+    const copy = SkeletonUtils.clone((await gltf).scene);
+    shareSkeleton(copy);
+    return copy;
+  }
+
+  /** Loads pieces a character can put on, e.g. "shanto_hair". */
+  async loadPieces(name: string): Promise<THREE.Object3D> {
+    const { scene } = await this.gltfLoader.loadAsync(
+      `${this.base}models/characters/parts/${name}.glb`,
+    );
+    return scene;
   }
 
   /** Loads a prop: a model without bones. */

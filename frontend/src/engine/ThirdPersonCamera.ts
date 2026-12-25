@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { CollisionWorld } from "./Collision";
 
 /**
  * A camera that follows behind the player's shoulder.
@@ -11,8 +12,14 @@ export class ThirdPersonCamera {
   /** Up/down angle in radians. */
   pitch = 0.25;
   private distance = 4;
-  /** Lowest camera height at a place, e.g. above tall crops. */
-  lowest: (x: number, z: number) => number = () => 0.3;
+  /** It looks at this height above the feet: at the shoulders, or lower if he sits. */
+  height = 1.55;
+  /** Lowest camera height at a place, e.g. above tall crops; feet = height of the hero. */
+  lowest: (x: number, z: number, feet: number) => number = () => 0.3;
+  /** The camera stays on this side of the walls. */
+  walls: CollisionWorld | null = null;
+  /** True when a wall has pushed the camera into the player. */
+  tooClose = false;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly focus = new THREE.Vector3();
   private readonly wanted = new THREE.Vector3();
@@ -22,7 +29,6 @@ export class ThirdPersonCamera {
   private static readonly MAX_PITCH = 1.1;
   private static readonly MIN_DIST = 2;
   private static readonly MAX_DIST = 7;
-  private static readonly HEIGHT = 1.55; // look at shoulder height
 
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera;
@@ -54,7 +60,7 @@ export class ThirdPersonCamera {
 
   /** Moves the camera smoothly toward its place behind the target. */
   update(dt: number, target: THREE.Vector3, snap = false): void {
-    this.focus.set(target.x, target.y + ThirdPersonCamera.HEIGHT, target.z);
+    this.focus.set(target.x, target.y + this.height, target.z);
     const horizontal = Math.cos(this.pitch) * this.distance;
     this.wanted.set(
       this.focus.x + Math.sin(this.yaw) * horizontal,
@@ -63,12 +69,16 @@ export class ThirdPersonCamera {
     );
     this.wanted.y = Math.max(
       this.wanted.y,
-      this.lowest(this.wanted.x, this.wanted.z),
+      this.lowest(this.wanted.x, this.wanted.z, target.y),
     );
 
     // Frame-rate independent smoothing: the same feel at 30 or 144 FPS.
     const k = snap ? 1 : 1 - Math.exp(-12 * dt);
-    this.camera.position.lerp(this.wanted, k);
+    const eye = this.camera.position.lerp(this.wanted, k);
+    const far = eye.distanceTo(this.focus);
+    const clear = this.walls?.clearView(this.focus, eye, 0.16) ?? far;
+    if (clear < far) eye.sub(this.focus).setLength(clear).add(this.focus);
+    this.tooClose = Math.min(clear, far) < 0.55;
     this.camera.lookAt(this.focus);
   }
 

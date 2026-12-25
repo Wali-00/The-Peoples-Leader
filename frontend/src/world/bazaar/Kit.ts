@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { type RestPlace, bench, moved } from "../RestPlace";
 
 /** The surfaces used in the bazaar. Everything with the same look is one mesh. */
 export type Look =
@@ -49,16 +50,30 @@ const PALE = new THREE.Color("#c2bdb4");
 export class Kit {
   /** Every part is placed relative to this. */
   readonly base = new THREE.Matrix4();
+  /** The benches among the parts. */
+  readonly seats: RestPlace[] = [];
   private readonly parts = new Map<string, THREE.BufferGeometry[]>();
+  private readonly lighter: Map<THREE.BufferGeometry, THREE.BufferGeometry>;
+
+  /** lighter = shapes to take instead of others, see LIGHT_SHAPES. */
+  constructor(lighter = new Map<THREE.BufferGeometry, THREE.BufferGeometry>()) {
+    this.lighter = lighter;
+  }
 
   /** Moves the origin for the next parts, e.g. to the middle of a shop front. */
   origin(x: number, y: number, z: number, turn = 0): void {
     this.base.makeRotationY(turn).setPosition(x, y, z);
   }
 
+  /** Remembers that one can sit here. at = middle of the seat, alongZ = the bench lies along z. */
+  seat(at: Vec, length: number, alongZ: boolean): void {
+    const place = bench(...at, alongZ ? Math.PI / 2 : 0, length / 2);
+    this.seats.push(moved(place, this.base));
+  }
+
   add(look: Look, shape: THREE.BufferGeometry, placing: Placing = {}): void {
     const { at = [0, 0, 0], turn = [0, 0, 0], size = 1, color } = placing;
-    const g = shape.clone();
+    const g = (this.lighter.get(shape) ?? shape).clone();
     local.compose(
       position.set(...at),
       quaternion.setFromEuler(euler.set(...turn)),

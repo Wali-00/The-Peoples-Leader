@@ -15,9 +15,13 @@ import {
 
 /** Shared by every plant, so the wind moves over the fields as one wave. */
 export const wind = { uTime: { value: 0 } };
+/** Plants can be seen this much further than usual. */
+export const plantReach = { value: 1 };
+/** Plants are this much wider than usual: where only a few stand, each must hide more ground. */
+const plantWidth = { value: 1 };
 
 /** Two or three crossed picture planes that bend. Local height is 0 to 1. */
-function crossedCards(planes: number, segments: number): THREE.BufferGeometry {
+export function crossedCards(planes: number, segments: number): THREE.BufferGeometry {
   const cards: THREE.BufferGeometry[] = [];
   for (let i = 0; i < planes; i++) {
     const g = new THREE.PlaneGeometry(1, 1, 1, segments);
@@ -62,7 +66,13 @@ export function keepFullFarAway(m: THREE.Material, map: THREE.Texture): void {
   m.onBeforeCompile = (shader) => fullLeaves(shader, map);
 }
 
-function plantMaterial(map: THREE.Texture, sway: number, baseShade: number) {
+/** reach = plants farther from the eye than this (metres) sink into the ground. */
+export function plantMaterial(
+  map: THREE.Texture,
+  sway: number,
+  baseShade: number,
+  reach = 1000,
+) {
   const material = new THREE.MeshStandardMaterial({
     map,
     alphaTest: 0.42,
@@ -71,20 +81,26 @@ function plantMaterial(map: THREE.Texture, sway: number, baseShade: number) {
     envMapIntensity: 0.7,
   });
   material.alphaToCoverage = true;
+  material.customProgramCacheKey = () => `plant|${reach}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind.uTime;
+    shader.uniforms.uReach = plantReach;
+    shader.uniforms.uWidth = plantWidth;
     shader.uniforms.uSway = { value: sway };
     shader.uniforms.uBaseShade = { value: baseShade };
     fullLeaves(shader, map);
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uTime, uSway;\nvarying float vTall;",
+        "#include <common>\nuniform float uTime, uSway, uReach, uWidth;\nvarying float vTall;",
       )
       .replace(
         "#include <project_vertex>",
         /* glsl */ `
         vTall = position.y;
+        transformed.xz *= uWidth;
+        float farOff = distance(instanceMatrix[3].xz, cameraPosition.xz) / (${reach.toFixed(1)} * uReach);
+        transformed.y *= 1.0 - smoothstep(0.7, 1.0, farOff);
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         float gust = sin(mvPosition.x * 0.22 + mvPosition.z * 0.13 - uTime * 1.5);
         float flutter = sin(mvPosition.x * 2.1 + mvPosition.z * 1.7 + uTime * 3.3);
@@ -108,7 +124,7 @@ function plantMaterial(map: THREE.Texture, sway: number, baseShade: number) {
   return material;
 }
 
-interface Plant {
+export interface Plant {
   x: number;
   y: number;
   z: number;
@@ -118,8 +134,20 @@ interface Plant {
   tint: THREE.Color;
 }
 
-/** Splits plants into square patches, so patches behind the camera are skipped. */
-function plantPatches(
+/** Shows only a part of all plants below an object: 1 = every one. */
+export function thinOut(root: THREE.Object3D, share: number): void {
+  plantWidth.value = share ** -0.3;
+  root.traverse((o) => {
+    const all: number | undefined = o.userData.plants;
+    if (all) (o as THREE.InstancedMesh).count = Math.ceil(all * share);
+  });
+}
+
+/**
+ * Splits plants into square patches, so patches behind the camera are skipped.
+ * Inside a patch they are mixed: whichever are left out, the rest stands evenly.
+ */
+export function plantPatches(
   plants: Plant[],
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
@@ -134,7 +162,12 @@ function plantPatches(
   }
   const group = new THREE.Group();
   const dummy = new THREE.Object3D();
+  const random = seededRandom(3);
   for (const list of patches.values()) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const k = Math.floor(random() * (i + 1));
+      [list[i], list[k]] = [list[k], list[i]];
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     list.forEach((p, i) => {
       dummy.position.set(p.x, p.y, p.z);
@@ -144,6 +177,7 @@ function plantPatches(
       mesh.setMatrixAt(i, dummy.matrix);
       mesh.setColorAt(i, p.tint);
     });
+    mesh.userData.plants = list.length;
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     group.add(mesh);
@@ -244,6 +278,33 @@ export function createGrass(map: THREE.Texture, density: number): THREE.Group {
   );
 }
 
+/** Tufts of grass. spots = x, z and height of each. */
+export function scatterGrass(
+  map: THREE.Texture,
+  spots: [number, number, number][],
+  ground: (x: number, z: number) => number = () => 0,
+  reach?: number,
+): THREE.Group {
+  const random = seededRandom(29);
+  const plants = spots.map(([x, z, height]) => ({
+    x,
+    y: ground(x, z) - 0.015,
+    z,
+    width: height * (1.1 + random() * 0.6),
+    height,
+    turn: random() * Math.PI,
+    tint: new THREE.Color("#b9d67e")
+      .lerp(new THREE.Color("#f2e6a4"), random() * 0.6)
+      .multiplyScalar(1.25 + random() * 0.5),
+  }));
+  return plantPatches(
+    plants,
+    crossedCards(2, 2),
+    plantMaterial(map, 0.09, 0.6, reach),
+    16,
+  );
+}
+
 /** Short cut stalks left in the harvested plot. */
 export function createStubble(density: number): THREE.InstancedMesh {
   const random = seededRandom(31);
@@ -282,4 +343,27 @@ export function createStubble(density: number): THREE.InstancedMesh {
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** Many copies of one shape, in square patches, so those out of sight are skipped. */
+export function inPatches(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  places: THREE.Matrix4[],
+  patch: number,
+): THREE.InstancedMesh[] {
+  const patches = new Map<string, THREE.Matrix4[]>();
+  for (const m of places) {
+    const key = `${Math.floor(m.elements[12] / patch)},${Math.floor(m.elements[14] / patch)}`;
+    const list = patches.get(key);
+    if (list) list.push(m);
+    else patches.set(key, [m]);
+  }
+  return [...patches.values()].map((list) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    list.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  });
 }

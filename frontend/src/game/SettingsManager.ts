@@ -10,44 +10,77 @@ export interface Settings {
   fps: FpsLimit;
 }
 
-/** What each graphics level changes in the renderer. */
+/** What each graphics level changes. Everything can change while the game runs. */
 export interface GraphicsProfile {
+  /** Points of the picture for every point of the screen. */
   pixelRatio: number;
-  shadows: boolean;
+  /** The game may use this part of them when the computer cannot keep up; 1 = never fewer. */
+  least: number;
+  /** Size of the sharp shadow picture round the hero; 0 = people throw no shadow. */
   shadowSize: number;
+  /** Smooth edges. */
   antialias: boolean;
   /** Amount of rice and grass: 1 = as thick as in the opening film. */
   plants: number;
+  /** Blades of grass grow this far round the eye, in metres. */
+  grass: number;
+  /** Small things and people are drawn this much further than usual. */
+  sight: number;
+  /** Width of the mirror picture on the water; 0 = only the sky is mirrored. */
+  mirror: number;
+  /** Shade in corners, and light that shines into its surroundings. */
+  shade: boolean;
+  glow: boolean;
 }
 
 export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
   smooth: {
-    pixelRatio: 0.75,
-    shadows: false,
-    shadowSize: 512,
+    pixelRatio: 0.7,
+    least: 0.7,
+    shadowSize: 0,
     antialias: false,
-    plants: 0.35,
+    plants: 0.25,
+    grass: 0,
+    sight: 0.55,
+    mirror: 0,
+    shade: false,
+    glow: false,
   },
   standard: {
     pixelRatio: 1,
-    shadows: true,
+    least: 0.7,
     shadowSize: 2048,
     antialias: true,
-    plants: 0.7,
+    plants: 0.65,
+    grass: 11,
+    sight: 1,
+    mirror: 512,
+    shade: false,
+    glow: false,
   },
   ultra: {
-    pixelRatio: 1.5,
-    shadows: true,
+    pixelRatio: 1.15,
+    least: 0.8,
     shadowSize: 2048,
     antialias: true,
     plants: 1,
+    grass: 21,
+    sight: 1.3,
+    mirror: 768,
+    shade: true,
+    glow: true,
   },
   max: {
-    pixelRatio: 2,
-    shadows: true,
+    pixelRatio: 1.5,
+    least: 1,
     shadowSize: 4096,
     antialias: true,
     plants: 1,
+    grass: 32,
+    sight: 1.7,
+    mirror: 1280,
+    shade: true,
+    glow: true,
   },
 };
 

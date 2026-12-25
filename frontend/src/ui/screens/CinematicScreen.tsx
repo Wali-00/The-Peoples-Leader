@@ -9,27 +9,43 @@ import {
 } from "../../cinematic/script";
 import { SettingsManager } from "../../game/SettingsManager";
 import { type Film, useUi } from "../uiStore";
+import { LoadingCurtain } from "./LoadingCurtain";
 
-/** What is said in each film, and what follows it. */
-const FILMS: Record<Film, { lines: Line[]; next: () => void }> = {
+/** So many seconds of a film must be there before it starts. */
+const AHEAD = 12;
+
+/** What is said in each film, its name, and what follows it. */
+const FILMS: Record<Film, { lines: Line[]; title: string; next: () => void }> = {
   // the fight begins right where the opening stops
-  opening: { lines: LINES, next: () => useUi.getState().goTo("game") },
+  opening: {
+    lines: LINES,
+    title: "জনতার নেতা",
+    next: () => useUi.getState().goTo("game"),
+  },
   // 103 days later
   arrest: {
     lines: ARREST_LINES,
+    title: "১০৩ দিন পর",
     next: () => useUi.getState().playFilm("release"),
   },
-  // the end of the first part; the missions will follow here
-  release: { lines: RELEASE_LINES, next: () => useUi.getState().goTo("menu") },
+  // he comes home to his village: from here the player walks freely
+  release: {
+    lines: RELEASE_LINES,
+    title: "মুক্তি",
+    next: () => useUi.getState().goTo("village"),
+  },
 };
 
 /** Plays a film of the story. It can be skipped. */
 export function CinematicScreen() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const film = useUi((s) => s.film);
-  const { lines, next } = FILMS[film];
+  const { lines, title, next } = FILMS[film];
   const [line, setLine] = useState<Line | null>(null);
   const [needsClick, setNeedsClick] = useState(false);
+  /** How much of its beginning is there, 0..1; from 1 on the film runs. */
+  const [ready, setReady] = useState({ film, part: 0 });
+  const loaded = ready.film === film ? ready.part : 0;
 
   useEffect(() => {
     const video = videoRef.current!;
@@ -41,10 +57,22 @@ export function CinematicScreen() {
     };
     applyVolume();
     const unsubscribe = settings.subscribe(applyVolume);
-    // If the browser wants a click before it plays sound, ask for one.
-    video.play().catch((e: DOMException) => {
-      if (e.name === "NotAllowedError") setNeedsClick(true);
-    });
+    // The film starts when enough of it is there, so it does not stop again.
+    const begin = () => {
+      clearInterval(watch);
+      setReady({ film, part: 1 });
+      // If the browser wants a click before it plays sound, ask for one.
+      video.play().catch((e: DOMException) => {
+        if (e.name === "NotAllowedError") setNeedsClick(true);
+      });
+    };
+    const watch = setInterval(() => {
+      const { buffered, readyState, duration } = video;
+      const there = buffered.length > 0 ? buffered.end(0) : 0;
+      const part = there / Math.min(AHEAD, duration || AHEAD);
+      if (part >= 1 || readyState === video.HAVE_ENOUGH_DATA) begin();
+      else setReady({ film, part: Math.min(0.99, part) });
+    }, 150);
 
     let request = 0;
     const tick = () => {
@@ -62,12 +90,13 @@ export function CinematicScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      clearInterval(watch);
       cancelAnimationFrame(request);
       window.removeEventListener("keydown", onKey);
       unsubscribe();
       video.pause();
     };
-  }, [lines, next]);
+  }, [film, lines, next]);
 
   const start = () => {
     setNeedsClick(false);
@@ -89,6 +118,13 @@ export function CinematicScreen() {
           <b>{line.name}:</b> {line.text}
         </div>
       )}
+      <LoadingCurtain
+        picture={`load-${film}.webp`}
+        title={title}
+        text="দৃশ্য লোড হচ্ছে..."
+        progress={loaded}
+        done={loaded === 1}
+      />
       {needsClick && (
         <button className="cinematic-start" onClick={start}>
           ভিডিও শুরু করতে ক্লিক করুন

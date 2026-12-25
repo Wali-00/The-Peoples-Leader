@@ -10,7 +10,7 @@ import { PlayerPanel } from './PlayerPanel';
 import { useAccount } from '../../game/accountStore';
 
 export function MainMenu() {
-  const { panel, openPanel, startNewGame } = useUi();
+  const { panel, openPanel, startNewGame, enterVillage } = useUi();
   const { status, profile, check } = useAccount();
 
   useEffect(() => {
@@ -36,6 +36,7 @@ export function MainMenu() {
 
         <nav className="menu-list">
           <MenuButton bn="নতুন খেলা" en="New Game" onClick={startNewGame} />
+          <MenuButton bn="ভালোপুর গ্রাম" en="Village" onClick={enterVillage} />
           <MenuButton bn="লোড গেম" en="Load Game" onClick={() => openPanel('load')} />
           <MenuButton bn="প্লেয়ার" en="Player" onClick={() => openPanel('player')} />
           <MenuButton bn="সেটিংস" en="Settings" onClick={() => openPanel('settings')} />

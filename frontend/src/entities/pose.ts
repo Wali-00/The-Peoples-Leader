@@ -108,6 +108,39 @@ export class Pose {
     );
   }
 
+  /** Turns a foot so that its toes point this way (world); the sole follows. */
+  aimFoot(side: Side, toes: THREE.Vector3, weight: number): void {
+    if (weight <= 0) return;
+    const foot = this.bone(`${side}Foot`);
+    const now = this.worldPosition(`${side}ToeBase`)
+      .sub(foot.getWorldPosition(v[0]))
+      .normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(now, toes.clone().normalize());
+    rotateWorld(foot, new THREE.Quaternion().slerp(turn, weight));
+  }
+
+  /** Raises a foot by bending the knee a little more; the sole keeps its angle. */
+  lift(side: Side, metres: number): void {
+    if (Math.abs(metres) < 0.004) return;
+    const foot = this.bone(`${side}Foot`);
+    const sole = foot.getWorldQuaternion(new THREE.Quaternion());
+    const hip = this.worldPosition(`${side}UpLeg`);
+    const ankle = this.worldPosition(`${side}Foot`);
+    // the knee goes on pointing where it points now
+    const knee = this.worldPosition(`${side}Leg`)
+      .sub(hip)
+      .normalize()
+      .add(
+        v[7]
+          .set(0, 0, 0.12)
+          .applyQuaternion(this.bone("Hips").getWorldQuaternion(q[1])),
+      );
+    ankle.y += metres;
+    this.step(side, ankle, knee, 1);
+    const now = foot.getWorldQuaternion(new THREE.Quaternion());
+    rotateWorld(foot, sole.multiply(now.invert()));
+  }
+
   /** Moves the end of an arm or leg to a point by bending its two joints. */
   private bend(
     limb: [string, string, string],
@@ -211,6 +244,42 @@ export class Pose {
   rememberRest(): void {
     for (const b of this.bones.values())
       b.userData.restQ = b.quaternion.clone();
+  }
+
+  /** Bends the upper body forward, in radians. */
+  bow(angle: number): void {
+    this.bendForward(["Spine", "Spine1", "Spine2"], angle);
+  }
+
+  /** The same for the head alone. */
+  nod(angle: number): void {
+    this.bendForward(["Neck", "Head"], angle);
+  }
+
+  private bendForward(names: string[], angle: number): void {
+    this.turnBones(names, new THREE.Vector3(1, 0, 0), angle);
+  }
+
+  /** Turns the upper body to its left, in radians. */
+  twist(angle: number): void {
+    this.turnBones(["Spine", "Spine1", "Spine2"], new THREE.Vector3(0, 1, 0), angle);
+  }
+
+  /** Turns the head alone to its left. */
+  turnHead(angle: number): void {
+    this.turnBones(["Neck", "Head"], new THREE.Vector3(0, 1, 0), angle);
+  }
+
+  /** The head leans towards the right shoulder. */
+  tilt(angle: number): void {
+    this.turnBones(["Neck", "Head"], new THREE.Vector3(0, 0, 1), angle);
+  }
+
+  /** Shares a turn between some bones; axis as the hips see it. */
+  private turnBones(names: string[], axis: THREE.Vector3, angle: number): void {
+    axis.applyQuaternion(this.bone("Hips").getWorldQuaternion(q[1]));
+    const part = new THREE.Quaternion().setFromAxisAngle(axis, angle / names.length);
+    for (const name of names) rotateWorld(this.bone(name), part);
   }
 
   /** Turns neck and head towards a point, never further than a real neck can. */

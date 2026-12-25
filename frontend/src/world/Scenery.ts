@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { keepFullFarAway } from "./Foliage";
+import { inPatches, keepFullFarAway } from "./Foliage";
 import { AssetLoader, type PropName } from "../engine/AssetLoader";
 import { groundHeight, seededRandom } from "./layout";
 
@@ -75,20 +75,20 @@ function place(
   material: THREE.Material,
   spots: Spot[],
   ground = groundHeight,
-): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+): THREE.InstancedMesh[] {
   const dummy = new THREE.Object3D();
-  spots.forEach(([x, z, size, turn], i) => {
+  const places = spots.map(([x, z, size, turn]) => {
     dummy.position.set(x, ground(x, z) - 0.05, z);
     dummy.rotation.y = turn;
     dummy.scale.setScalar(size);
     dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
+    return dummy.matrix.clone();
   });
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  return inPatches(geometry, material, places, PATCH);
 }
+
+/** Plants in a square of this size are drawn together. */
+const PATCH = 48;
 
 const PALMS: Spot[] = [
   [-4.6, -26, 1, 0.4],
@@ -173,13 +173,13 @@ export function createPalms(
   const wood = mergeGeometries([shaded(trunk, "#7d6f5c", "#94836b"), ...nuts]);
   const group = new THREE.Group();
   group.add(
-    place(
+    ...place(
       wood,
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
       spots,
       ground,
     ),
-    place(mergeGeometries(leaves), leafMaterial(frond), spots, ground),
+    ...place(mergeGeometries(leaves), leafMaterial(frond), spots, ground),
   );
   return group;
 }
@@ -201,13 +201,18 @@ export function createBananas(
   }
   const group = new THREE.Group();
   group.add(
-    place(
+    ...place(
       shaded(stem, "#6d6a3a", "#9aa55a"),
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
       spots,
       ground,
     ),
-    place(mergeGeometries(leaves), leafMaterial(leafMap, 0.68), spots, ground),
+    ...place(
+      mergeGeometries(leaves),
+      leafMaterial(leafMap, 0.68),
+      spots,
+      ground,
+    ),
   );
   return group;
 }
@@ -300,15 +305,17 @@ export function createStrawStack(straw: THREE.Texture): THREE.Mesh {
  * Near and far trees are painted together in that picture, and the ring is blended
  * instead of cut out. So nothing overlaps, and no edge flickers when the camera moves.
  */
-export function createTreeLine(map: THREE.Texture): THREE.Mesh {
-  const RADIUS = 88;
-  const REPEATS = 6; // whole number: the picture joins with itself
+export function createTreeLine(
+  map: THREE.Texture,
+  radius = 88,
+  repeats = 6, // whole number: the picture joins with itself
+): THREE.Mesh {
   const { width, height } = map.image as { width: number; height: number };
-  const tall = ((Math.PI * 2 * RADIUS) / REPEATS) * (height / width);
+  const tall = ((Math.PI * 2 * radius) / repeats) * (height / width);
   map.wrapS = THREE.RepeatWrapping;
-  map.repeat.x = REPEATS;
+  map.repeat.x = repeats;
   const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(RADIUS, RADIUS, tall, 128, 1, true),
+    new THREE.CylinderGeometry(radius, radius, tall, 128, 1, true),
     new THREE.MeshBasicMaterial({
       map,
       color: "#cbccba",

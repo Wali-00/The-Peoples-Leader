@@ -1,11 +1,17 @@
 import * as THREE from "three";
 import type { Lamp, Screen } from "./LampLight";
-import { type Trade, fillShop, fillTeaStall } from "./goods";
+import {
+  type Trade,
+  VEGETABLES,
+  fillShop,
+  fillTeaStall,
+  stand,
+} from "./goods";
 import type { Kit } from "./Kit";
 import { seededRandom } from "../layout";
 
 /** One shop beside the road. side: 1 = +X, -1 = -X. */
-interface Shop {
+export interface Shop {
   side: 1 | -1;
   z: number;
   width: number;
@@ -31,7 +37,7 @@ const SIGN: Record<Trade, number> = {
 /** The tea stall of the story. */
 export const STALL = { z: 0, width: 6.4 };
 
-function planShops(): Shop[] {
+export function planShops(): Shop[] {
   const r = seededRandom(41);
   const shops: Shop[] = [];
   const colors = ["#dfe8ee", "#ffffff", "#c4d4e0", "#ecd6c8", "#b9cbd8"];
@@ -124,22 +130,71 @@ export interface Built {
   bulbs: { at: THREE.Vector3; color: THREE.Color; size: number }[];
 }
 
-/** Builds all shops with their goods, bulbs and signs. */
-export function buildShops(kit: Kit): Built {
+/**
+ * Builds all shops with their goods, bulbs and signs.
+ * wanted = leaves some shops out, to make room for another building.
+ */
+export function buildShops(
+  kit: Kit,
+  wanted: (side: 1 | -1, z: number) => boolean = () => true,
+): Built {
   const built: Built = { lamps: [], screens: [], bulbs: [] };
   planShops().forEach((shop, i) => {
-    kit.origin(0, 0, shop.z, shop.side > 0 ? 0 : Math.PI);
-    raise(kit, shop, i, built);
-    if (shop.trade === "tea" && i === 0) fillTeaStall(kit);
-    else
-      fillShop(
-        kit,
-        shop.trade === "tea" ? "grocery" : shop.trade,
-        shop.width,
-        100 + i,
-      );
+    if (wanted(shop.side, shop.z)) buildShop(kit, shop, i, built);
   });
   return built;
+}
+
+/** One shop with its goods. i = its number; 0 is the tea stall. */
+export function buildShop(
+  kit: Kit,
+  shop: Shop,
+  i: number,
+  built: Built = { lamps: [], screens: [], bulbs: [] },
+  road = 0,
+): void {
+  kit.origin(road, 0, shop.z, shop.side > 0 ? 0 : Math.PI);
+  raise(kit, shop, i, built);
+  if (shop.trade === "tea" && i === 0) fillTeaStall(kit);
+  else
+    fillShop(
+      kit,
+      shop.trade === "tea" ? "grocery" : shop.trade,
+      shop.width,
+      100 + i,
+    );
+}
+
+/**
+ * An open market stall: a tin roof on posts over tables full of vegetables.
+ * It stands round the origin of the kit; its long side runs along z.
+ */
+export function marketStall(kit: Kit, length: number, seed: number): void {
+  const r = seededRandom(seed);
+  const rust = ["#dfe8ee", "#ecd6c8", "#b9cbd8"][seed % 3];
+  const eave = 2.35;
+  const ridge = 3.15;
+  const half = 2.3;
+  slope(kit, [-half - 0.35, eave - 0.1], [0, ridge], length + 0.6, rust);
+  slope(kit, [half + 0.35, eave - 0.1], [0, ridge], length + 0.6, rust);
+  const posts = Math.max(2, Math.round(length / 2.6) + 1);
+  for (let k = 0; k < posts; k++) {
+    const z = -length / 2 + (k * length) / (posts - 1);
+    for (const s of [-1, 1]) {
+      kit.box("wood", [0.11, eave, 0.11], [s * half, eave / 2, z], "#8a6c48");
+      kit.bar("wood", [s * half, eave, z], [0, ridge - 0.06, z], 0.04, "#7d6242", 6);
+    }
+    kit.bar("wood", [-half, eave - 0.03, z], [half, eave - 0.03, z], 0.045, "#7d6242", 6);
+  }
+  for (const s of [-1, 1])
+    kit.box("wood", [0.09, 0.1, length], [s * half, eave, 0], "#7d6242");
+  kit.box("concrete", [half * 2 + 0.5, 0.1, length + 0.5], [0, 0.01, 0], "#b9b0a0");
+  stand(kit, 0.62, 0, length - 0.8, VEGETABLES, r);
+  const { base } = kit;
+  const turned = base.clone();
+  base.multiply(new THREE.Matrix4().makeRotationY(Math.PI));
+  stand(kit, 0.62, 0, length - 0.8, VEGETABLES, r);
+  base.copy(turned);
 }
 
 /** Walls, roof, posts, sign and lights of one shop. */

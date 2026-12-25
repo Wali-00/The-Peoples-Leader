@@ -1,7 +1,11 @@
 import { create } from "zustand";
 import type { SaveData } from "../game/SaveManager";
+import { useHero } from "../game/heroStore";
 
-export type Screen = "loading" | "menu" | "cinematic" | "game" | "exit";
+export type Screen = "loading" | "menu" | "cinematic"
+  | "game"
+  | "village"
+  | "exit";
 /** The films of the story, each public/video/<name>.mp4. */
 export type Film = "opening" | "arrest" | "release";
 export type Panel =
@@ -28,6 +32,8 @@ interface UiState {
   openPanel: (panel: Panel) => void;
   setPaused: (paused: boolean) => void;
   startNewGame: () => void;
+  /** Straight into ভালোপুর, without the films. */
+  enterVillage: () => void;
   loadGame: (save: SaveData) => void;
   showToast: (text: string) => void;
 }
@@ -46,16 +52,22 @@ export const useUi = create<UiState>((set) => ({
   openPanel: (panel) => set({ panel }),
   setPaused: (paused) => set({ paused, panel: null }),
   // A new story starts with the film; the first fight follows it.
-  startNewGame: () =>
+  startNewGame: () => {
+    useHero.getState().restore();
     set({
       screen: "cinematic",
       film: "opening",
       panel: null,
       paused: false,
       pendingSave: null,
-    }),
+    });
+  },
+  enterVillage: () =>
+    set({ screen: "village", panel: null, paused: false, pendingSave: null }),
+  // The first chapter is the fight; after it the hero lives in the village.
   loadGame: (save) =>
-    set({ screen: "game", panel: null, paused: false, pendingSave: save }),
+    set({
+      screen: save.chapter > 1 ? "village" : "game", panel: null, paused: false, pendingSave: save }),
   showToast: (text) => {
     set({ toast: text });
     setTimeout(

@@ -6,7 +6,7 @@ import { Kit, type Look } from "./Kit";
 type Materials = Record<Look, THREE.Material>;
 
 /** A bicycle wheel standing in the YZ plane, with real spokes. */
-function bicycleWheel(kit: Kit, radius: number): void {
+export function bicycleWheel(kit: Kit, radius: number): void {
   const ring = (r: number, thick: number, look: Look, color: string) =>
     kit.add(look, new THREE.TorusGeometry(r, thick, 8, 36), {
       turn: [0, Math.PI / 2, 0],

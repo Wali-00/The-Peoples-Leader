@@ -1,7 +1,16 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "../engine/Collision";
 import { DustSystem } from "./DustSystem";
-import { createGrass, createRice, createStubble, wind } from "./Foliage";
+import type { Place } from "./Place";
+import type { GraphicsProfile } from "../game/SettingsManager";
+import {
+  createGrass,
+  createRice,
+  createStubble,
+  plantReach,
+  thinOut,
+  wind,
+} from "./Foliage";
 import {
   createBananas,
   createPalms,
@@ -15,6 +24,7 @@ import {
   PLOT,
   bankMask,
   groundHeight,
+  isPaddy,
   noise,
   plotMask,
   roadMask,
@@ -30,7 +40,7 @@ const SUN = new THREE.Vector3(-0.2, 0.74, 0.64).normalize();
  * The opening film and the game both use this same class,
  * so the place looks the same in both.
  */
-export class VillageWorld {
+export class VillageWorld implements Place {
   readonly root = new THREE.Group();
   readonly sun = new THREE.DirectionalLight("#fff0d6", 3.4);
   readonly dust: DustSystem;
@@ -139,6 +149,33 @@ export class VillageWorld {
     wall(PLOT.x1 - 0.2, 60, PLOT.z0 - 1, PLOT.z1 + 1);
     wall(-60, 60, end, end + 10);
     wall(-60, 60, -end - 10, -end);
+  }
+
+  readonly ground = groundHeight;
+
+  /** The camera may swing over the fields, but not down between the stalks. */
+  lowest(x: number, z: number): number {
+    return isPaddy(x, z) ? 1.15 : 0.3;
+  }
+
+  exposure(): number {
+    return 1;
+  }
+
+  dusty(): boolean {
+    return true;
+  }
+
+  setQuality({ shadowSize, plants, sight }: GraphicsProfile): void {
+    const { sun } = this;
+    sun.castShadow = shadowSize > 0;
+    if (shadowSize > 0 && sun.shadow.mapSize.x !== shadowSize) {
+      sun.shadow.mapSize.set(shadowSize, shadowSize);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    thinOut(this.root, plants);
+    plantReach.value = sight;
   }
 
   /** Sharp shadows follow this point. */

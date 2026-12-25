@@ -18,7 +18,12 @@ export class DustSystem {
   private next = 0;
   private drift = 0;
 
-  constructor(map: THREE.Texture) {
+  /** Turns a point on a road along z, in the middle of the world, to the real road. */
+  private readonly road: THREE.Matrix4;
+
+  /** road = where the haze drifts, if not over a road along z through the middle. */
+  constructor(map: THREE.Texture, road = new THREE.Matrix4()) {
+    this.road = road;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(this.position, 3));
     g.setAttribute("look", new THREE.BufferAttribute(this.look, 3));
@@ -94,10 +99,13 @@ export class DustSystem {
     this.drift += dt * 6;
     while (this.drift > 1) {
       this.drift -= 1;
-      this.spawn(
+      const at = new THREE.Vector3(
         (this.random() - 0.5) * 3.4,
         0.04 + this.random() * 0.08,
         (this.random() - 0.5) * 44,
+      ).applyMatrix4(this.road);
+      this.spawn(
+        ...at.toArray(),
         0.3 + this.random() * 0.35,
         0.03,
         0.1,

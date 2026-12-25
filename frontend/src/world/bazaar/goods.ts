@@ -15,9 +15,30 @@ export type Trade =
   | "cloth"
   | "hardware";
 
+/** The same shapes with fewer triangles, for a place that is played, not filmed. */
+export const LIGHT_SHAPES = new Map<
+  THREE.BufferGeometry,
+  THREE.BufferGeometry
+>();
+
+/** A turned shape that also has a lighter twin. */
+function shaped(
+  profile: [number, number][],
+  sides: number,
+  smooth = 0,
+): THREE.BufferGeometry {
+  const full = turned(profile, sides, smooth);
+  LIGHT_SHAPES.set(
+    full,
+    turned(profile, Math.ceil(sides * 0.62), Math.ceil(smooth * 0.45)),
+  );
+  return full;
+}
+
 const ROUGH_BALL = new THREE.SphereGeometry(1, 8, 6);
+LIGHT_SHAPES.set(ROUGH_BALL, new THREE.SphereGeometry(1, 6, 4));
 /** An open sack with a rolled rim. */
-const SACK = turned(
+const SACK = shaped(
   [
     [0.02, 0],
     [0.23, 0.0],
@@ -32,7 +53,7 @@ const SACK = turned(
   18,
   26,
 );
-const TIED_SACK = turned(
+const TIED_SACK = shaped(
   [
     [0.02, 0],
     [0.24, 0.01],
@@ -47,7 +68,7 @@ const TIED_SACK = turned(
   16,
   24,
 );
-const HEAP = turned(
+const HEAP = shaped(
   [
     [0.26, 0],
     [0.2, 0.07],
@@ -57,7 +78,7 @@ const HEAP = turned(
   16,
 );
 /** The round water pot (kolshi). */
-const POT = turned(
+const POT = shaped(
   [
     [0.03, 0],
     [0.1, 0.005],
@@ -75,7 +96,7 @@ const POT = turned(
   30,
 );
 /** The wide cooking pot (hari). */
-const BOWL = turned(
+const BOWL = shaped(
   [
     [0.02, 0],
     [0.11, 0.01],
@@ -89,7 +110,7 @@ const BOWL = turned(
   18,
   22,
 );
-const BASKET = turned(
+const BASKET = shaped(
   [
     [0.02, 0],
     [0.24, 0.0],
@@ -100,7 +121,7 @@ const BASKET = turned(
   ],
   18,
 );
-export const GLASS = turned(
+export const GLASS = shaped(
   [
     [0.005, 0.002],
     [0.024, 0.0],
@@ -111,7 +132,7 @@ export const GLASS = turned(
   ],
   14,
 );
-const JAR = turned(
+const JAR = shaped(
   [
     [0.01, 0],
     [0.085, 0.0],
@@ -123,7 +144,7 @@ const JAR = turned(
   14,
 );
 const LID = new THREE.CylinderGeometry(0.075, 0.075, 0.03, 14);
-const KETTLE = turned(
+const KETTLE = shaped(
   [
     [0.02, 0],
     [0.12, 0.0],
@@ -229,7 +250,7 @@ interface Produce {
   shiny?: boolean;
 }
 
-const VEGETABLES: Produce[] = [
+export const VEGETABLES: Produce[] = [
   { size: [0.04, 0.036, 0.04], color: ["#b8200f", "#c8381a"], shiny: true }, // tomato
   { size: [0.045, 0.035, 0.036], color: ["#a5834f", "#8f6d3d"] }, // potato
   { size: [0.075, 0.034, 0.034], color: ["#351338", "#4a1a4c"], shiny: true }, // aubergine
@@ -252,7 +273,7 @@ const FRUITS: Produce[] = [
 ];
 
 /** A tilted wooden stand with rows of baskets. */
-function stand(
+export function stand(
   kit: Kit,
   x: number,
   z: number,
@@ -365,6 +386,7 @@ export function bench(
 ): void {
   const size = (l: number, h: number, w: number): [number, number, number] =>
     alongZ ? [w, h, l] : [l, h, w];
+  kit.seat([x, height, z], length, alongZ);
   kit.box("wood", size(length, 0.045, 0.3), [x, height - 0.022, z], "#b48c5c");
   for (const s of [-1, 1])
     for (const t of [-1, 1]) {

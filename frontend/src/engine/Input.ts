@@ -49,6 +49,8 @@ export class Input {
 
   /** Hides the cursor so the mouse turns the camera. The browser needs a click for this. */
   lockMouse = (): void => {
+    // the button that was clicked last must not hear the Enter key of the game
+    (document.activeElement as HTMLElement | null)?.blur();
     if (document.pointerLockElement !== this.target)
       this.target.requestPointerLock?.();
   };
@@ -61,6 +63,7 @@ export class Input {
     if (!e.repeat) this.pressed.add(e.code);
     this.held.add(e.code);
     if (e.code === "Space") e.preventDefault(); // stop page scrolling
+    if (e.code.endsWith("Enter") && this.mouseLocked) e.preventDefault(); // no button is meant
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {

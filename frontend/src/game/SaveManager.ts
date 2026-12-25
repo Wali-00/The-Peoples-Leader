@@ -1,3 +1,5 @@
+import type { HeroState } from "./heroStore";
+
 /** Everything needed to continue the game from where it was saved. */
 export interface SaveData {
   id: string;
@@ -6,6 +8,8 @@ export interface SaveData {
   mission: number;
   /** Player position and facing in the world. */
   player: { x: number; y: number; z: number; rotY: number };
+  /** Money and looks. Older saves do not have it. */
+  hero?: HeroState;
   savedAt: string; // ISO date
 }
 

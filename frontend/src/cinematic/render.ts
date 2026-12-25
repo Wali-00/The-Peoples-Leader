@@ -13,7 +13,6 @@ import "@fontsource/hind-siliguri/600.css";
 const FPS = 30;
 
 const renderer = createRenderer(true, true);
-renderer.shadowMap.enabled = true;
 document.body.append(renderer.domElement);
 
 const wanted = new URLSearchParams(location.search).get("film");

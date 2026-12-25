@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { ASPHALT_GLSL } from "./asphalt.glsl";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { keepFullFarAway } from "./Foliage";
+import { inPatches, keepFullFarAway } from "./Foliage";
 import {
   type Spot,
   createBananas,
@@ -34,9 +35,6 @@ const NAMES = [
   "village/trees",
 ] as const;
 type Maps = Record<(typeof NAMES)[number], THREE.Texture>;
-
-/** Half the width of the asphalt. */
-export const ASPHALT = 3.6;
 
 /** Ground height: flat where people walk, sinking to the ponds behind the shops. */
 export function bazaarGround(x: number, z: number): number {
@@ -291,36 +289,21 @@ export class BazaarWorld {
           "#include <common>",
           /* glsl */ `#include <common>
           varying vec3 vGround;
-          uniform sampler2D uRoad, uRoadN, uGrass, uContact;
-          float gRoad, gPaint;
+          uniform sampler2D uGrass, uContact;
           float gHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
           float gNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
-          }`,
+          }
+          ${ASPHALT_GLSL}`,
         )
         .replace(
           "#include <map_fragment>",
           /* glsl */ `
           float ax = abs(vGround.x);
-          float side = sign(vGround.x);
-          vec2 roadUv = vGround.xz / 4.5;
           vec3 cDirt = texture2D(map, vMapUv).rgb * mix(0.62, 1.0, gNoise(vGround.xz * 0.6)) * vec3(0.50, 0.475, 0.46);
-          vec3 cRoad = mix(texture2D(uRoad, roadUv).rgb, textureLod(uRoad, roadUv, 7.0).rgb, 0.4);
           vec3 cGrass = texture2D(uGrass, vMapUv).rgb * 0.75;
-          float ragged = (gNoise(vec2(vGround.z * 1.3, side * 7.0)) - 0.5) * 0.35 + (gNoise(vec2(vGround.z * 6.0, side * 3.0 + vGround.x * 3.0)) - 0.5) * 0.16;
-          gRoad = 1.0 - smoothstep(-0.05, 0.05, ax - ${ASPHALT.toFixed(2)} + ragged);
-          // dust carried onto the road, thicker towards the edges
-          float dust = smoothstep(2.4, 3.9, ax + gNoise(vGround.xz * vec2(1.6, 0.5)) * 1.5) * 0.62;
-          dust *= gNoise(vGround.xz * 3.1) * 0.6 + 0.4;
-          // white paint, worn by wheels
-          float px = fwidth(vGround.x) + 0.004;
-          float pz = fwidth(vGround.z) + 0.004;
-          float line = 1.0 - smoothstep(0.055, 0.055 + px, abs(ax - 3.12));
-          float dash = (1.0 - smoothstep(0.055, 0.055 + px, ax)) * (1.0 - smoothstep(0.9, 0.9 + pz, abs(mod(vGround.z, 5.4) - 2.7)));
-          gPaint = max(line, dash) * smoothstep(0.22, 0.5, gNoise(vGround.xz * vec2(9.0, 5.0)) * 0.55 + gNoise(vGround.xz * 31.0) * 0.45) * 0.9;
-          vec3 road = mix(cRoad * 1.75, vec3(0.62, 0.60, 0.55), gPaint);
-          road = mix(road, cDirt * 1.15, dust);
+          vec3 road = asphalt(vGround.xz, vGround.xz / 4.5, cDirt, 1.75);
           float grass = smoothstep(12.0, 14.0, ax + gNoise(vGround.xz * 0.8) * 2.0);
           diffuseColor.rgb = mix(mix(cDirt, cGrass, grass), road, gRoad);
           // dark where things stand on the ground
@@ -424,36 +407,44 @@ export class BazaarWorld {
       const wide = [4.6, 3.6, 5.4][kind];
       const tall = [3.0, 3.4, 2.2][kind];
       const middle = [6.6, 6.0, 7.4][kind];
-      const clouds = Array.from({ length: 11 }, (_, i) => {
+      // by day the shape is seen well: many small clouds make a ragged crown
+      const count = 11;
+      const clouds = Array.from({ length: count }, (_, i) => {
         const a = i * 2.4;
-        const d = Math.sqrt(i / 11) * wide * 0.78;
+        const d = Math.sqrt(i / count) * wide * 0.78;
         return new THREE.Vector3(
           Math.cos(a) * d,
-          middle + (1 - (d / wide) ** 2) * tall * 0.55 + (r() - 0.5) * 1.4,
+          middle +
+            (1 - (d / wide) ** 2) * tall * 0.55 +
+            (r() - 0.5) * 1.4,
           Math.sin(a) * d,
         );
       });
-      for (const c of clouds) {
+      for (const [i, c] of clouds.entries()) {
         const from = new THREE.Vector3(0, middle * 0.42, 0);
         const bend = from
           .clone()
           .lerp(c, 0.5)
           .add(new THREE.Vector3(0, -0.5, 0));
-        wood.push(
-          new THREE.TubeGeometry(
-            new THREE.QuadraticBezierCurve3(from, bend, c),
-            6,
-            0.1,
-            5,
-          ),
-        );
+        if (i < 11)
+          wood.push(
+            new THREE.TubeGeometry(
+              new THREE.QuadraticBezierCurve3(from, bend, c),
+              6,
+              0.1,
+              5,
+            ),
+          );
         for (let i = 0; i < 17; i++) {
           const n = new THREE.Vector3(
             r() - 0.5,
             r() * 0.95 - 0.35,
             r() - 0.5,
           ).normalize();
-          const g = new THREE.PlaneGeometry(1.9 + r(), 1.9 + r());
+          const g = new THREE.PlaneGeometry(
+            (1.9 + r()),
+            (1.9 + r()),
+          );
           g.rotateZ(r() * 6);
           g.lookAt(
             n
@@ -466,7 +457,9 @@ export class BazaarWorld {
                 ),
               ),
           );
-          const at = c.clone().addScaledVector(n, 1.15 + r() * 0.35);
+          const at = c
+            .clone()
+            .addScaledVector(n, (1.15 + r() * 0.35));
           g.translate(at.x, at.y, at.z);
           const normal = g.attributes.normal;
           for (let k = 0; k < normal.count; k++)
@@ -502,9 +495,10 @@ export class BazaarWorld {
         [mergeGeometries(cards), leaves],
         [mergeGeometries(wood), bark],
       ] as const) {
-        const mesh = new THREE.InstancedMesh(g, m, spots.length);
-        spots.forEach((s, i) => mesh.setMatrixAt(i, s));
-        group.add(mesh);
+        for (const mesh of inPatches(g, m, spots, 1000)) {
+          mesh.castShadow = mesh.receiveShadow = false;
+          group.add(mesh);
+        }
       }
     }
     return group;
