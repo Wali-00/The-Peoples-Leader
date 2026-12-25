@@ -1,0 +1,97 @@
+import * as THREE from "three";
+import type { Character } from "../../entities/Character";
+import type { Side } from "../../entities/pose";
+import { axes } from "./body";
+import { grasp } from "./holding";
+
+/** সালাম: his right hand beside his forehead. */
+export function greet(who: Character, weight: number): void {
+  if (weight < 0.02) return;
+  const { pose, root } = who;
+  const { ahead, right } = axes(root.rotation.y);
+  const hand = pose
+    .worldPosition("Head", new THREE.Vector3())
+    .addScaledVector(ahead, 0.13)
+    .addScaledVector(right, 0.15);
+  hand.y += 0.06;
+  pose.reach("Right", hand, right.clone().multiplyScalar(0.8).setY(-0.6).normalize(), weight);
+  pose.aimHand(
+    "Right",
+    {
+      fingers: right.clone().multiplyScalar(-0.45).setY(0.9),
+      palm: ahead.clone().multiplyScalar(-0.6).addScaledVector(right, -0.6),
+    },
+    weight,
+  );
+  pose.curlFingers("Right", 0.1, weight);
+}
+
+/** He holds the page in both hands in front of him. Gives back where it is. */
+export function readPage(
+  who: Character,
+  page: THREE.Mesh,
+  size: { wide: number; high: number },
+  eyes: THREE.Vector3,
+  weight: number,
+): THREE.Vector3 {
+  const { ahead, right } = axes(who.root.rotation.y);
+  const at = eyes.clone().addScaledVector(ahead, 0.36);
+  at.y -= 0.3;
+  page.position.copy(at);
+  page.lookAt(eyes);
+  page.updateMatrixWorld(true);
+  const front = new THREE.Vector3(0, 0, 1).applyQuaternion(page.quaternion);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(page.quaternion);
+  // his fingers lie behind it, the thumbs in front, below the middle of each side
+  for (const [side, way] of [["Right", 1], ["Left", -1]] as const) {
+    const out = right.clone().multiplyScalar(way);
+    const edge = at.clone().addScaledVector(out, size.wide / 2 + 0.008);
+    edge.addScaledVector(up, -size.high * 0.24).addScaledVector(front, -0.001);
+    const into = out.clone().multiplyScalar(-0.9).addScaledVector(up, 0.42).normalize();
+    const elbow = out.clone().multiplyScalar(0.7).setY(-0.7).normalize();
+    grasp(who, side, { at: edge, into, front }, elbow, weight, 0.003);
+  }
+  return at;
+}
+
+/** An open hand on the shoulder of somebody who stands in front of him. */
+export function touchShoulder(who: Character, side: Side, other: Character, weight: number): void {
+  if (weight < 0.02) return;
+  const { ahead, right } = axes(who.root.rotation.y);
+  const out = right.clone().multiplyScalar(side === "Left" ? -1 : 1);
+  // the shoulder that is on the side of his hand
+  const near = side === "Left" ? "RightArm" : "LeftArm";
+  const wrist = other.pose.worldPosition(near).addScaledVector(ahead, -0.1);
+  wrist.y += 0.1;
+  who.pose.reach(side, wrist, out.clone().multiplyScalar(0.6).setY(-0.8).normalize(), weight);
+  const fingers = ahead.clone().setY(-0.12);
+  who.pose.aimHand(side, { fingers, palm: new THREE.Vector3(0, -1, 0) }, weight);
+  who.pose.curlFingers(side, 0.22, weight);
+}
+
+/** He stretches out his arm and points at a place far away. */
+export function pointAt(who: Character, side: Side, at: THREE.Vector3, weight: number): void {
+  if (weight < 0.02) return;
+  const { pose, root } = who;
+  const shoulder = pose.worldPosition(`${side}Arm`);
+  const way = at.clone().sub(shoulder).normalize();
+  const out = axes(root.rotation.y).right.multiplyScalar(side === "Left" ? -1 : 1);
+  const wrist = shoulder.clone().addScaledVector(way, 0.46);
+  pose.reach(side, wrist, out.clone().multiplyScalar(0.7).setY(-0.7).normalize(), weight);
+  pose.aimHand(side, { fingers: way, palm: out.multiplyScalar(-0.5).setY(-0.8) }, weight);
+  pose.pointFinger(side, weight);
+}
+
+/** The right hand of an old man on the upper arm of a taller one who stands in front of him. */
+export function holdArm(who: Character, other: Character, weight: number): void {
+  if (weight < 0.02) return;
+  const { pose, root } = who;
+  const { ahead, right } = axes(root.rotation.y);
+  const shoulder = other.pose.worldPosition("LeftArm");
+  const elbow = other.pose.worldPosition("LeftForeArm");
+  const wrist = shoulder.lerp(elbow, 0.55).addScaledVector(ahead, -0.1).addScaledVector(right, 0.085);
+  pose.reach("Right", wrist, right.clone().multiplyScalar(0.5).setY(-0.85).normalize(), weight);
+  const fingers = ahead.clone().setY(0.25);
+  pose.aimHand("Right", { fingers, palm: right.clone().negate() }, weight);
+  pose.curlFingers("Right", 0.3, weight);
+}

@@ -3,6 +3,8 @@ import type { Game } from "../../engine/Game";
 import type { Cycling } from "../../game/Cycling";
 import type { VillageLife } from "../../game/VillageLife";
 import { useGuide } from "../../game/guideStore";
+import { stepOf, useMissions } from "../../game/missionStore";
+import { MISSIONS } from "../../game/missions/missions";
 import { bangla } from "../../game/styles";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import { SCALE, drawMap, onMap } from "../../world/valopur/mapPicture";
@@ -17,6 +19,17 @@ const ZOOM = 1.75;
 /** So near he has arrived. */
 const ARRIVED = 5;
 const CYCLE = { name: "শান্তর সাইকেল", icon: "🚲" };
+/** Where the mission goes on, with its letter. */
+interface Sign {
+  letter: string;
+  at: Point;
+  place: string;
+}
+const signNow = (): Sign | null => {
+  const state = useMissions.getState();
+  const step = stepOf(state);
+  return step && { letter: MISSIONS[state.now].letter, at: step.at, place: step.place };
+};
 const FONT = '600 13px "Hind Siliguri", sans-serif';
 
 interface Props {
@@ -70,7 +83,7 @@ export function MiniMap({ game, world, life, open, onOpen }: Props) {
           label.current.textContent = `${target.name} · ${bangla(Math.round(metres / 5) * 5)} মিটার`;
       }
       c.setTransform(sharp, 0, 0, sharp, 0, 0);
-      drawRound(c, picture, x, z, game, life.cycling, target?.at ?? null, way);
+      drawRound(c, picture, x, z, game, life.cycling, target?.at ?? null, way, signNow());
     };
     request = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(request);
@@ -104,6 +117,7 @@ function drawRound(
   cycling: Cycling,
   target: Point | null,
   way: Point[],
+  sign: Sign | null,
 ): void {
   const half = SIZE / 2;
   const { yaw } = game.cameraRig;
@@ -173,6 +187,13 @@ function drawRound(
     disc(c, at, 10.5, "#0f5a3f", "#ffe08a");
     c.font = "13px sans-serif";
     c.fillText(CYCLE.icon, at[0], at[1] + 1);
+  }
+  // the letter of the mission is always to be seen, at the edge if it is far away
+  if (sign) {
+    const { at } = place(sign.at);
+    disc(c, at, 11.5, "#c2170d", "#ffe2a8");
+    c.font = '700 14px "Hind Siliguri", sans-serif';
+    c.fillText(sign.letter, at[0], at[1] + 1.5);
   }
   // Shanto himself
   const turn = game.hero!.root.rotation.y;
@@ -297,6 +318,11 @@ function BigMap({
       label: [middle.x, middle.z],
       go: () => lead({ ...CYCLE, at: [middle.x, middle.z] }),
     });
+  const sign = signNow();
+  const spot = ([x, z]: Point) => ({
+    left: `${((x - SHEET[0]) / wide) * 100}%`,
+    top: `${((z - SHEET[1]) / high) * 100}%`,
+  });
   return (
     <div className="big-map" onClick={onClose}>
       <div
@@ -311,11 +337,7 @@ function BigMap({
             <button
               key={name}
               className={`place${on ? " on" : ""}${name === CYCLE.name ? " cycle" : ""}`}
-              style={{
-                left: `${((label[0] - SHEET[0]) / wide) * 100}%`,
-                top: `${((label[1] - SHEET[1]) / high) * 100}%`,
-                font: FONT,
-              }}
+              style={{ ...spot(label), font: FONT }}
               onClick={() => (on ? stop() : go())}
             >
               <i>{icon}</i>
@@ -323,6 +345,16 @@ function BigMap({
             </button>
           );
         })}
+        {sign && (
+          <button
+            className="mission-letter on-map"
+            style={spot(sign.at)}
+            title={sign.place}
+            onClick={() => lead({ name: sign.place, icon: sign.letter, at: sign.at })}
+          >
+            {sign.letter}
+          </button>
+        )}
         <h2>ভালোপুর</h2>
         <p>
           {target

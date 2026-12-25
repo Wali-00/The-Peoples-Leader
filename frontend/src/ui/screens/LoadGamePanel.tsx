@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SaveManager, type SaveData } from '../../game/SaveManager';
+import { savePlace } from '../../game/savePlace';
 import { useUi } from '../uiStore';
 import { Panel } from './Panel';
 
@@ -24,7 +25,7 @@ export function LoadGamePanel() {
             <button className="save-item" onClick={() => loadGame(s)}>
               <b>{s.name}</b>
               <span>
-                অধ্যায় {s.chapter} · মিশন {s.mission} · {when(s.savedAt)}
+                {savePlace(s)} · {when(s.savedAt)}
               </span>
             </button>
             <button

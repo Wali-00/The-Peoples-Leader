@@ -13,11 +13,14 @@ export class MissionMarker {
   private readonly strength = { value: 1 };
   private readonly bright = { value: 1 };
   private readonly arrow: THREE.Mesh;
+  /** The letter of a mission, over the arrow. */
+  private sign: THREE.Sprite | null = null;
+  private written: string | null = null;
   /** After use one has to step out before it works again. */
   private armed = true;
   private on = true;
 
-  constructor(at: THREE.Vector3) {
+  constructor(at: THREE.Vector3, letter?: string) {
     this.root.position.copy(at);
     const paint = new THREE.MeshBasicMaterial({ color: RED, toneMapped: false });
     const light = new THREE.Mesh(
@@ -55,6 +58,45 @@ export class MissionMarker {
     };
     for (const mesh of [light, ground]) mesh.renderOrder = 6;
     this.root.add(light, ground, this.arrow);
+    this.letter = letter ?? null;
+  }
+
+  /** The mission that needs this place now; null = none. */
+  set letter(letter: string | null) {
+    if (letter === this.written) return;
+    this.written = letter;
+    this.sign?.removeFromParent();
+    this.sign?.material.map?.dispose();
+    this.sign?.material.dispose();
+    this.sign = letter ? MissionMarker.badge(letter) : null;
+    if (this.sign) this.root.add(this.sign);
+  }
+
+  /** A red disc with a letter that always looks at the camera. */
+  private static badge(letter: string): THREE.Sprite {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 128;
+    const c = canvas.getContext("2d")!;
+    c.beginPath();
+    c.arc(64, 64, 57, 0, 7);
+    c.fillStyle = "#c2170d";
+    c.fill();
+    c.lineWidth = 7;
+    c.strokeStyle = "#ffe2a8";
+    c.stroke();
+    c.fillStyle = "#fff";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = '700 74px "Hind Siliguri", sans-serif';
+    c.fillText(letter, 64, 71);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.SpriteMaterial({ map, toneMapped: false });
+    const sign = new THREE.Sprite(material);
+    sign.onBeforeRender = (renderer) => {
+      material.color.setScalar(MissionMarker.dim(renderer));
+    };
+    return sign;
   }
 
   /** With effects the whole picture gets its brightness later; the signal stays as it is. */
@@ -81,7 +123,14 @@ export class MissionMarker {
     });
   }
 
+  /** One can step into it now. */
+  get shown(): boolean {
+    return this.on;
+  }
+
   set visible(on: boolean) {
+    // it may appear right where he stands: then he first has to go away and come back
+    if (on && !this.on) this.armed = false;
     this.on = on;
   }
 
@@ -109,9 +158,13 @@ export class MissionMarker {
     this.arrow.scale.setScalar(this.strength.value);
     this.arrow.position.y = 1.95 + Math.sin(this.time.value * 3) * 0.07;
     this.arrow.rotation.y += dt * 1.8;
+    this.sign?.scale.setScalar(this.strength.value * 0.3);
+    this.sign?.position.set(0, this.arrow.position.y + 0.36, 0);
   }
 
   dispose(): void {
+    this.sign?.material.map?.dispose();
+    this.sign?.material.dispose();
     this.root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;

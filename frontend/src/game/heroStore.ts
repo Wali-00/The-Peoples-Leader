@@ -9,19 +9,23 @@ export interface HeroState {
   wears: Outfit;
   /** Clothes he has bought, see piecesOf. */
   owned: string[];
+  /** Money he has got as a present, so that nobody gives it to him twice. */
+  gifts: string[];
 }
 
-const FIRST_CLOTHES: Outfit = {
+export const FIRST_CLOTHES: Outfit = {
   top: "red",
   bottom: "pajama",
   shoes: "sandal",
 };
+export const FIRST_LOOK: Look = { hair: "long", beard: "wild" };
 /** He comes out of jail with long hair, a wild beard and a little money. */
 const FRESH: HeroState = {
   money: 500,
-  look: { hair: "long", beard: "wild" },
+  look: FIRST_LOOK,
   wears: FIRST_CLOTHES,
   owned: piecesOf(FIRST_CLOTHES),
+  gifts: [],
 };
 const KEY = "tpl.hero";
 
@@ -43,6 +47,8 @@ function read(): HeroState {
 interface HeroStore extends HeroState {
   /** Takes the money, or gives back false if there is not enough. */
   pay: (taka: number) => boolean;
+  /** Somebody gives him money. once = the name of a present that comes only one time. */
+  earn: (taka: number, once?: string) => void;
   setLook: (look: Look) => void;
   /** Puts clothes on; from now on they are his. */
   wear: (outfit: Outfit) => void;
@@ -54,8 +60,8 @@ interface HeroStore extends HeroState {
 
 export const useHero = create<HeroStore>((set, get) => {
   const toSave = (): HeroState => {
-    const { money, look, wears, owned } = get();
-    return { money, look, wears, owned };
+    const { money, look, wears, owned, gifts } = get();
+    return { money, look, wears, owned, gifts };
   };
   const change = (part: Partial<HeroState>) => {
     set(part);
@@ -67,6 +73,11 @@ export const useHero = create<HeroStore>((set, get) => {
       if (get().money < taka) return false;
       change({ money: get().money - taka });
       return true;
+    },
+    earn: (taka, once) => {
+      const { money, gifts } = get();
+      if (once && gifts.includes(once)) return;
+      change({ money: money + taka, gifts: once ? [...gifts, once] : gifts });
     },
     setLook: (look) => change({ look }),
     wear: (wears) =>

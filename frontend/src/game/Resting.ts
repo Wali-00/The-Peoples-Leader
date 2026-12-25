@@ -3,6 +3,7 @@ import type { Game } from "../engine/Game";
 import type { Input } from "../engine/Input";
 import type { Player } from "../entities/Player";
 import type { RestPlace } from "../world/RestPlace";
+import type { BedsideShoes } from "./BedsideShoes";
 import type { Screen } from "./ShopVisit";
 import type { Townsfolk } from "./Townsfolk";
 import { hasLearned, learn } from "./learned";
@@ -64,6 +65,7 @@ export class Resting {
   private readonly folk: Townsfolk;
   private readonly screen: Screen;
   private readonly places: RestPlace[];
+  private readonly shoes: BedsideShoes;
   private story: Story | null = null;
   private how: "sits" | "lies" | null = null;
   private spot: Spot | null = null;
@@ -78,7 +80,15 @@ export class Resting {
   private readonly look = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
 
-  constructor(game: Game, hero: Player, folk: Townsfolk, places: RestPlace[], screen: Screen) {
+  constructor(
+    game: Game,
+    hero: Player,
+    folk: Townsfolk,
+    places: RestPlace[],
+    screen: Screen,
+    shoes: BedsideShoes,
+  ) {
+    this.shoes = shoes;
     this.game = game;
     this.hero = hero;
     this.folk = folk;
@@ -106,6 +116,7 @@ export class Resting {
     hero.root.position.copy(bed.at).y -= SIT;
     this.spot = this.beside(bed);
     this.enter();
+    this.leaveShoes();
     const lying = this.inBed(bed);
     this.move = { from: lying, to: lying, share: 1 };
     this.how = "lies";
@@ -118,6 +129,19 @@ export class Resting {
     game.cameraRig.guide(bed.turn + side * 0.95, 0.42, 2.7, 10);
     game.cameraRig.height = hero.eyeHeight;
     game.cameraRig.update(0, game.cameraTarget, true);
+  }
+
+  /** Last night he took his shoes off beside the bed. */
+  private leaveShoes(): void {
+    const { hero } = this;
+    const { sit } = this.spot!;
+    hero.rest("sit", 0);
+    hero.update(0);
+    this.move = { from: sit, to: sit, share: 1 };
+    this.carry(this.move);
+    this.hands();
+    hero.root.updateMatrixWorld(true);
+    this.shoes.takeOff();
   }
 
   /** free = he walks about and is not in a shop. */
@@ -317,6 +341,7 @@ export class Resting {
 
   private *lieDown(bed: Bed): Story {
     this.how = null;
+    this.shoes.takeOff();
     this.hero.rest("lie", SWINGING * 0.8);
     yield* this.shift(this.spot!.sit, this.inBed(bed), SWINGING, 0);
     this.how = "lies";
@@ -331,7 +356,8 @@ export class Resting {
     yield* wait(this.asleep > 0.5 ? 0.5 : 0);
     this.hero.rest("sit", SWINGING * 0.75);
     yield* this.shift(this.move!.to, this.spot!.sit, SWINGING, 0);
-    yield* wait(0.2);
+    this.shoes.putOn();
+    yield* wait(0.3);
     yield* this.standUp();
   }
 

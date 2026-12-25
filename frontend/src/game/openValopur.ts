@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Game } from "../engine/Game";
+import { BedsideShoes } from "./BedsideShoes";
 import { HeroClothes } from "../entities/HeroClothes";
 import { HeroLook } from "../entities/HeroLook";
 import { Player } from "../entities/Player";
@@ -20,6 +21,11 @@ import { Townsfolk } from "./Townsfolk";
 import { VillageLife, VillageScreen } from "./VillageLife";
 import { VillageSound } from "./VillageSound";
 import { useHero } from "./heroStore";
+import { useMissions } from "./missionStore";
+import { Family } from "./missions/Family";
+import { FreshMission } from "./missions/FreshMission";
+import { LandMission } from "./missions/LandMission";
+import { PapersMission } from "./missions/PapersMission";
 
 /**
  * Fills an empty game with ভালোপুর and its people, and lets the player walk.
@@ -37,6 +43,8 @@ export async function openValopur(
   if (save) {
     game.loadSaveState(save);
     if (save.hero) useHero.getState().restore(save.hero);
+    // the server knows only the number of the mission
+    useMissions.getState().restore(save.missions ?? { now: save.mission - 1, shown: true });
   }
   const hero = new Player({
     model: "shanto",
@@ -54,7 +62,7 @@ export async function openValopur(
     game.addCharacter(barber.body),
     game.addCharacter(hasem.body),
     game.addCharacter(joynal.body),
-    game.addPlayer(hero, ["sit", "swim", "tread"]),
+    game.addPlayer(hero, ["sit", "swim", "tread", "pickup"]),
   ]);
   world.animals.people = folk.people;
   const bike = new Bicycle(world.surfaces);
@@ -76,10 +84,26 @@ export async function openValopur(
   const state = useHero.getState();
   await Promise.all([look.prepare(), clothes.prepare()]);
   await Promise.all([look.show(state.look), clothes.show(state.wears)]);
-  game.extraState = () => ({ hero: useHero.getState().toSave() });
+  game.extraState = () => ({
+    mission: useMissions.getState().now + 1,
+    hero: useHero.getState().toSave(),
+    missions: useMissions.getState().toSave(),
+  });
+  const [things, letter, landThings] = await Promise.all([
+    PapersMission.prepare(game, world),
+    FreshMission.prepare(game, world),
+    LandMission.prepare(game, world),
+  ]);
   await game.warmUp(progress);
   const screen = new VillageScreen(show);
-  const rest = new Resting(game, hero, folk, world.rests, screen);
+  const rest = new Resting(
+    game,
+    hero,
+    folk,
+    world.rests,
+    screen,
+    new BedsideShoes(game.scene, clothes),
+  );
   const land = {
     ground: (x: number, z: number, feet: number) => world.ground(x, z, feet),
     depth: (x: number, z: number) => world.depth(x, z),
@@ -95,12 +119,18 @@ export async function openValopur(
   const cycling = new Cycling(game, hero, bike, land, folk, screen);
   folk.parked = [cycling.middle];
   const sound = new VillageSound(world.animals, (x, z) => world.indoors(x, z));
-  const life = new VillageLife(hero, folk, screen, rest, cycling, sound, {
+  const family = new Family(folk);
+  const shops = {
     salon: new SalonVisit(game, hero, look, barber, screen),
     cloth: new ClothVisit(game, hero, clothes, hasem, world.cloth, screen),
     shoes: new ShoeVisit(game, hero, clothes, joynal, world.shoes, screen),
     tea: new TeaVisit(game, hero, screen),
-  });
+  };
+  const papers = new PapersMission(game, hero, folk, family, things, screen);
+  const fresh = new FreshMission(game, hero, folk, family, letter, screen, shops);
+  const field = new LandMission(game, hero, folk, world, landThings, screen);
+  const missions = { papers, fresh, land: field };
+  const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);
   if (bed) rest.begin(bed);

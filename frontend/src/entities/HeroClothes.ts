@@ -85,6 +85,9 @@ export class HeroClothes {
   /** The triangles of his body, and those without his feet. */
   private readonly skin: { whole: THREE.BufferAttribute; shod: THREE.BufferAttribute };
   private latest = "";
+  /** The shoes that he has taken off, e.g. for the bed. */
+  private off: THREE.SkinnedMesh[] = [];
+  private worn: THREE.BufferAttribute;
 
   /** Call after the character has been loaded, before anything copies its materials. */
   static async dress(hero: Character): Promise<HeroClothes> {
@@ -113,6 +116,7 @@ export class HeroClothes {
       if (name.endsWith("Skin")) part.material = body.material;
     const whole = body.geometry.index!;
     this.skin = { whole, shod: withoutFeet(body as THREE.SkinnedMesh) };
+    this.worn = whole;
   }
 
   private static async load(name: string): Promise<THREE.Texture> {
@@ -170,6 +174,22 @@ export class HeroClothes {
       for (const name of STRAPS) this.material(name).color.set(shoes.color);
     const { whole, shod } = this.skin;
     this.hero.part("Body")!.geometry.setIndex(CLOSED.includes(shoes.cut) ? shod : whole);
+  }
+
+  /** He takes his shoes off or puts them on again; returns the shoes. */
+  barefoot(on: boolean): THREE.SkinnedMesh[] {
+    const body = this.hero.part("Body")!.geometry;
+    if (on) {
+      this.off = Object.values(SHOE_PARTS)
+        .flat()
+        .map((name) => this.parts.get(name) as THREE.SkinnedMesh)
+        .filter((shoe) => shoe.visible);
+      const closed = CLOSED.some((cut) => this.parts.get(SHOE_PARTS[cut][0])!.visible);
+      this.worn = closed ? this.skin.shod : this.skin.whole;
+    }
+    for (const shoe of this.off) shoe.visible = !on;
+    body.setIndex(on ? this.skin.whole : this.worn);
+    return this.off;
   }
 
   private material(part: string): THREE.MeshStandardMaterial {

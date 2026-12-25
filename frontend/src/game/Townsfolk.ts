@@ -59,8 +59,11 @@ interface Stroller {
   aside: number;
 }
 
-const modelOf = (who: Villager): CharacterId =>
-  who === "mitu" || who === "farmer" ? who : `extras/${who}`;
+const modelOf = (who: Villager, fine = false): CharacterId =>
+  fine || who === "mitu" || who === "farmer" || who === "goon2" ? (who as CharacterId) : `extras/${who}`;
+
+/** Under the earth, where nobody meets him. */
+const NOWHERE = new THREE.Vector3(0, -60, 0);
 
 /** Shanto is this far away when somebody he has taken along goes home, in metres. */
 const GOES_HOME = 45;
@@ -98,6 +101,12 @@ export class Townsfolk implements Hosts {
     { home: THREE.Vector3; turn: number; onWay: boolean }
   >();
   private readonly way = new THREE.Vector3();
+  /** At home they sit. */
+  private readonly seated = new Set<Character>();
+  /** They play in a film, which moves their heads and hands. */
+  private readonly acting = new Set<Character>();
+  /** They are in their house, where nobody sees them. */
+  private readonly inside = new Set<Character>();
   /** Points of things that stand in the way, e.g. of the bicycle. */
   parked: THREE.Vector3[] = [];
   private readonly game: Game;
@@ -125,18 +134,21 @@ export class Townsfolk implements Hosts {
       Ward.open(game, world),
       ...STANDING.map(async (plan, i) => {
         const { who, height, at, does } = plan;
-        const body = Townsfolk.make(who, height, at[0], at[1]);
+        const body = Townsfolk.make(who, height, at[0], at[1], plan.fine);
         body.root.position.y = world.ground(at[0], at[1], 1);
         body.root.rotation.y = plan.turn;
-        const free = does !== "sits" && !plan.indoor && !plan.works;
-        await game.addCharacter(body, free ? ["walk", "sit"] : does === "sits" ? ["sit"] : []);
+        const free = does !== "sits" && !plan.indoor && !plan.works && !plan.called;
+        const moves = free || plan.called;
+        await game.addCharacter(body, moves ? ["walk", "sit"] : does === "sits" ? ["sit"] : []);
         if (free) folk.friends.push(body);
-        if (does === "sits") body.play("sit", 0);
-        body.setAnimationTime(i * 1.3);
-        if (plan.indoor) {
-          world.air.follow(body.root);
-          folk.indoor.add(body);
+        if (does === "sits") {
+          body.play("sit", 0);
+          folk.seated.add(body);
         }
+        body.setAnimationTime(i * 1.3);
+        // Mitu walks through her house in the first mission
+        if (plan.indoor || who === "mitu") world.air.follow(body.root);
+        if (plan.indoor) folk.indoor.add(body);
         folk.bodies.push(body);
         folk.chatter.add(body, does);
       }),
@@ -207,9 +219,10 @@ export class Townsfolk implements Hosts {
     height: number,
     x: number,
     z: number,
+    fine = false,
   ): Character {
     return new Character({
-      model: modelOf(who),
+      model: modelOf(who, fine),
       height,
       position: new THREE.Vector3(x, 0, z),
     });
@@ -232,7 +245,7 @@ export class Townsfolk implements Hosts {
   /** Moves a point away from everybody who stands or walks nearer than this. */
   private keepOff(at: THREE.Vector3, room: number): void {
     for (const body of this.bodies) {
-      if (this.away.get(body)?.onWay) continue;
+      if (this.away.get(body)?.onWay || this.inside.has(body)) continue;
       const d = this.way.subVectors(at, body.root.position);
       if (Math.abs(d.y) > 1.2) continue;
       const far = d.setY(0).length();
@@ -253,6 +266,7 @@ export class Townsfolk implements Hosts {
     for (const body of this.friends) {
       const { position: p } = body.root;
       const d = Math.hypot(p.x - at.x, p.z - at.z);
+      if (this.inside.has(body)) continue;
       if (d > reach || Math.abs(p.y - at.y) > 0.5 || this.away.get(body)?.onWay) continue;
       [best, reach] = [body, d];
     }
@@ -272,18 +286,96 @@ export class Townsfolk implements Hosts {
     if (place) place.onWay = false;
   }
 
+  // ---- those whom a mission needs ----
+
+  /** The nearest villager of this kind who stays at a place. */
+  find(who: Villager, near: THREE.Vector3): Character {
+    const away = ({ root }: Character) => root.position.distanceTo(near);
+    return this.bodies
+      .filter(({ name }) => name === modelOf(who) || name === modelOf(who, true))
+      .reduce((a, b) => (away(b) < away(a) ? b : a));
+  }
+
+  /** Somebody waits in his house at this point; false if he is on the way with Shanto. */
+  goInside(body: Character, at: THREE.Vector3): boolean {
+    if (this.away.get(body)?.onWay && !this.inside.has(body)) return false;
+    this.borrow(body);
+    this.inside.add(body);
+    body.root.position.copy(at);
+    return true;
+  }
+
+  /** He comes out; from now on the mission moves him. */
+  comeOut(body: Character): void {
+    this.inside.delete(body);
+  }
+
+  /**
+   * The mission does not need him any more: he is at his place again when nobody looks.
+   * room = he has gone into his house and waits there until then.
+   */
+  sendHome(body: Character, room?: THREE.Vector3): void {
+    if (room) {
+      this.inside.add(body);
+      body.root.position.copy(room);
+    }
+    this.giveBack(body);
+  }
+
+  /** Somebody keeps his place, but a film tells him what to do there; on = false: it is over. */
+  act(body: Character, on: boolean): void {
+    if (on) this.acting.add(body);
+    else this.acting.delete(body);
+    this.interest.set(body, 0);
+    this.chatter.leave(body, on);
+  }
+
+  /** Whoever got off the bicycle here and waits goes home before a film begins. */
+  clear(at: THREE.Vector3, room: number): void {
+    for (const [body, { onWay }] of this.away)
+      if (!onWay && !this.inside.has(body) && body.root.position.distanceTo(at) <= room)
+        this.bringHome(body);
+  }
+
+  /** He is at his place again at once; call it only when nobody sees him. */
+  bringHome(body: Character): void {
+    const place = this.away.get(body);
+    if (!place) return;
+    body.root.position.copy(place.home);
+    body.root.rotation.y = place.turn;
+    body.going = 0;
+    if (this.seated.has(body)) body.play("sit", 0);
+    this.away.delete(body);
+    this.inside.delete(body);
+    this.chatter.leave(body, false);
+  }
+
+  /** Somebody of the story whom one sees only in films. */
+  hide(body: Character): void {
+    this.borrow(body);
+    this.inside.add(body);
+    body.root.position.copy(NOWHERE);
+  }
+
+  /** A film needs him somewhere else; from now on it moves him. */
+  call(body: Character): void {
+    this.borrow(body);
+    this.comeOut(body);
+  }
+
   /** Whom Shanto has taken along stays where he got off, and is home again when nobody looks. */
   private waitThere(body: Character, dt: number, hero: THREE.Vector3): void {
-    const { home, turn: homeTurn, onWay } = this.away.get(body)!;
+    const { home, onWay } = this.away.get(body)!;
     if (onWay) return;
-    const { position, rotation } = body.root;
-    walk(body, 0, dt);
-    if (position.distanceTo(hero) < 2.5) turn(body, wayTo(position, hero), dt, 3);
-    if (position.distanceTo(hero) < GOES_HOME || home.distanceTo(hero) < GOES_HOME) return;
-    position.copy(home);
-    rotation.y = homeTurn;
-    this.away.delete(body);
-    this.chatter.leave(body, false);
+    const { position } = body.root;
+    if (!this.inside.has(body)) {
+      walk(body, 0, dt);
+      if (position.distanceTo(hero) < 2.5) turn(body, wayTo(position, hero), dt, 3);
+    }
+    // while he is in a shop `hero` is somewhere else, so ask where he really is
+    const shanto = this.game.hero!.root.position;
+    if (position.distanceTo(shanto) < GOES_HOME || home.distanceTo(shanto) < GOES_HOME) return;
+    this.bringHome(body);
   }
 
   /** Somebody else sits, lies or stands there. room = as near as that, in metres. */
@@ -305,7 +397,7 @@ export class Townsfolk implements Hosts {
 
   /** Whoever Shanto passes looks at him for a while, if he need not turn round for it. */
   private glance(body: Character, face: THREE.Vector3, dt: number): void {
-    if (body.resting || this.away.get(body)?.onWay) return;
+    if (body.resting || this.acting.has(body) || this.inside.has(body) || this.away.get(body)?.onWay) return;
     const { position, rotation } = body.root;
     const dx = face.x - position.x;
     const dz = face.z - position.z;
@@ -315,6 +407,14 @@ export class Townsfolk implements Hosts {
     const now = THREE.MathUtils.damp(this.interest.get(body) ?? 0, wants, 3.2, dt);
     this.interest.set(body, now);
     if (now > 0.01) body.pose.lookAt(face, rotation.y, now);
+  }
+
+  /** A film cuts to another picture: who is in it now must be there at once. */
+  lookAgain(): void {
+    this.game.camera.updateMatrixWorld();
+    const rested = [...this.bodies, ...this.riding].filter((body) => body.resting);
+    this.hideUnseen();
+    for (const body of rested) if (!body.resting) body.update(0);
   }
 
   /** Who is behind the camera is not drawn; who is far away throws no shadow. */
@@ -332,6 +432,7 @@ export class Townsfolk implements Hosts {
         ? SEEN.indoor
         : SEEN.outdoor * this.game.sight;
       const seen =
+        !this.inside.has(body) &&
         camera.position.distanceTo(center) < reach &&
         this.frustum.intersectsSphere(this.ball);
       body.root.visible = seen;

@@ -4,6 +4,23 @@ import { mergeSkin, shareSkeleton } from "./mergeSkin";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
+/** Henna is a brownish orange; the pictures of the hair are too red. */
+const HENNA = new THREE.Color(0.72, 1.75, 5);
+
+/** Small corrections of the colours of a model, once after it is loaded. */
+function correctColors(id: CharacterId, model: THREE.Object3D): void {
+  const done = new Set<THREE.Material>();
+  model.traverse((o) => {
+    const { material } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    if (!material || done.has(material)) return;
+    done.add(material);
+    // the lips keep the light off the teeth, which no lamp in the game knows
+    if (material.name === "teeth") material.color.multiplyScalar(0.62);
+    if (id.endsWith("henna_dada") && /^(hair|beardm|browh)$/.test(material.name))
+      material.color.copy(HENNA);
+  });
+}
+
 /** Characters in public/models/characters/<id>.glb (Mixamo, converted to GLB). */
 export type CharacterId =
   | "remy"
@@ -158,6 +175,7 @@ export class AssetLoader {
       gltf = this.gltfLoader
         .loadAsync(`${this.base}models/characters/${id}.glb`)
         .then((loaded) => {
+          correctColors(id, loaded.scene);
           // the villagers are many, so they have to be cheap
           if (id.startsWith("extras/")) mergeSkin(loaded.scene);
           return loaded;

@@ -40,6 +40,8 @@ export function GameView() {
     AudioManager.get().playMusic("village-field.mp3"); // wind and birds
     const game = new Game(mountRef.current!);
     gameRef.current = game;
+    game.input.mayLock = () => !useUi.getState().paused && !game.hero?.isDead;
+    game.onGraphicsLost = () => useUi.getState().rebuild();
     let unsubscribe = () => {};
     const loading = new LoadProgress(FILES, setProgress);
 
@@ -136,7 +138,7 @@ export function GameView() {
         ui.setPaused(true);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || !gameRef.current?.director) return; // or still loading
       const ui = useUi.getState();
       if (ui.panel) ui.openPanel(null);
       else ui.setPaused(!ui.paused);

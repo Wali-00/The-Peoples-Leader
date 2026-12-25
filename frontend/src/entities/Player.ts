@@ -136,6 +136,11 @@ export class Player extends Fighter {
     return true;
   }
 
+  /** He swims. */
+  get inWater(): boolean {
+    return this.floating;
+  }
+
   /** He stands or walks on firm ground, and nobody fights with him. */
   get steady(): boolean {
     return this.grounded && !this.floating && this.hop === null && this.canAct && !this.inFight;

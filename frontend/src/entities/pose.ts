@@ -5,6 +5,8 @@ export type Side = "Left" | "Right";
 /** Bone names in every character file start with this. */
 export const BONE = "mixamorig";
 const FINGERS = ["Index", "Middle", "Ring", "Pinky"];
+/** The last part of the thumb, compared with the part before it. */
+const THUMB_END = 0.75;
 
 const v = Array.from({ length: 8 }, () => new THREE.Vector3());
 const q = Array.from({ length: 4 }, () => new THREE.Quaternion());
@@ -211,6 +213,37 @@ export class Pose {
         b.quaternion.slerp(q[1].copy(q[0]).multiply(rest), weight);
       }
     }
+    this.bone(`${side}Hand`).updateMatrixWorld(true);
+  }
+
+  /** Bends the thumb so that its tip comes to a world point. */
+  bendThumb(side: Side, target: THREE.Vector3, weight: number): void {
+    if (weight <= 0) return;
+    const [root, middle, last] = [1, 2, 3].map((i) => this.bone(`${side}HandThumb${i}`));
+    const joints = [root, middle, last];
+    const rest = joints.map((b) => b.quaternion.copy(b.userData.restQ as THREE.Quaternion).clone());
+    this.bone(`${side}Hand`).updateMatrixWorld(true);
+    const at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
+    const [start, knuckle, end] = joints.map(at);
+    // the last bone has no end of its own: it goes on as the one before it
+    const tip = last.worldToLocal(end.clone().addScaledVector(end.clone().sub(knuckle), THUMB_END));
+    const upper = start.distanceTo(knuckle);
+    const lower = knuckle.distanceTo(last.localToWorld(tip.clone()));
+    const line = target.clone().sub(start);
+    const length = Math.min(line.length(), (upper + lower) * 0.995);
+    line.normalize();
+    const cos = (upper * upper + length * length - lower * lower) / (2 * upper * length);
+    const angle = Math.acos(THREE.MathUtils.clamp(cos, -1, 1));
+    // the knuckle stands out on the side of the palm, over what he holds
+    const up = this.handAxes(side).palm;
+    up.addScaledVector(line, -up.dot(line)).normalize();
+    const bent = start
+      .clone()
+      .addScaledVector(line, Math.cos(angle) * upper)
+      .addScaledVector(up, Math.sin(angle) * upper);
+    swing(root, knuckle, bent);
+    swing(middle, last.localToWorld(tip.clone()), target);
+    joints.forEach((b, i) => b.quaternion.slerpQuaternions(rest[i], b.quaternion.clone(), weight));
     this.bone(`${side}Hand`).updateMatrixWorld(true);
   }
 

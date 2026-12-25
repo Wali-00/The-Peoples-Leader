@@ -95,6 +95,14 @@ export class Face {
     this.body.squint = THREE.MathUtils.damp(this.body.squint, of("blink"), 4, dt);
   }
 
+  /** The face without any expression, e.g. when a film is over. */
+  clear(): void {
+    for (const shape of this.now.keys()) this.body.setFace(shape, 0);
+    this.now.clear();
+    this.body.squint = 0;
+    this.feeling = "calm";
+  }
+
   private go(shape: FaceShape, to: number, quick: number, dt: number): void {
     const value = THREE.MathUtils.damp(this.now.get(shape) ?? 0, to, quick, dt);
     this.now.set(shape, value);

@@ -6,6 +6,7 @@ import {
 } from "../engine/AssetLoader";
 import { groundHeight } from "../world/layout";
 import { GroundContact } from "./GroundContact";
+import { Lungi } from "./Lungi";
 import { Pose } from "./pose";
 
 /** Face shapes built into the village characters, each from 0 to 1. */
@@ -107,6 +108,7 @@ export class Character {
   protected readonly options: CharacterOptions;
   private readonly faceMeshes: THREE.Mesh[] = [];
   private readonly tiny: THREE.Mesh[] = [];
+  private readonly lungis: Lungi[] = [];
   private poser: Pose | null = null;
   private model: THREE.Object3D | null = null;
   private contact: GroundContact | null = null;
@@ -148,6 +150,7 @@ export class Character {
     this.root.add(model);
     this.poser = new Pose(model);
     this.poser.rememberRest();
+    model.traverse((o) => this.wrap(o));
     this.contact = new GroundContact(model);
     if (this.options.prop === "lathi") this.giveLathi();
 
@@ -177,6 +180,13 @@ export class Character {
     if (TINY.test(mesh.name)) this.tiny.push(mesh);
     if (this.options.hairColor && /hair/i.test(mesh.name))
       this.paint(mesh, this.options.hairColor);
+  }
+
+  /** A lungi falls down from the knees when he sits. */
+  private wrap(o: THREE.Object3D): void {
+    const mesh = o as THREE.SkinnedMesh;
+    if (mesh.isSkinnedMesh && /^Lungi(Waist)?$/.test(mesh.name))
+      this.lungis.push(new Lungi(mesh, this.pose));
   }
 
   get detail(): Detail {
@@ -212,6 +222,7 @@ export class Character {
       mesh.bind(new THREE.Skeleton(own, boneInverses), mesh.bindMatrix);
       model.add(mesh);
       this.prepare(mesh);
+      this.wrap(mesh);
       mesh.visible = false;
       parts.set(mesh.name, mesh);
     }
@@ -437,6 +448,8 @@ export class Character {
     const every = EVERY[this.detail];
     this.picture++;
     this.weigh(dt);
+    // his knees are bent as in the last picture, with every correction
+    for (const lungi of this.lungis) lungi.update();
     this.poser?.undo();
     this.saved += dt;
     if (dt > 0 && this.picture % every.body !== 0) return;

@@ -1,3 +1,6 @@
+/** So many ms after Esc the browser lets the mouse be locked again. */
+const PATIENCE = 1400;
+
 /**
  * Reads the keyboard and mouse. The game asks it every frame:
  * "is W held?", "was Space just pressed?", "how far did the mouse move?".
@@ -9,6 +12,9 @@ export class Input {
   private mouseY = 0;
   private wheel = 0;
   private readonly target: HTMLElement;
+  private retry = 0;
+  /** False while something on the screen needs the cursor, e.g. the menu of a shop. */
+  mayLock: () => boolean = () => true;
 
   constructor(target: HTMLElement) {
     this.target = target;
@@ -49,17 +55,29 @@ export class Input {
 
   /** Hides the cursor so the mouse turns the camera. The browser needs a click for this. */
   lockMouse = (): void => {
+    clearTimeout(this.retry);
+    if (!this.mayLock()) return;
     // the button that was clicked last must not hear the Enter key of the game
     (document.activeElement as HTMLElement | null)?.blur();
-    if (document.pointerLockElement !== this.target)
-      this.target.requestPointerLock?.();
+    if (document.pointerLockElement === this.target) return;
+    // for a second after Esc the browser refuses: ask once more, then with the next key or click
+    this.askForMouse().catch(() => {
+      this.retry = setTimeout(() => {
+        if (this.mayLock()) this.askForMouse().catch(() => {});
+      }, PATIENCE);
+    });
   };
+
+  private async askForMouse(): Promise<void> {
+    await this.target.requestPointerLock?.();
+  }
 
   get mouseLocked(): boolean {
     return document.pointerLockElement === this.target;
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (e.target instanceof HTMLInputElement) return; // he types, e.g. the name of a save
     if (!e.repeat) this.pressed.add(e.code);
     this.held.add(e.code);
     if (e.code === "Space") e.preventDefault(); // stop page scrolling
@@ -85,6 +103,7 @@ export class Input {
   };
 
   dispose(): void {
+    clearTimeout(this.retry);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);

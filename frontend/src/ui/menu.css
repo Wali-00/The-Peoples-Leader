@@ -741,9 +741,17 @@
   font-family: "Hind Siliguri", sans-serif;
   transition: opacity 0.9s;
 }
+/* once it has faded it is gone, so that the browser no longer draws it over the game */
 .curtain.open {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition:
+    opacity 0.9s,
+    visibility 0s 0.9s;
+}
+.curtain.open .curtain-picture {
+  animation-play-state: paused;
 }
 .curtain-picture {
   position: absolute;
@@ -897,6 +905,22 @@
 }
 
 /* The short scene after the fight */
+/* Only after a while: normally the mouse belongs to the game again at once */
+.mouse-hint {
+  position: fixed;
+  bottom: 22vh;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 8px;
+  background: rgba(12, 10, 8, 0.72);
+  color: #f3e6c4;
+  font-size: 17px;
+  pointer-events: none;
+  opacity: 0;
+  animation: fade-in 0.5s ease-out 1.5s forwards;
+}
+
 .film-bars::before,
 .film-bars::after {
   content: "";
@@ -934,6 +958,15 @@
 }
 .film-black.on {
   opacity: 1;
+}
+.film-black span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: #f3e6c4;
+  font: 600 34px "Hind Siliguri", sans-serif;
+  transform: translate(-50%, -50%);
+  animation: fadein 0.6s;
 }
 
 /* ---------- ভালোপুর: money and shops ---------- */
@@ -1059,6 +1092,75 @@
 .style:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* ---------- what Shanto can say, and the drawing of the deed ---------- */
+.answers {
+  position: fixed;
+  left: 50%;
+  bottom: 5vh;
+  z-index: 7;
+  display: grid;
+  gap: 9px;
+  width: min(520px, 88vw);
+  transform: translateX(-50%);
+  font-family: "Hind Siliguri", sans-serif;
+  animation: fade-in 0.4s ease-out;
+}
+.answers h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 20px;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+.answers button {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  padding: 11px 18px;
+  border: 1px solid rgba(232, 196, 106, 0.45);
+  border-radius: 8px;
+  background: rgba(10, 9, 7, 0.82);
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+.answers button:hover:not(:disabled),
+.answers button:focus-visible {
+  border-color: var(--gold);
+  background: rgba(62, 46, 18, 0.9);
+}
+.answers button:disabled {
+  opacity: 0.4;
+  text-decoration: line-through;
+  cursor: default;
+}
+.answers b {
+  flex: 0 0 92px;
+  color: var(--gold-soft);
+}
+.deed-map {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 5;
+  margin: 0;
+  padding: 8px 8px 4px;
+  border-radius: 4px;
+  background: #e9dcbd;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  color: #3b2a14;
+  font-family: "Hind Siliguri", sans-serif;
+  text-align: center;
+  pointer-events: none;
+  transform: rotate(1.2deg);
+}
+.deed-map img {
+  display: block;
+  width: min(250px, 26vw);
 }
 
 /* ---------- the round map and the big map ---------- */
@@ -1193,4 +1295,238 @@
 .place.on {
   border-color: #ff5a36;
   background: #8a2411;
+}
+
+/* ---------- missions ---------- */
+.mission-letter {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #ffe2a8;
+  border-radius: 50%;
+  background: #c2170d;
+  color: #fff;
+  font:
+    700 20px/1 "Hind Siliguri",
+    sans-serif;
+}
+.mission-letter.on-map {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  animation: letter-beat 1.1s ease-in-out infinite;
+}
+@keyframes letter-beat {
+  50% {
+    box-shadow: 0 0 0 9px rgba(255, 60, 30, 0.3);
+  }
+}
+.mission-badge {
+  position: fixed;
+  top: 96px;
+  left: 20px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  max-width: min(340px, 34vw);
+  padding: 8px 12px 7px 9px;
+  border: 1px solid rgba(243, 212, 138, 0.45);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-family: "Hind Siliguri", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.mission-badge.later .mission-letter {
+  background: #5a554b;
+}
+.mission-words {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.mission-words b {
+  color: var(--gold-soft);
+  font-size: 16px;
+}
+.mission-words span {
+  font-size: 15px;
+}
+.mission-badge kbd {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border: 1px solid #d9b667;
+  border-radius: 6px;
+  font:
+    700 13px/23px "Hind Siliguri",
+    sans-serif;
+  text-align: center;
+}
+.mission-list {
+  position: fixed;
+  inset: 0;
+  z-index: 13;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 7, 5, 0.72);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  animation: fadein 0.2s;
+}
+.mission-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, 94vw);
+  max-height: 92vh;
+  padding: 18px 24px 20px;
+  border: 1px solid #d9b667;
+  border-radius: 12px;
+  background: rgba(20, 16, 10, 0.95);
+  box-shadow: 0 10px 50px #000;
+}
+.mission-sheet header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.mission-sheet h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 28px;
+}
+.mission-sheet button {
+  padding: 4px 13px 3px;
+  border: 1px solid #d9b667;
+  border-radius: 6px;
+  background: rgba(243, 212, 138, 0.12);
+  color: #ffeec4;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.mission-sheet button:hover,
+.mission-sheet button:focus-visible {
+  background: rgba(243, 212, 138, 0.3);
+}
+.mission-sheet header button {
+  margin-left: auto;
+  padding: 8px 20px 6px;
+  font-size: 17px;
+}
+.mission-sheet p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: rgba(194, 23, 13, 0.2);
+  color: #fff;
+  font-size: 18px;
+}
+.mission-chapters {
+  overflow: auto;
+  margin-top: 14px;
+  columns: 3 270px;
+  column-gap: 26px;
+}
+.mission-chapters section {
+  break-inside: avoid;
+  padding-bottom: 14px;
+}
+.mission-chapters h3 {
+  margin: 0 0 5px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(243, 212, 138, 0.25);
+  color: var(--gold-soft);
+  font-size: 16px;
+}
+.mission-chapters ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mission-chapters li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  font-size: 16px;
+}
+.mission-chapters li b {
+  flex: 1;
+  font-weight: 600;
+}
+.mission-chapters li > span:last-child {
+  font-size: 13px;
+}
+.mission-chapters .mission-letter {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+}
+.mission-chapters .done .mission-letter {
+  background: #23803f;
+}
+.mission-chapters .locked {
+  color: #a59b85;
+}
+.mission-chapters .locked .mission-letter {
+  border-color: #7d745f;
+  background: #3b372e;
+}
+.mission-done {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 380px;
+  padding: 24px 56px 20px;
+  border-block: 2px solid var(--gold);
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.82) 18% 82%, transparent);
+  color: #fff;
+  font-family: "Hind Siliguri", sans-serif;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: fadein 0.5s;
+}
+.mission-done .mission-letter {
+  width: 58px;
+  height: 58px;
+  background: #23803f;
+  font-size: 34px;
+}
+.mission-done h2 {
+  margin: 10px 0 0;
+  color: var(--gold);
+  font-size: 38px;
+  line-height: 1.25;
+}
+.mission-done p {
+  margin: 0 0 8px;
+  font-size: 21px;
+}
+.mission-done small {
+  color: #d8cba9;
+  font-size: 16px;
+}
+.desk-pointer {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+}
+.desk-pointer.over {
+  cursor: pointer;
 }
