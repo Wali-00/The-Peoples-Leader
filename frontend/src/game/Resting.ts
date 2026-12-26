@@ -438,7 +438,7 @@ export class Resting {
     if (this.bow > 0) pose.bow(this.bow);
   }
 
-  /** The feet stay on the floor or on the mattress; lying, one hand rests on the belly. */
+  /** The feet stay on the floor or on the mattress; lying, one hand rests on the belly and one beside him. */
   private hands(): void {
     const { hero, flat, spot } = this;
     const { root, pose } = hero;
@@ -467,6 +467,9 @@ export class Resting {
     pose.nod(0.3 * flat); // the head lies on the pillow
     pose.reach("Left", point(0.09, 1.07, 0.185), way(1, -0.35, 0.05), flat);
     pose.aimHand("Left", { fingers: way(-1, -0.25, -0.12), palm: way(-0.1, 0, -1) }, flat);
+    // the other arm lies on the mattress, clear of his trousers
+    pose.reach("Right", point(-0.35, 0.86, -0.065), way(-1, 0, -0.3), flat);
+    pose.aimHand("Right", { fingers: way(-0.08, -1, -0.05), palm: way(0, 0, -1) }, flat);
   }
 
   private eyes(dt: number): void {
