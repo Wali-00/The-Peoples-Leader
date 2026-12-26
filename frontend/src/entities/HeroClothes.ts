@@ -114,6 +114,8 @@ export class HeroClothes {
     const body = hero.part("Body")!;
     for (const [name, part] of this.parts)
       if (name.endsWith("Skin")) part.material = body.material;
+    // the loader keeps the form of his body for the next visit: that one never loses its feet
+    body.geometry = body.geometry.clone();
     const whole = body.geometry.index!;
     this.skin = { whole, shod: withoutFeet(body as THREE.SkinnedMesh) };
     this.worn = whole;
