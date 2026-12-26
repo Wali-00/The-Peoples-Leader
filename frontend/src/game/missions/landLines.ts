@@ -124,6 +124,6 @@ export const SAYS = {
     shapes: "landThreat",
     name: NAMES.goon2,
     text: "কাজটা ভালো করলে না শান্ত। সর্দার সব শুনবে।",
-    length: 4.83,
+    length: 4.02,
   },
 } satisfies Record<string, Line>;
