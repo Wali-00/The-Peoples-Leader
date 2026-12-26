@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { SaveData } from "../game/SaveManager";
 import { useHero } from "../game/heroStore";
+import { forgetAll } from "../game/learned";
 import { useMissions } from "../game/missionStore";
 
 export type Screen = "loading" | "menu" | "cinematic"
@@ -59,6 +60,7 @@ export const useUi = create<UiState>((set) => ({
   setPaused: (paused) => set({ paused, panel: null }),
   // A new story starts with the film; the first fight follows it.
   startNewGame: () => {
+    forgetAll();
     useHero.getState().restore();
     useMissions.getState().restore();
     set({

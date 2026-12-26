@@ -5,10 +5,9 @@ export function AnswerMenu({ answers, onSay }: { answers: Answer[]; onSay: (i: n
   return (
     <div className="answers">
       <h2>শান্ত কী বলবে?</h2>
-      {answers.map(({ way, text, used }, i) => (
-        <button key={way} disabled={used} onClick={() => onSay(i)}>
-          <b>{way}</b>
-          <span>{text}</span>
+      {answers.map(({ text, used }, i) => (
+        <button key={text} disabled={used} onClick={() => onSay(i)}>
+          {text}
         </button>
       ))}
     </div>

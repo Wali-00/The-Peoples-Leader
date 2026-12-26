@@ -31,7 +31,7 @@ export class TinTrunk implements Obstacle {
 
   static async fill(): Promise<TinTrunk> {
     await Promise.all(
-      [600, 700].map((bold) => document.fonts.load(`${bold} 40px "Hind Siliguri"`, "ক")),
+      [600, 700].map((bold) => document.fonts.load(`${bold} 40px "Hind Siliguri"`, "ক১")),
     );
     return new TinTrunk();
   }

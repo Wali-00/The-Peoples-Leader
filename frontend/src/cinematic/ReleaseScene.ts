@@ -706,13 +706,15 @@ export class ReleaseScene extends Stage {
     if (this.white > 0) fill(`rgba(255,250,240,${this.white})`);
     if (this.black > 0) fill(`rgba(0,0,0,${this.black})`);
     const t = this.time;
-    const title = smoothstep(0.5, 1.5, t) * (1 - smoothstep(3.3, 4.1, t));
+    const title = smoothstep(0.5, 1.5, t) * (1 - smoothstep(3.15, 3.93, t));
     if (title <= 0) return;
-    ink.fillStyle = `rgba(238,232,220,${title})`;
+    ink.fillStyle = "rgb(238,232,220)";
     ink.font = `600 ${Math.round(height * (0.088 + t * 0.0012))}px "Hind Siliguri"`;
     ink.textAlign = "center";
     ink.textBaseline = "middle";
     ink.fillText(TITLE, width / 2, height / 2);
+    // it fades as a whole, so that no seams between the letters are seen
+    fill(`rgba(0,0,0,${1 - title})`);
   }
 
   dispose(): void {

@@ -32,6 +32,8 @@ const SEATING = 0.8;
 const SWINGING = 1.5;
 /** Somebody who lies for so long closes his eyes. */
 const DOZE = 5;
+/** After a night he does not fall asleep again at once: the seconds count from here. */
+const WAKING = -30;
 
 const MOVES = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const UP = new THREE.Vector3(0, 1, 0);
@@ -66,6 +68,11 @@ export class Resting {
   private readonly screen: Screen;
   private readonly places: RestPlace[];
   private readonly shoes: BedsideShoes;
+  /** Tonight he really sleeps in his own bed: what happens while it is dark; null = he only rests. */
+  night: (() => void) | null = null;
+  /** The bed in which the game begins. */
+  private own: Bed | null = null;
+  private tired = false;
   private story: Story | null = null;
   private how: "sits" | "lies" | null = null;
   private spot: Spot | null = null;
@@ -76,7 +83,6 @@ export class Resting {
   private flat = 0;
   private asleep = 0;
   private lain = 0;
-  private confused = false;
   private readonly look = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
 
@@ -100,10 +106,19 @@ export class Resting {
     return this.looksAt !== null;
   }
 
-  /** Short help, each only until he has done it once. */
+  /** He lies in a bed. */
+  get lies(): boolean {
+    return this.how === "lies";
+  }
+
+  /** He lies down in the bed beside him, without a key. */
+  lieDownNow(): void {
+    this.tired = true;
+  }
+
+  /** Short help: how to sit only until he has done it once, how to get up always. */
   hint(): string | null {
-    if (this.how === "lies" && !this.story)
-      return this.confused || !hasLearned("getup") ? "বিছানা থেকে উঠতে Q চাপো" : null;
+    if (this.lies && !this.story) return "বিছানা থেকে উঠতে Q চাপো";
     if (this.busy) return null;
     if (!hasLearned("sit") && this.nearest("seat")) return "এখানে বসতে C চাপো";
     return null;
@@ -113,6 +128,7 @@ export class Resting {
   begin(bed: RestPlace): void {
     if (bed.kind !== "bed") return;
     const { hero, game } = this;
+    this.own = bed;
     hero.root.position.copy(bed.at).y -= SIT;
     this.spot = this.beside(bed);
     this.enter();
@@ -121,7 +137,7 @@ export class Resting {
     this.move = { from: lying, to: lying, share: 1 };
     this.how = "lies";
     this.flat = this.asleep = 1;
-    this.lain = -30; // he does not fall asleep again at once
+    this.lain = WAKING;
     hero.rest("lie", 0);
     this.watch(1);
     const side = Math.sin(this.spot.facing - bed.turn);
@@ -159,7 +175,9 @@ export class Resting {
 
   /** He stands somewhere: does the player want him to sit or to lie down? */
   private wish(input: Input): Story | null {
-    if (input.wasPressed("KeyQ")) {
+    const { tired } = this;
+    this.tired = false;
+    if (tired || input.wasPressed("KeyQ")) {
       const bed = this.nearest("bed");
       if (bed && !this.taken(bed)) return this.goToBed(bed as Bed);
     }
@@ -174,12 +192,7 @@ export class Resting {
   private change(input: Input): Story | null {
     const { place } = this.spot!;
     const moves = MOVES.some((key) => input.isDown(key));
-    if (this.how === "lies") {
-      if (input.wasPressed("KeyQ")) return this.leaveBed();
-      if (moves || input.wasPressed("Space") || input.wasPressed("KeyC"))
-        this.confused = true;
-      return null;
-    }
+    if (this.how === "lies") return input.wasPressed("KeyQ") ? this.leaveBed() : null;
     if (input.wasPressed("KeyQ") && place.kind === "bed" && !this.taken(place))
       return this.lieDown(place);
     return moves || input.wasPressed("KeyC") || input.wasPressed("Space")
@@ -346,12 +359,27 @@ export class Resting {
     yield* this.shift(this.spot!.sit, this.inBed(bed), SWINGING, 0);
     this.how = "lies";
     this.lain = 0;
-    this.confused = false;
+    if (this.night && bed === this.own) yield* this.sleep(this.night);
+  }
+
+  /** The picture turns black, and the next one is the morning. */
+  private *sleep(night: () => void): Story {
+    const { screen } = this;
+    screen.set({ part: "busy", hint: null });
+    this.lain = DOZE;
+    yield* wait(2);
+    screen.set({ black: true });
+    yield* wait(0.9);
+    screen.set({ card: "পরদিন সকালে" });
+    night();
+    yield* wait(2.2);
+    screen.set({ card: null });
+    yield* wait(0.35);
+    this.lain = WAKING;
+    screen.set({ black: false, part: "walk" });
   }
 
   private *leaveBed(): Story {
-    learn("getup");
-    this.confused = false;
     this.how = null;
     yield* wait(this.asleep > 0.5 ? 0.5 : 0);
     this.hero.rest("sit", SWINGING * 0.75);
@@ -445,7 +473,7 @@ export class Resting {
     const lies = this.how === "lies";
     this.lain = lies ? this.lain + dt : 0;
     // at first he wakes up; later on he falls asleep
-    const waking = lies && this.lain < -26;
+    const waking = lies && this.lain < WAKING + 4;
     const want = waking || (lies && this.lain > DOZE) ? 1 : 0;
     this.asleep = THREE.MathUtils.damp(this.asleep, want, 2.2, dt);
     if (this.asleep > 0.02) this.hero.setFace("blink", this.asleep);

@@ -25,6 +25,8 @@ import { TeaMenu } from "./TeaMenu";
 
 /** About so many files make the village. */
 const FILES = 500;
+/** The name of a key in a hint: it is drawn as a key. */
+const KEY_NAME = /\b([A-Z])\b/;
 
 interface Village {
   game: Game;
@@ -137,7 +139,9 @@ export function VillageView() {
       const director = gameRef.current?.director;
       const free = director && (!director.holdsHero || director.looksAt);
       const reading = mapRef.current || useMissions.getState().open;
-      if (!locked && free && !reading && !ui.paused && ui.screen === "village")
+      // while he falls asleep or is in a film, the game itself has let the mouse go
+      const lost = !locked && walksRef.current;
+      if (lost && free && !reading && !ui.paused && ui.screen === "village")
         ui.setPaused(true);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -178,7 +182,11 @@ export function VillageView() {
       )}
       {village && view && !paused && (
         <>
-          {view.hint && <div className="tutorial">{view.hint}</div>}
+          {view.hint && (
+            <div className="tutorial">
+              {view.hint.split(KEY_NAME).map((part, i) => (i % 2 ? <kbd key={i}>{part}</kbd> : part))}
+            </div>
+          )}
           {view.part === "menu" && view.shop === "desk" && (
             <DeskPointer desk={village.life.papers.desk} />
           )}
