@@ -4,7 +4,7 @@ import * as THREE from "three";
 const CELL = 6;
 
 /** What hangs higher than this over the feet does not stop anybody. */
-const HEADROOM = 1.75;
+export const HEADROOM = 1.75;
 
 /** Something solid that moves about or is not square, e.g. a boat. */
 export interface Obstacle {
@@ -117,6 +117,11 @@ export class CollisionWorld {
       }
     }
     for (const obstacle of this.obstacles) obstacle.pushOut(position, radius);
+  }
+
+  /** Every wall, fence and post; things that move are not among them. */
+  get walls(): Set<THREE.Box3> {
+    return new Set([...this.cells.values()].flat());
   }
 
   /** How deep somebody would stand in something solid, in metres; 0 = he has room there. */

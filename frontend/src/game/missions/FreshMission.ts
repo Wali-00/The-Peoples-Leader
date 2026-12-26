@@ -9,6 +9,8 @@ import type { Townsfolk } from "../Townsfolk";
 import { useHero } from "../heroStore";
 import { useMissions } from "../missionStore";
 import { bangla } from "../styles";
+import type { Resting } from "../Resting";
+import { BedScene } from "./BedScene";
 import type { Family } from "./Family";
 import { HeadmanScene } from "./HeadmanScene";
 import { LetterScene } from "./LetterScene";
@@ -16,14 +18,17 @@ import { MissionPlay } from "./MissionPlay";
 import { dressed, groomed, needs } from "./looks";
 import { MISSIONS } from "./missions";
 
+/** First the day has to end, then he meets Mitu. */
+const NIGHT = 0;
+const MEETING = 1;
 /** The steps in which he has to change his looks. */
-const SALON = 1;
-const CLOTH = 2;
+const SALON = 2;
+const CLOTH = 3;
 /** So much Mitu sends if he has spent everything on other things. */
 const HELP = 200;
 
 /**
- * Mission খ, নতুন করে শুরু: Mitu sends Shanto to the headman with a letter, but first he
+ * Mission খ, নতুন করে শুরু: he goes home and sleeps. The next morning Mitu sends Shanto to the headman with a letter, but first he
  * has to look like somebody whom people trust.
  */
 export class FreshMission extends MissionPlay {
@@ -31,6 +36,7 @@ export class FreshMission extends MissionPlay {
   private readonly family: Family;
   private readonly letterAndMoney: LetterAndMoney;
   private readonly screen: Screen;
+  private readonly rest: Resting;
   private readonly shops: { salon: ShopVisit; cloth: ShopVisit };
 
   /** Makes the letter and the money, before the graphics card gets everything. */
@@ -48,12 +54,14 @@ export class FreshMission extends MissionPlay {
     family: Family,
     things: LetterAndMoney,
     screen: Screen,
+    rest: Resting,
     shops: { salon: ShopVisit; cloth: ShopVisit },
   ) {
     super(game, 1);
     this.family = family;
     this.letterAndMoney = things;
     this.screen = screen;
+    this.rest = rest;
     this.shops = shops;
     const { letter } = this;
     const mark = (step: number) => {
@@ -61,21 +69,25 @@ export class FreshMission extends MissionPlay {
       return new THREE.Vector3(x, game.groundAt(x, z), z);
     };
     this.parts = [
-      new LetterScene(game, hero, screen, mark(0), letter, folk, family.mitu, things),
+      new BedScene(game, hero, screen, mark(NIGHT), letter, rest),
+      new LetterScene(game, hero, screen, mark(MEETING), letter, folk, family.mitu, things),
       null,
       null,
-      new HeadmanScene(game, hero, screen, mark(3), letter, folk, things),
+      new HeadmanScene(game, hero, screen, mark(4), letter, folk, things),
     ];
   }
 
   protected begin(step: number): void {
-    if (step > 0) this.family.goHome();
+    // a game that is loaded begins in his bed, in the morning
+    if (step === NIGHT && this.rest.lies) return useMissions.getState().advance();
+    this.rest.night = step === NIGHT ? () => useMissions.getState().advance() : null;
+    if (step > MEETING) this.family.goHome();
     this.showWay();
     this.sign(step);
   }
 
   protected during(step: number): void {
-    if (step === 0) this.family.stayIn();
+    if (step <= MEETING) this.family.stayIn();
     // he does his shopping first; whatever he has done before counts, too
     if (this.screen.view.part !== "walk") return;
     if ((step === SALON && groomed()) || (step === CLOTH && dressed()))
@@ -87,6 +99,7 @@ export class FreshMission extends MissionPlay {
   }
 
   protected end(): void {
+    this.rest.night = null;
     this.family.goHome();
     this.sign(null);
   }

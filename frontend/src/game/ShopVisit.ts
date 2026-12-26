@@ -7,9 +7,9 @@ import type { Story } from "./story";
 /** Shops with a menu. */
 export type ShopName = "salon" | "cloth" | "shoes" | "tea";
 /** The scenes of the third mission. */
-export type LandScene = "rahim" | "trunk" | "field" | "ghat" | "verdict";
+export type LandScene = "rahim" | "trunk" | "field" | "promise" | "ghat" | "verdict";
 /** Places where a mission goes on. */
-export type SceneName = "desk" | "mitu" | "letter" | "headman" | LandScene;
+export type SceneName = "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene;
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {
@@ -33,8 +33,6 @@ export interface VisitView {
 
 /** Something Shanto can say. used = he has tried it, and it did not help. */
 export interface Answer {
-  /** What he wants to do with it, in a word or two. */
-  way: string;
   text: string;
   used: boolean;
 }

@@ -192,7 +192,7 @@ export class MituScene extends ShopVisit {
     film.end();
     this.reset();
     this.bag.root.visible = false;
-    // beside the red signal: the next mission begins here, but only when he wants it
+    // beside the red signal, so that he does not stand in front of her door
     hero.root.position.set(AFTER[0], hero.ground(...AFTER), AFTER[1]);
     this.holdsCamera = false;
     game.setLens(50);

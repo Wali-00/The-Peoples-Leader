@@ -18,7 +18,7 @@ export class LetterAndMoney extends HeldSheet {
   private readonly envelope: THREE.Mesh;
 
   static async write(): Promise<LetterAndMoney> {
-    await document.fonts.load('700 40px "Hind Siliguri"', "ক");
+    await document.fonts.load('700 40px "Hind Siliguri"', "ক১");
     return new LetterAndMoney();
   }
 

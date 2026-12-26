@@ -62,7 +62,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const PACE = 1.3;
 
 /**
- * Mission খ, first step, a short film: Mitu has read the papers. She gives Shanto a
+ * Mission খ, second step, a short film: Mitu has read the papers. She gives Shanto a
  * letter to the headman and some money, and laughs about his long hair.
  */
 export class LetterScene extends ShopVisit {
@@ -118,7 +118,7 @@ export class LetterScene extends ShopVisit {
     hero.stand(0, null, false);
     yield* wait(0.5);
     this.holdsCamera = true;
-    screen.set({ film: true, card: "পরদিন সকালে" });
+    screen.set({ film: true });
     this.reset();
     this.place(hero, FROM, EAST);
     folk.comeOut(mitu);
@@ -127,9 +127,7 @@ export class LetterScene extends ShopVisit {
     walk(mitu, 0, 1);
     things.show("both");
     film.shoot([-48.7, 1.75, 27.1], [-48.8, 1.7, 26.95], [-51.3, 1.12, 25.9], 38, 3);
-    yield* wait(1.9);
-    screen.set({ card: null });
-    yield* wait(0.2);
+    yield* wait(0.3);
 
     // he comes along the lane
     this.goal = this.on(HERO);

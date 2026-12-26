@@ -11,18 +11,32 @@ export interface MissionProgress {
   step: number;
   /** The list of missions was shown to him at the beginning. */
   shown: boolean;
+  /** Which list of steps `step` belongs to; missing in old saves. */
+  plan?: number;
 }
 
+/** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
+const PLAN = 2;
+
 const KEY = "tpl.missions";
-const FRESH: MissionProgress = { now: 0, done: 0, step: 0, shown: false };
+const FRESH: MissionProgress = { now: 0, done: 0, step: 0, shown: false, plan: PLAN };
+
+/** Steps that were put in later move the ones behind them. */
+function movedStep({ now = 0, step = 0, plan = 1 }: Partial<MissionProgress>): number {
+  if (plan >= PLAN) return step;
+  if (now === 1 && step > 0) return step + 1;
+  if (now === 2 && step > 2) return step + 1;
+  return step;
+}
 
 /** What was saved may be older than the missions of today. */
 function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
-  const { now, step, shown } = { ...FRESH, ...saved };
+  const { now, shown } = { ...FRESH, ...saved };
+  const step = movedStep(saved);
   const done = Math.max(saved.done ?? now, now);
   const mission: Mission | undefined = MISSIONS[now];
   if (!mission) return { ...FRESH, shown };
-  return { now, done, step: step < mission.steps.length ? step : 0, shown };
+  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN };
 }
 
 function read(): MissionProgress {
@@ -54,7 +68,7 @@ interface MissionStore extends MissionProgress {
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
     const { now, done, step, shown } = get();
-    return { now, done, step, shown };
+    return { now, done, step, shown, plan: PLAN };
   };
   const change = (part: Partial<MissionStore>) => {
     set(part);

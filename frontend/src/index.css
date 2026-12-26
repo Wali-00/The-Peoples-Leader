@@ -2,6 +2,26 @@
 @import '@fontsource/hind-siliguri/600.css';
 @import '@fontsource/hind-siliguri/700.css';
 
+/* The ১ of Hind Siliguri is hard to read: the Bangla digits come from Noto Sans Bengali. */
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 400;
+  src: url('./fonts/bangla-digits-400.woff2') format('woff2');
+  unicode-range: U+09E6-09EF;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 600;
+  src: url('./fonts/bangla-digits-600.woff2') format('woff2');
+  unicode-range: U+09E6-09EF;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  font-weight: 700;
+  src: url('./fonts/bangla-digits-700.woff2') format('woff2');
+  unicode-range: U+09E6-09EF;
+}
+
 :root {
   --gold: #e8c46a;
   --gold-soft: #f3dc9e;

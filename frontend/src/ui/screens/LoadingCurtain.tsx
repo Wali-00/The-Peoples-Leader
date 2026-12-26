@@ -1,13 +1,5 @@
-import { useState } from "react";
 import { bangla } from "../../game/styles";
-
-const TIPS = [
-  "সত্যের পথে একা হাঁটলেও, শেষে মানুষ পাশে আসে।",
-  "প্রতিটি সিদ্ধান্ত জনগণের আস্থা বদলে দেয়।",
-  "M চাপলে পুরো গ্রামের ম্যাপ খোলে, সেখান থেকে রাস্তা বেছে নাও।",
-  "রাস্তায় নামার আগে গাড়ি দেখে নাও।",
-  "লাল চিহ্নের কাছে গেলে নতুন কাজ শুরু হয়।",
-];
+import { useGoodWord } from "./goodWords";
 
 interface Props {
   /** A picture in public/images. */
@@ -22,7 +14,7 @@ interface Props {
 
 /** Covers the screen while a new part of the game loads, and shows how far it is. */
 export function LoadingCurtain({ picture, title, text, progress, done }: Props) {
-  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  const word = useGoodWord();
   const url = `${import.meta.env.BASE_URL}images/${picture}`;
   return (
     <div className={done ? "curtain open" : "curtain"}>
@@ -36,7 +28,7 @@ export function LoadingCurtain({ picture, title, text, progress, done }: Props) 
         <div className="curtain-bar">
           <div style={{ transform: `scaleX(${progress})` }} />
         </div>
-        <i>{tip}</i>
+        <em key={word}>{word}</em>
       </div>
     </div>
   );

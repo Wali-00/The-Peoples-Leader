@@ -14,7 +14,7 @@ export class ProfessorPapers {
   /** village = the map of the village. */
   static async write(village: HTMLCanvasElement): Promise<ProfessorPapers> {
     await Promise.all(
-      [600, 700].map((bold) => document.fonts.load(`${bold} 40px "Hind Siliguri"`, "ক")),
+      [600, 700].map((bold) => document.fonts.load(`${bold} 40px "Hind Siliguri"`, "ক১")),
     );
     return new ProfessorPapers(village);
   }

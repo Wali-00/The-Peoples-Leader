@@ -41,12 +41,13 @@
   font-size: 16px;
   animation: pulse 2s infinite;
 }
-.loading-tip {
-  position: absolute;
-  bottom: 40px;
-  color: #888;
-  font-size: 15px;
-  font-style: italic;
+.loading-word {
+  margin-top: 18px;
+  padding: 0 24px;
+  color: var(--gold-soft);
+  font-size: clamp(18px, 1.7vw, 24px);
+  text-align: center;
+  animation: fade-in 0.8s ease-out;
 }
 @keyframes pulse {
   50% {
@@ -813,11 +814,14 @@
   transition: transform 0.5s ease-out;
   will-change: transform;
 }
-.curtain-words i {
+.curtain-words em {
   display: block;
-  margin-top: 14px;
-  font-size: 16px;
-  color: rgba(255, 255, 255, 0.72);
+  margin-top: 16px;
+  font-size: clamp(18px, 1.7vw, 24px);
+  font-style: normal;
+  color: var(--gold-soft);
+  text-shadow: 0 1px 8px #000;
+  animation: fade-in 0.8s ease-out;
 }
 .tutorial {
   position: fixed;
@@ -844,6 +848,19 @@
 }
 .tutorial b {
   color: var(--gold-soft);
+}
+.tutorial kbd {
+  display: inline-block;
+  min-width: 26px;
+  margin: 0 4px;
+  padding: 0 7px;
+  border: 1px solid var(--gold);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: #1d1810;
+  color: var(--gold);
+  font: 700 20px/1.35 "Hind Siliguri", sans-serif;
+  text-align: center;
 }
 
 /* The world is frozen: press this key */
@@ -1115,9 +1132,6 @@
   text-shadow: 0 1px 4px #000;
 }
 .answers button {
-  display: flex;
-  gap: 14px;
-  align-items: baseline;
   padding: 11px 18px;
   border: 1px solid rgba(232, 196, 106, 0.45);
   border-radius: 8px;
@@ -1125,7 +1139,7 @@
   color: #f3e6c8;
   font: inherit;
   font-size: 18px;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 .answers button:hover:not(:disabled),
@@ -1137,10 +1151,6 @@
   opacity: 0.4;
   text-decoration: line-through;
   cursor: default;
-}
-.answers b {
-  flex: 0 0 92px;
-  color: var(--gold-soft);
 }
 .deed-map {
   position: fixed;

@@ -16,13 +16,13 @@ const NEARER: Point = [80.84, -48.4];
 
 /** What Shanto can say to somebody who is afraid; only one thing helps. */
 const ANSWERS: Omit<Answer, "used">[] = [
-  { way: "টাকা দাও", text: "কিছু টাকা রাখেন চাচা, তারপর বলেন।" },
-  { way: "সাহস দাও", text: SAYS.beside.text },
-  { way: "চাপ দাও", text: "না বললে আপনিও দোষী হবেন।" },
+  { text: "কিছু টাকা রাখেন চাচা, তারপর বলেন।" },
+  { text: SAYS.beside.text },
+  { text: "না বললে আপনিও দোষী হবেন।" },
 ];
 const RIGHT = 1;
 
-/** Mission গ, fourth step: the boatman has seen everything, but he is afraid to tell it. */
+/** Mission গ, fifth step: the boatman has seen everything, but he is afraid to tell it. */
 export class BoatmanScene extends FilmScene {
   readonly name = "ghat";
   private readonly majhi: Character;

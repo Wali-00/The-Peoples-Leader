@@ -3,6 +3,7 @@ import { Preloader } from "../../engine/Preloader";
 import type { CharacterId } from "../../engine/AssetLoader";
 import { AudioManager } from "../../audio/AudioManager";
 import { useUi } from "../uiStore";
+import { useGoodWord } from "./goodWords";
 
 const FILES = [
   "images/sangshad.jpg",
@@ -52,17 +53,11 @@ const CHARACTERS: CharacterId[] = [
   "goon6",
 ];
 
-const TIPS = [
-  "সত্যের পথে একা হাঁটলেও, শেষে মানুষ পাশে আসে।",
-  "প্রতিটি সিদ্ধান্ত জনগণের আস্থা বদলে দেয়।",
-  "Esc চাপলে খেলা থামবে, সেখান থেকে সেভ করা যাবে।",
-];
-
 export function LoadingScreen() {
   const goTo = useUi((s) => s.goTo);
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
-  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  const word = useGoodWord();
 
   useEffect(() => {
     new Preloader(FILES, CHARACTERS)
@@ -99,7 +94,9 @@ export function LoadingScreen() {
           ? "শুরু করতে ক্লিক করুন বা যেকোনো কী চাপুন"
           : `লোড হচ্ছে... ${Math.round(progress * 100)}%`}
       </div>
-      <div className="loading-tip">{tip}</div>
+      <div className="loading-word" key={word}>
+        {word}
+      </div>
     </div>
   );
 }

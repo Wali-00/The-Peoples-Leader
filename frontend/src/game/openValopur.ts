@@ -127,7 +127,7 @@ export async function openValopur(
     tea: new TeaVisit(game, hero, screen),
   };
   const papers = new PapersMission(game, hero, folk, family, things, screen);
-  const fresh = new FreshMission(game, hero, folk, family, letter, screen, shops);
+  const fresh = new FreshMission(game, hero, folk, family, letter, screen, rest, shops);
   const field = new LandMission(game, hero, folk, world, landThings, screen);
   const missions = { papers, fresh, land: field };
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);

@@ -47,6 +47,42 @@ export const SAYS = {
     text: "এই তো, পুরোনো খুঁটির গোড়া! দলিলের সাথে মিলে গেছে।",
     length: 3.97,
   },
+  // back at Rahim's house, with the news
+  found: {
+    file: "land-found.mp3",
+    shapes: "landFound",
+    name: NAMES.shanto,
+    text: "চাচা, পুরোনো তিনটা খুঁটির গোড়াই পেয়েছি। দলিলের সাথে সব মিলে গেছে।",
+    length: 5.15,
+  },
+  again: {
+    file: "land-again.mp3",
+    shapes: "landAgain",
+    name: NAMES.farmer,
+    text: "সত্যি বাবা? কিন্তু সর্দারের লোকেরা তো আবার আসবে।",
+    length: 3.92,
+  },
+  promise: {
+    file: "land-promise.mp3",
+    shapes: "landPromise",
+    name: NAMES.shanto,
+    text: "ভয় পাবেন না চাচা। আপনার জমি আপনারই থাকবে, আমি কথা দিলাম।",
+    length: 4.57,
+  },
+  boatman: {
+    file: "land-boatman.mp3",
+    shapes: "landBoatman",
+    name: NAMES.farmer,
+    text: "ঘাটের মাঝি রাতে নৌকায় থাকে। সে হয়তো কিছু দেখেছে।",
+    length: 4.39,
+  },
+  go: {
+    file: "land-go.mp3",
+    shapes: "landGo",
+    name: NAMES.shanto,
+    text: "তাহলে আমি এখনই মাঝি চাচার কাছে যাচ্ছি।",
+    length: 2.66,
+  },
   // at the landing place of the boats
   night: {
     file: "land-night.mp3",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { Game } from "../../engine/Game";
 import type { Cycling } from "../../game/Cycling";
 import type { VillageLife } from "../../game/VillageLife";
+import { WayFinder, lengthOf } from "../../game/WayFinder";
 import { useGuide } from "../../game/guideStore";
 import { stepOf, useMissions } from "../../game/missionStore";
 import { MISSIONS } from "../../game/missions/missions";
@@ -10,7 +11,6 @@ import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import { SCALE, drawMap, onMap } from "../../world/valopur/mapPicture";
 import { LANDMARKS } from "../../world/valopur/places";
 import { type Point, SHEET } from "../../world/valopur/plan";
-import { findWay, lengthOf } from "../../world/valopur/roads";
 import { useUi } from "../uiStore";
 
 /** Diameter on the screen, and pixels for one metre there. */
@@ -51,6 +51,7 @@ export function MiniMap({ game, world, life, open, onOpen }: Props) {
   const label = useRef<HTMLDivElement>(null);
   const target = useGuide((s) => s.target);
   const picture = useMemo(() => drawMap(world.mapParts()), [world]);
+  const ways = useMemo(() => new WayFinder(world, game.world), [world, game]);
 
   useEffect(() => {
     const canvas = round.current!;
@@ -71,7 +72,7 @@ export function MiniMap({ game, world, life, open, onOpen }: Props) {
       const moved = Math.hypot(x - from[0], z - from[1]) > 1;
       if (target && wayAge > 900 && moved) {
         from = [x, z];
-        way = findWay(from, target.at);
+        way = ways.find(from, target.at);
         wayAge = 0;
         const metres = lengthOf(way);
         if (Math.hypot(target.at[0] - x, target.at[1] - z) < ARRIVED) {
@@ -87,7 +88,7 @@ export function MiniMap({ game, world, life, open, onOpen }: Props) {
     };
     request = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(request);
-  }, [game, life, picture, target]);
+  }, [game, life, picture, target, ways]);
 
   return (
     <>
@@ -101,6 +102,7 @@ export function MiniMap({ game, world, life, open, onOpen }: Props) {
           game={game}
           cycling={life.cycling}
           picture={picture}
+          ways={ways}
           onClose={() => onOpen(false)}
         />
       )}
@@ -252,11 +254,13 @@ function BigMap({
   game,
   cycling,
   picture,
+  ways,
   onClose,
 }: {
   game: Game;
   cycling: Cycling;
   picture: HTMLCanvasElement;
+  ways: WayFinder;
   onClose: () => void;
 }) {
   const sheet = useRef<HTMLCanvasElement>(null);
@@ -279,7 +283,7 @@ function BigMap({
         c.strokeStyle = color;
         c.lineWidth = wide;
         c.beginPath();
-        findWay(from, target.at).forEach(([x, z], i) =>
+        ways.find(from, target.at).forEach(([x, z], i) =>
           i ? c.lineTo(...onMap(x, z)) : c.moveTo(...onMap(x, z)),
         );
         c.stroke();
@@ -301,7 +305,7 @@ function BigMap({
     c.stroke();
     c.fill();
     c.restore();
-  }, [game, picture, target]);
+  }, [game, picture, target, ways]);
 
   const wide = SHEET[2] - SHEET[0];
   const high = SHEET[3] - SHEET[1];

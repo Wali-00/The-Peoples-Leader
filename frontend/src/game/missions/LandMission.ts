@@ -10,6 +10,7 @@ import type { Townsfolk } from "../Townsfolk";
 import { BoatmanScene } from "./BoatmanScene";
 import { FieldScene } from "./FieldScene";
 import { MissionPlay } from "./MissionPlay";
+import { PromiseScene } from "./PromiseScene";
 import { RahimScene } from "./RahimScene";
 import { TrunkScene } from "./TrunkScene";
 import { VerdictScene } from "./VerdictScene";
@@ -88,13 +89,14 @@ export class LandMission extends MissionPlay {
     folk.hide(court.goon);
     this.trunkScene = new TrunkScene(game, hero, screen, mark(DEED_STEP), letter, trunk);
     this.field = new FieldScene(game, hero, screen, mark(FIELD_STEP), letter, boundary, world);
-    this.boatmanScene = new BoatmanScene(game, hero, screen, mark(3), letter, folk, majhi);
+    this.boatmanScene = new BoatmanScene(game, hero, screen, mark(4), letter, folk, majhi);
     this.parts = [
       new RahimScene(game, hero, screen, mark(0), letter, folk, rahim),
       this.trunkScene,
       this.field,
+      new PromiseScene(game, hero, screen, mark(3), letter, folk, rahim),
       this.boatmanScene,
-      new VerdictScene(game, hero, screen, mark(4), letter, folk, court, deed),
+      new VerdictScene(game, hero, screen, mark(5), letter, folk, court, deed),
     ];
     this.end();
   }
