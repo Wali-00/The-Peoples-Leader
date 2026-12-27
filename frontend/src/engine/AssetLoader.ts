@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { mergeSkin, shareSkeleton } from "./mergeSkin";
+import { OWN_FACES, giveOwnFace } from "./ownFaces";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
@@ -168,22 +169,29 @@ export class AssetLoader {
 
   private constructor() {}
 
-  /** Returns a fresh copy of a character, safe to use many times in one scene. */
-  async loadCharacter(id: CharacterId): Promise<THREE.Object3D> {
+  /** The model as it was made; every file is downloaded only once. */
+  private original(id: CharacterId): Promise<GLTF> {
     let gltf = this.models.get(id);
     if (!gltf) {
       gltf = this.gltfLoader
         .loadAsync(`${this.base}models/characters/${id}.glb`)
-        .then((loaded) => {
+        .then(async (loaded) => {
           correctColors(id, loaded.scene);
+          const face = OWN_FACES[id];
+          if (face) giveOwnFace(loaded.scene, face, (await this.original(face.skin.of)).scene);
           // the villagers are many, so they have to be cheap
           if (id.startsWith("extras/")) mergeSkin(loaded.scene);
           return loaded;
         });
       this.models.set(id, gltf);
     }
+    return gltf;
+  }
+
+  /** Returns a fresh copy of a character, safe to use many times in one scene. */
+  async loadCharacter(id: CharacterId): Promise<THREE.Object3D> {
     // SkeletonUtils.clone copies the bones too, so two characters never share a skeleton.
-    const copy = SkeletonUtils.clone((await gltf).scene);
+    const copy = SkeletonUtils.clone((await this.original(id)).scene);
     shareSkeleton(copy);
     return copy;
   }

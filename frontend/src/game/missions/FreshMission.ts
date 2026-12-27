@@ -80,7 +80,8 @@ export class FreshMission extends MissionPlay {
   protected begin(step: number): void {
     // a game that is loaded begins in his bed, in the morning
     if (step === NIGHT && this.rest.lies) return useMissions.getState().advance();
-    this.rest.night = step === NIGHT ? () => useMissions.getState().advance() : null;
+    this.rest.night =
+      step === NIGHT ? { card: "পরদিন সকালে", pass: () => useMissions.getState().advance() } : null;
     if (step > MEETING) this.family.goHome();
     this.showWay();
     this.sign(step);

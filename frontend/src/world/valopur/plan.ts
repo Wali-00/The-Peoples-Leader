@@ -210,6 +210,13 @@ export const FIELDS: Field[] = [
   ...parcels([-111, 11, -82, 34], 3, 2, "grm"),
 ];
 
+/**
+ * A field behind the school that nobody works on: at night people sit there who do not
+ * want to be seen. Its earth is trampled, and there are ashes in the middle.
+ */
+export const DEN: Rect = [2.3, -101.6, 15.7, -90.5];
+export const DEN_FIRE: Point = [8.6, -95.2];
+
 /** Height of the surface of pond, canal and river. */
 export const WATER = -1.2;
 const DEEP = -3.3;

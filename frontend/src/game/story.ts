@@ -32,6 +32,8 @@ export interface Director {
    * circles round this point.
    */
   readonly looksAt?: THREE.Vector3 | null;
+  /** A film or a visit to a shop runs. */
+  readonly shows?: boolean;
   /** Before anybody moves. dt = real seconds. */
   update(dt: number): void;
   /** After everybody moved: faces, looks and the camera. */

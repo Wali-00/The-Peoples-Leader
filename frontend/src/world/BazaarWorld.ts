@@ -9,6 +9,7 @@ import {
   createTreeLine,
 } from "./Scenery";
 import { Kit, type Look } from "./bazaar/Kit";
+import { type Bulb, Halos } from "./bazaar/Halos";
 import { type Lamp, LampLight } from "./bazaar/LampLight";
 import { buildShops } from "./bazaar/shops";
 import { motorbike } from "./bazaar/vehicles";
@@ -78,7 +79,7 @@ export class BazaarWorld {
   private readonly textures: THREE.Texture[];
   private readonly environment: THREE.Texture;
   private readonly sky: THREE.Mesh;
-  private readonly halo = BazaarWorld.haloPicture();
+  readonly halos = new Halos();
 
   static async create(renderer: THREE.WebGLRenderer): Promise<BazaarWorld> {
     const loader = new THREE.TextureLoader();
@@ -112,7 +113,8 @@ export class BazaarWorld {
     for (const l of lamps)
       if (l.at.x > 0 && l.at.x < 7 && Math.abs(l.at.z) < 2.6)
         l.light.multiplyScalar(0.62);
-    this.lampLight = new LampLight(lamps, screens);
+    this.lampLight = new LampLight([{ lamps, screens }]);
+    this.lampLight.switch(true);
 
     const goods = kit.build(this.materials);
     for (const mesh of goods.children as THREE.Mesh[]) {
@@ -153,7 +155,7 @@ export class BazaarWorld {
     const moon = new THREE.DirectionalLight("#93b2ff", 1.15);
     moon.position.set(-40, 70, -60);
     this.root.add(
-      this.glow(bulbs),
+      this.halos.around(bulbs),
       new THREE.HemisphereLight("#5873b8", "#1c1a18", 1.0),
       moon,
     );
@@ -508,7 +510,7 @@ export class BazaarWorld {
   private streetPoles(
     kit: Kit,
     lamps: Lamp[],
-    bulbs: { at: THREE.Vector3; color: THREE.Color; size: number }[],
+    bulbs: Bulb[],
   ): void {
     const poles = new Map<number, number[]>([
       [1, []],
@@ -608,69 +610,6 @@ export class BazaarWorld {
     kit.base.identity();
   }
 
-  /** Soft light around every lamp, as a camera sees it at night. */
-  private glow(
-    bulbs: { at: THREE.Vector3; color: THREE.Color; size: number }[],
-  ): THREE.Group {
-    const group = new THREE.Group();
-    const sizes = new Map<number, typeof bulbs>();
-    for (const b of bulbs) sizes.set(b.size, [...(sizes.get(b.size) ?? []), b]);
-    for (const [size, list] of sizes) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute(
-        "position",
-        new THREE.Float32BufferAttribute(
-          list.flatMap((b) => b.at.toArray()),
-          3,
-        ),
-      );
-      g.setAttribute(
-        "color",
-        new THREE.Float32BufferAttribute(
-          list.flatMap((b) => b.color.toArray()),
-          3,
-        ),
-      );
-      const points = new THREE.Points(
-        g,
-        this.haloMaterial(size, size > 4 ? 0.6 : 0.42),
-      );
-      points.material.vertexColors = true;
-      points.frustumCulled = false;
-      group.add(points);
-    }
-    return group;
-  }
-
-  haloMaterial(size: number, opacity: number): THREE.PointsMaterial {
-    return new THREE.PointsMaterial({
-      map: this.halo,
-      size,
-      opacity,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-    });
-  }
-
-  private static haloPicture(): THREE.CanvasTexture {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
-    const ink = canvas.getContext("2d")!;
-    const g = ink.createRadialGradient(64, 64, 0, 64, 64, 64);
-    for (let i = 0; i <= 16; i++) {
-      const d = i / 16;
-      const a = (1 / (1 + (d * 7) ** 2) - 0.02) * (1 - d ** 3);
-      g.addColorStop(d, `rgba(255,255,255,${Math.max(0, a)})`);
-    }
-    ink.fillStyle = "#000";
-    ink.fillRect(0, 0, 128, 128);
-    ink.fillStyle = g;
-    ink.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(canvas);
-  }
-
   /** Deep blue night with stars and a warm haze over the bazaar. */
   private static nightSky(): THREE.Mesh {
     const sky = new THREE.Mesh(
@@ -745,7 +684,7 @@ export class BazaarWorld {
       for (const m of [mesh.material].flat()) m.dispose();
     });
     for (const t of this.textures) t.dispose();
-    this.halo.dispose();
+    this.halos.dispose();
     this.environment.dispose();
     this.lampLight.dispose();
   }

@@ -25,6 +25,8 @@ export interface Site {
   roof: string;
   /** The same model with other colours: a tint for its tin and its walls. */
   tint?: { tin?: string; plaster?: string };
+  /** At night somebody is still awake here and the lamps burn. */
+  awake?: boolean;
 }
 
 const HUT = "#c9a58c";
@@ -32,38 +34,38 @@ const MUD = "#b5765a";
 const STRAW = "#d8bd7c";
 
 export const SITES: Site[] = [
-  { model: "mosque", at: [10.7, 62.5], roof: "#3f9a6b" },
-  { model: "temple", at: [48, -58], roof: "#d8662a" },
-  { model: "health", at: [-64, -14], roof: "#e6ebe2" },
+  { model: "mosque", at: [10.7, 62.5], roof: "#3f9a6b", awake: true },
+  { model: "temple", at: [48, -58], roof: "#d8662a", awake: true },
+  { model: "health", at: [-64, -14], roof: "#e6ebe2", awake: true },
   { model: "parishad", at: [36, -37.4], roof: "#3f7fc0" },
   { model: "school", at: [-2, -79.6], roof: "#e9cf86" },
   { model: "school2", at: [-24.2, -57.5], roof: "#d9b9a4" },
   { model: "minar", at: [8.6, -35.6], turns: 2, roof: "#d85a48" },
-  { model: "home", at: [-8, 42], roof: "#c4695a" },
+  { model: "home", at: [-8, 42], roof: "#c4695a", awake: true },
   // kitchen and cowshed of Shanto's home
   { model: "mud", at: [-17, 54], turns: 1, roof: MUD },
   { model: "hut", at: [1, 53.5], turns: 3, roof: HUT },
   // Mitu's home at the lane behind the bazaar, and the brick house of the headman
-  { model: "mitu", at: [-44.5, 25.8], turns: 3, roof: "#4f8f6d" },
-  { model: "dalan", at: [3.6, 28.6], turns: 1, roof: "#d9b25e" },
+  { model: "mitu", at: [-44.5, 25.8], turns: 3, roof: "#4f8f6d", awake: true },
+  { model: "dalan", at: [3.6, 28.6], turns: 1, roof: "#d9b25e", awake: true },
   // the western hamlet
-  { model: "hut", at: [-100.5, -60.5], turns: 1, roof: HUT },
+  { model: "hut", at: [-100.5, -60.5], turns: 1, roof: HUT, awake: true },
   { model: "mud", at: [-100.5, -49.2], turns: 1, roof: MUD },
-  { model: "hut", at: [-78, -62], roof: HUT },
-  { model: "mud", at: [-66, -62], roof: MUD },
+  { model: "hut", at: [-78, -62], roof: HUT, awake: true },
+  { model: "mud", at: [-66, -62], roof: MUD, awake: true },
   { model: "hut", at: [-72, -47.4], turns: 2, roof: HUT },
   { model: "hut", at: [-89, -61.5], roof: "#8fb0a0", tint: { tin: "#a9cbb4" } },
   // the southern hamlet
-  { model: "mud", at: [-40, 38.6], roof: MUD },
-  { model: "hut", at: [-74.4, 38], turns: 1, roof: HUT },
+  { model: "mud", at: [-40, 38.6], roof: MUD, awake: true },
+  { model: "hut", at: [-74.4, 38], turns: 1, roof: HUT, awake: true },
   { model: "mud", at: [-94, 41.6], roof: MUD },
-  { model: "hut", at: [-64, 68], turns: 2, roof: HUT },
+  { model: "hut", at: [-64, 68], turns: 2, roof: HUT, awake: true },
   { model: "mud", at: [-29, 70], turns: 2, roof: MUD },
   { model: "khor", at: [-98.5, 62.5], turns: 2, roof: STRAW },
   { model: "hut", at: [-46.5, 62.6], turns: 2, roof: "#d8a07c", tint: { tin: "#ffc79c" } },
   // beyond the bridge, and the fishermen at the river
-  { model: "hut", at: [112, 17.6], roof: HUT },
-  { model: "hut", at: [48, -87], roof: HUT },
+  { model: "hut", at: [112, 17.6], roof: HUT, awake: true },
+  { model: "hut", at: [48, -87], roof: HUT, awake: true },
   { model: "mud", at: [50, -107], roof: MUD },
   { model: "khor", at: [129.5, 23], roof: STRAW },
   // Rahim lives beside his fields

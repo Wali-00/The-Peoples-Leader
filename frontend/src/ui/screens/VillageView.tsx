@@ -12,6 +12,7 @@ import { AnswerMenu } from "./AnswerMenu";
 import { ClothMenu } from "./ClothMenu";
 import { DeskPointer } from "./DeskPointer";
 import { HealthBar } from "./HealthBar";
+import { MenuButton } from "./MenuButton";
 import { LoadingCurtain } from "./LoadingCurtain";
 import { MiniMap } from "./MiniMap";
 import { MissionBadge } from "./MissionBadge";
@@ -25,8 +26,8 @@ import { TeaMenu } from "./TeaMenu";
 
 /** About so many files make the village. */
 const FILES = 500;
-/** The name of a key in a hint: it is drawn as a key. */
-const KEY_NAME = /\b([A-Z])\b/;
+/** The name of a key in a hint, a letter or a number: it is drawn as a key. */
+const KEY_NAME = /\b([A-Z]|[1-5])\b/;
 
 interface Village {
   game: Game;
@@ -44,12 +45,15 @@ export function VillageView() {
   const [view, setView] = useState<VisitView | null>(null);
   /** The cursor is hidden and the mouse turns the camera. */
   const [locked, setLocked] = useState(false);
+  /** Shanto's life, and whether he has just lost a fight. */
+  const [life, setLife] = useState({ value: 100, max: 100 });
+  const [dead, setDead] = useState(false);
   const { paused, toast } = useUi();
   /** The list of all missions. */
   const list = useMissions((s) => s.open);
   const busy = view !== null && view.part !== "walk";
   /** He walks about, and nothing on the screen needs the cursor. */
-  const walks = village !== null && !busy && !paused && !map && !list;
+  const walks = village !== null && !busy && !paused && !map && !list && !dead;
   const walksRef = useRef(walks);
 
   useEffect(() => {
@@ -58,6 +62,7 @@ export function VillageView() {
     gameRef.current = game;
     game.input.mayLock = () => walksRef.current;
     game.onGraphicsLost = () => useUi.getState().rebuild();
+    game.onPlayerDeath = () => setDead(true);
     let life: VillageLife | null = null;
     const loading = new LoadProgress(FILES, setProgress);
     // React opens and closes every screen once on trial (StrictMode); do not load for that
@@ -67,6 +72,7 @@ export function VillageView() {
           loading.stop();
           if (gameRef.current !== game) return opened.life.dispose();
           life = opened.life;
+          game.hero!.health.subscribe((value, max) => setLife({ value, max }));
           game.start();
           setVillage({ game, ...opened });
         })
@@ -97,9 +103,9 @@ export function VillageView() {
   const busyRef = useRef(busy);
   const mapRef = useRef(map);
   useEffect(() => {
-    busyRef.current = busy;
+    busyRef.current = busy || dead;
     mapRef.current = map;
-  }, [busy, map]);
+  }, [busy, map, dead]);
 
   useEffect(() => {
     walksRef.current = walks;
@@ -137,7 +143,8 @@ export function VillageView() {
       if (locked && !walksRef.current) return document.exitPointerLock();
       const ui = useUi.getState();
       const director = gameRef.current?.director;
-      const free = director && (!director.holdsHero || director.looksAt);
+      // not when a film has just begun: this page hears of that a moment later than the mouse
+      const free = director && !director.shows && (!director.holdsHero || director.looksAt);
       const reading = mapRef.current || useMissions.getState().open;
       // while he falls asleep or is in a film, the game itself has let the mouse go
       const lost = !locked && walksRef.current;
@@ -171,12 +178,17 @@ export function VillageView() {
     useUi.getState().setPaused(false);
   };
 
+  const tryAgain = () => {
+    village?.life.night.tryAgain();
+    setDead(false);
+  };
+
   return (
     <>
       <div ref={mountRef} className="game-canvas" />
       {!paused && !view?.film && (
         <>
-          <HealthBar name="শান্ত" value={100} max={100} />
+          <HealthBar name="শান্ত" {...life} />
           <MoneyBadge />
         </>
       )}
@@ -216,9 +228,11 @@ export function VillageView() {
           {view.shop === "tea" && <TeaMenu visit={village.life.tea} />}
         </div>
       )}
-      {village && !busy && !paused && (
+      {village && (
+        <MissionBadge shown={!busy && !paused && !dead} onOpen={() => openList(true)} />
+      )}
+      {village && !busy && !paused && !dead && (
         <>
-          <MissionBadge onOpen={() => openList(true)} />
           <MiniMap {...village} open={map} onOpen={openMap} />
           <MissionDone />
         </>
@@ -227,6 +241,14 @@ export function VillageView() {
         <div className="mouse-hint">চারদিকে দেখতে একবার ক্লিক করো</div>
       )}
       {village && list && !paused && <MissionPanel onClose={() => openList(false)} />}
+      {dead && (
+        <div className="death-screen">
+          <h1>শান্ত হেরে গেছে</h1>
+          <p>ওরা চারজন, জোরে মারে। আগে ব্লক করো, তারপর সুযোগ বুঝে লাথি মারো।</p>
+          <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={tryAgain} />
+        </div>
+      )}
+      {view?.records && <div className="video-picture">REC</div>}
       <div className={view?.film ? "film-bars on" : "film-bars"} />
       {view?.line && (
         <div className="cinematic-line game-line">

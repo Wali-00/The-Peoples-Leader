@@ -19,6 +19,7 @@ import { type TreeMaps, createTrees } from "./Trees";
 import { sunThrough } from "./sunThrough";
 import {
   type Crop,
+  DEN,
   FIELDS,
   LIMIT,
   ROAD_Z,
@@ -91,6 +92,8 @@ export class Greenery {
   /** Everything large: it throws far shadows and is mirrored by the water. */
   readonly trees = new THREE.Group();
   readonly meadow: Meadow;
+  /** The flowers of the mustard, which are too bright for a night. */
+  private readonly mustard: THREE.MeshStandardMaterial;
   private readonly trunks: [x: number, z: number, radius: number][] = [];
 
   constructor(maps: PlantMaps, paint: LandPaint, sight: Sight) {
@@ -103,8 +106,9 @@ export class Greenery {
       createBananas(maps.banana, spots.bananas, landHeight),
       createBamboos(maps.leaves, spots.bamboos),
     );
+    this.mustard = plantMaterial(maps.mustard, 0.15, 0.32, REACH);
     const small = [
-      Greenery.crops(maps),
+      Greenery.crops(maps, this.mustard),
       scatterGrass(
         maps.tuft,
         Greenery.tufts(paint),
@@ -180,7 +184,12 @@ export class Greenery {
     }
   }
 
-  private static crops(maps: PlantMaps): THREE.Group {
+  /** The moon takes the colour out of the yellow fields. */
+  setNight(on: boolean): void {
+    this.mustard.color.set(on ? "#4d6a9c" : "#ffffff");
+  }
+
+  private static crops(maps: PlantMaps, mustard: THREE.MeshStandardMaterial): THREE.Group {
     const r = seededRandom(11);
     const lists = { rice: [], mustard: [], tuft: [] } as Record<
       CropLook["picture"],
@@ -199,6 +208,7 @@ export class Greenery {
           const pz = z + (r() - 0.5) * step * 0.8;
           const patch = noise(px * 0.12, pz * 0.12);
           const size = look.height * (0.85 + patch * 0.2 + r() * 0.2);
+          if (px > DEN[0] && px < DEN[2] && pz > DEN[1] && pz < DEN[3]) continue;
           lists[look.picture].push({
             x: px,
             y: -0.03,
@@ -220,7 +230,9 @@ export class Greenery {
         ...plantPatches(
           lists[name],
           cards,
-          plantMaterial(maps[name], name === "tuft" ? 0.09 : 0.15, 0.32, REACH),
+          name === "mustard"
+            ? mustard
+            : plantMaterial(maps[name], name === "tuft" ? 0.09 : 0.15, 0.32, REACH),
           16,
         ).children,
       );

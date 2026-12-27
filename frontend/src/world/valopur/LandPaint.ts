@@ -31,8 +31,9 @@ const CROPS: Record<Crop, string> = {
 export class LandPaint {
   readonly ground: THREE.CanvasTexture;
   readonly crops: THREE.CanvasTexture;
-  private readonly pixels: Uint8ClampedArray;
+  private pixels: Uint8ClampedArray;
   private readonly width = Math.round(WIDE * FINE);
+  private readonly ink: CanvasRenderingContext2D;
 
   /** roofs = places under a roof; the light there is dim. */
   constructor(roofs: { rect: Rect; dark: number }[]) {
@@ -74,13 +75,9 @@ export class LandPaint {
         fill(sharp, rect);
       }
     });
+    this.ink = ink;
     this.ground = this.texture(ink);
-    this.pixels = ink.getImageData(
-      0,
-      0,
-      ink.canvas.width,
-      ink.canvas.height,
-    ).data;
+    this.pixels = this.read();
 
     const color = this.sheet(FINE / 2, "#6c8440");
     for (const { rect, crop } of FIELDS) {
@@ -89,6 +86,35 @@ export class LandPaint {
     }
     this.crops = this.texture(color);
     this.crops.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  /** Turns a field into trampled earth with soft, uneven edges. */
+  trample([x0, z0, x1, z1]: Rect): void {
+    const { ink } = this;
+    ink.fillStyle = "#000000";
+    fill(ink, [x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2]);
+    ink.save();
+    ink.filter = `blur(${FINE * 0.6}px)`;
+    ink.fillStyle = "#e00000";
+    ink.beginPath();
+    const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const uneven = 0.92 + Math.sin(a * 3 + 1) * 0.05 + Math.sin(a * 7) * 0.03;
+      ink.lineTo(
+        x + Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7 * ((x1 - x0) / 2) * uneven,
+        z + Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.7 * ((z1 - z0) / 2) * uneven,
+      );
+    }
+    ink.fill();
+    ink.restore();
+    this.ground.needsUpdate = true;
+    this.pixels = this.read();
+  }
+
+  private read(): Uint8ClampedArray {
+    const { canvas } = this.ink;
+    return this.ink.getImageData(0, 0, canvas.width, canvas.height).data;
   }
 
   /** An empty picture on which one draws in metres. */

@@ -259,6 +259,12 @@ export class Traffic {
     });
   }
 
+  /** Everybody has driven home; with the next update the first ones come back. */
+  stop(): void {
+    for (const ride of this.rides) this.leave(ride);
+    this.hum();
+  }
+
   private leave(ride: Ride): void {
     ride.away = ride.plan.pause * (0.6 + Math.random() * 0.9);
     ride.root.visible = false;

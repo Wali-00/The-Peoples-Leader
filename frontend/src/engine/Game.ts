@@ -57,6 +57,8 @@ export class Game {
   private readonly characters: Character[] = [];
   private player: Player | null = null;
   private readonly enemies: Enemy[] = [];
+  /** Nobody falls onto these points, e.g. into a fire. */
+  hazards: THREE.Vector3[] = [];
   /** Tells the story: lessons and small scenes. */
   director: Director | null = null;
   /** Called once when Shanto's life reaches 0. */
@@ -232,13 +234,19 @@ export class Game {
     enemy: Enemy,
     position: THREE.Vector3,
     rotY: number,
+    more: ClipName[] = [],
   ): Promise<void> {
-    await enemy.loadAll();
+    await enemy.loadAll(more);
     this.stand(enemy);
     enemy.setSpawn(position, rotY);
     this.addFighter(enemy);
     this.enemies.push(enemy);
     enemy.setOrders("watch");
+  }
+
+  /** Those who are here now. */
+  private get present(): Enemy[] {
+    return this.enemies.filter((e) => !e.resting);
   }
 
   /** Lets a character feel the ground of this place. */
@@ -296,7 +304,7 @@ export class Game {
 
   /** Everybody lying on the ground, as points from head to feet. */
   fallenBodies(): THREE.Vector3[] {
-    return this.enemies.filter((e) => e.isDead).flatMap((e) => e.bodyPoints());
+    return this.present.filter((e) => e.isDead).flatMap((e) => e.bodyPoints());
   }
 
   /**
@@ -314,6 +322,17 @@ export class Game {
     drawEverything(this.renderer, this.scene, this.camera, this.canvas);
     show(1);
     await nextPicture();
+  }
+
+  /**
+   * Somebody has come later, behind a black picture: his shaders, pictures and shapes
+   * are made ready, too.
+   */
+  async welcome(): Promise<void> {
+    await this.makeShaders();
+    await uploadPictures(this.renderer, this.scene, () => {});
+    if (this.disposed) return;
+    drawEverything(this.renderer, this.scene, this.camera, this.canvas);
   }
 
   /**
@@ -385,10 +404,10 @@ export class Game {
           this.input,
           this.cameraRig,
           this.world,
-          this.enemies.filter((e) => e.isInFight),
+          this.present.filter((e) => e.isInFight),
         );
       }
-      for (const e of this.enemies) e.think(dt, player, this.world);
+      for (const e of this.present) e.think(dt, player, this.world);
       this.keepApart();
       this.updateFight(dt);
     }
@@ -432,7 +451,7 @@ export class Game {
   /** Runs every fighter's timers and checks which punches land. */
   private updateFight(dt: number): void {
     const player = this.player!;
-    const inFight = this.enemies.filter((e) => e.isInFight || e.isDead);
+    const inFight = this.present.filter((e) => e.isInFight || e.isDead);
     const fighters: Fighter[] = [player, ...inFight];
     for (const attacker of fighters) {
       const attack = attacker.combatUpdate(dt);
@@ -469,20 +488,23 @@ export class Game {
 
   /** A dying man falls into free space, not through somebody. */
   private chooseFall(victim: Fighter, attacker: Fighter): void {
-    const others = [this.player!, ...this.enemies].filter((f) => f !== victim);
+    const others = [this.player!, ...this.present].filter((f) => f !== victim);
     victim.fallFacing(
       fallFacing(
         victim.root.position,
         attacker.root.position,
         victim.fall,
-        others.flatMap((f) => (f.isDead ? f.landingPoints() : [f.root.position])),
+        [
+          ...others.flatMap((f) => (f.isDead ? f.landingPoints() : [f.root.position])),
+          ...this.hazards,
+        ],
       ),
     );
   }
 
   /** Fighters standing on each other get pushed apart, and nobody walks through a body. */
   private keepApart(): void {
-    const all: Fighter[] = [this.player!, ...this.enemies].filter(
+    const all: Fighter[] = [this.player!, ...this.present].filter(
       (f) => !f.isDead,
     );
     const minDist = 0.75;

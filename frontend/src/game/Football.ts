@@ -100,6 +100,12 @@ export class Football {
     return match;
   }
 
+  /** At night nobody plays, and the ball is at home. */
+  setPlaying(on: boolean): void {
+    this.ball.visible = on;
+    if (!on) AudioManager.get().playNearby(NOISE, 0);
+  }
+
   /** hero = where Shanto is, or null while he is busy elsewhere. */
   update(dt: number, hero: THREE.Vector3 | null): void {
     const { ball } = this;

@@ -29,6 +29,17 @@ export abstract class AirRoom {
   /** Somebody stands here and shades the floor. */
   abstract shade(at: THREE.Vector3, p: THREE.Vector3, size: number): void;
   abstract clearShades(): void;
+  /** 0 outside or on the veranda, 1 well inside a closed room. */
+  abstract deep(at: THREE.Vector3, p: THREE.Vector3): number;
+
+  /**
+   * The light was worked out for the day. At night it is multiplied by these colours:
+   * the first one outside, the second one inside.
+   */
+  readonly tone = {
+    out: { value: new THREE.Color("#fff") },
+    in: { value: new THREE.Color("#fff") },
+  };
 }
 
 /** One moving thing with its own light. */
@@ -38,6 +49,8 @@ interface Lit {
   air: THREE.Vector3[];
   /** 0 = the light of the open sky, 1 = the light of a room. */
   indoor: { value: number };
+  /** 1 = in a closed room, where no lamp from outside shines. */
+  closed: { value: number };
   /** Height of the point where the light is taken. */
   height: number;
   person: boolean;
@@ -49,6 +62,7 @@ export class RoomAir {
   private readonly lit: Lit[] = [];
   private readonly spot = new THREE.Vector3();
   private readonly here = new THREE.Vector3();
+  private readonly tint = new THREE.Color();
 
   constructor(rooms: AirRoom[]) {
     this.rooms = rooms;
@@ -60,6 +74,7 @@ export class RoomAir {
       object,
       air: Array.from({ length: 6 }, () => new THREE.Vector3()),
       indoor: { value: 0 },
+      closed: { value: 0 },
       height,
       person,
     };
@@ -83,6 +98,7 @@ export class RoomAir {
       Object.assign(shader.uniforms, {
         uAir: { value: lit.air },
         uIndoor: lit.indoor,
+        uClosed: lit.closed,
         uOpen: { value: OPEN },
       });
       shader.fragmentShader = shader.fragmentShader
@@ -100,7 +116,7 @@ export class RoomAir {
    */
   private light(lit: Lit): AirRoom | null {
     let room: AirRoom | null = null;
-    lit.indoor.value = 0;
+    lit.indoor.value = lit.closed.value = 0;
     lit.object.getWorldPosition(this.here);
     this.here.y += lit.height;
     for (const r of this.rooms) {
@@ -133,7 +149,12 @@ export class RoomAir {
       });
     }
     const gain = room.gain(this.here, lit.person, this.spot);
-    for (const v of lit.air) v.multiplyScalar(gain);
+    const deep = room.deep(this.here, this.spot);
+    const { tone } = room;
+    this.tint.copy(tone.out.value).lerp(tone.in.value, deep).multiplyScalar(gain);
+    const { r, g, b: blue } = this.tint;
+    for (const v of lit.air) v.set(v.x * r, v.y * g, v.z * blue);
+    lit.closed.value = deep;
     return room;
   }
 

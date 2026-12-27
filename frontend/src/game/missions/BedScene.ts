@@ -9,7 +9,9 @@ import type { Story } from "../story";
 export class BedScene extends ShopVisit {
   readonly name = "bed";
   private readonly rest: Resting;
+  private readonly words: string;
 
+  /** words = what the screen says when he comes near. */
   constructor(
     game: Game,
     hero: Player,
@@ -17,14 +19,16 @@ export class BedScene extends ShopVisit {
     mark: THREE.Vector3,
     letter: string,
     rest: Resting,
+    words = "আজকের দিন শেষ। ঘুমাতে বিছানার পাশে লাল চিহ্নে দাঁড়াও",
   ) {
     super(game, hero, screen, mark, letter);
     this.rest = rest;
+    this.words = words;
   }
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 7;
-    return near && this.marker.shown ? "আজকের দিন শেষ। ঘুমাতে বিছানার পাশে লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? this.words : null;
   }
 
   /** He lies down by himself, as if the player had pressed Q. */

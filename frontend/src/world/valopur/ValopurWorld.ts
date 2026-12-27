@@ -10,6 +10,8 @@ import { Sky } from "../Sky";
 import { SunLight } from "../SunLight";
 import { ASPHALT } from "../asphalt.glsl";
 import type { Look } from "../bazaar/Kit";
+import { Halos } from "../bazaar/Halos";
+import { type LampGrid, LampLight } from "../bazaar/LampLight";
 import { LANDSCAPE } from "../layers";
 import { ClothShop } from "../rooms/ClothShop";
 import { ShoeShop } from "../rooms/ShoeShop";
@@ -23,16 +25,19 @@ import { Ground } from "./Ground";
 import { Animals } from "./animals/Animals";
 import { type BeastModels, loadBeasts } from "./animals/Beast";
 import { createLand } from "./Land";
+import { lightHouses } from "./houseLights";
 import { LandPaint } from "./LandPaint";
 import { Sight } from "./Sight";
 import { createNamePost, createSchoolyard } from "./schoolyard";
 import { Water } from "./Water";
 import { POSTS, createGate } from "./gate";
 import type { MapParts } from "./mapPicture";
+import type { TreeBark } from "../props/CampFire";
 import { type BuildingName, SITES } from "./places";
 import {
   BAMBOO_BRIDGE,
   BRIDGE,
+  DEN,
   JETTY,
   LIMIT,
   ROAD_Z,
@@ -81,6 +86,33 @@ const NAME_POST: [number, number, number] = [30.3, 0, -122.4];
 /** These are not drawn from far away; trees hide them there anyway. */
 const SMALL_HOUSES = new Set<BuildingName>(["hut", "mud", "khor", "mitu", "dalan"]);
 
+/** The air of the whole village in which the lamps of the night shine. */
+const LAMP_AIR: LampGrid = {
+  min: new THREE.Vector3(-112, 0, -128),
+  size: { x: 324, y: 10, z: 284 },
+  cell: 0.75,
+};
+
+/** Sun, sky and haze by day and under the moon. */
+const DAYLIGHT = {
+  sun: ["#fff0d6", 3.4],
+  sky: ["#e3e9ec", "#a08c60", 0.75],
+  haze: ["#bcd3e2", 45, 380],
+  around: 0.8,
+  dust: "#ffffff",
+  trees: 1,
+} as const;
+const MOONLIGHT = {
+  sun: ["#83a6ff", 1.2],
+  sky: ["#5f7cb8", "#1c2230", 1.1],
+  haze: ["#0a111f", 30, 300],
+  around: 3,
+  dust: "#141a26",
+  trees: 0.05,
+} as const;
+
+const MOON_BLUE = new THREE.Color(0.7, 0.9, 1.5);
+
 const PICTURES = [
   "village/dirt",
   "village/dirt_n",
@@ -113,7 +145,7 @@ const PICTURES = [
 type Maps = Record<(typeof PICTURES)[number], THREE.Texture>;
 
 /**
- * ভালোপুর, the village of the game, by day: the bazaar on the paved main road, school,
+ * ভালোপুর, the village of the game, by day and by night: the bazaar on the paved main road, school,
  * mosque, temple, health centre and Union Parishad, hamlets, fields, pond and river.
  * Where everything lies is written in plan.ts.
  */
@@ -131,6 +163,8 @@ export class ValopurWorld implements Place {
   readonly rests: RestPlace[];
   /** Tin, wood, paint...: what the things of the village are made of. */
   readonly surfaces: Record<Look, THREE.Material>;
+  /** The bark of the trees, for wood that lies about. */
+  readonly bark: TreeBark;
   /** Everybody who walks through the shops takes their light from here. */
   readonly air: RoomAir;
   private readonly floors = new Ground();
@@ -141,7 +175,22 @@ export class ValopurWorld implements Place {
   private readonly textures: THREE.Texture[];
   private readonly kit: BuildingKit;
   private readonly sky = new Sky(SUN);
+  private readonly fog = new THREE.Fog("#fff");
   private readonly environment: THREE.Texture;
+  /** The light of the night sky is worked out when it is needed. */
+  private darkness?: THREE.Texture;
+  private readonly heaven = new THREE.HemisphereLight();
+  /** The painted forest far away. */
+  private readonly forest: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly forestColor: THREE.Color;
+  private readonly lampLight: LampLight;
+  private readonly halos = new Halos();
+  private readonly shine: THREE.Group;
+  /** How strongly the glass of the lamps shines. */
+  private readonly glowing = { value: 0 };
+  private readonly renderer: THREE.WebGLRenderer;
+  private scene?: THREE.Scene;
+  private dark = false;
   private readonly walls: ((world: CollisionWorld) => void)[] = [];
   private time = 0;
   /** Where Shanto is. */
@@ -198,6 +247,7 @@ export class ValopurWorld implements Place {
     maps: Maps,
     beasts: BeastModels,
   ) {
+    this.renderer = renderer;
     this.salon = salon;
     this.cloth = cloth;
     this.shoes = shoes;
@@ -217,15 +267,15 @@ export class ValopurWorld implements Place {
     this.environment = this.sky.bakeLight(renderer);
     this.light = new SunLight(
       SUN,
-      "#fff0d6",
-      3.4,
+      DAYLIGHT.sun[0],
+      DAYLIGHT.sun[1],
       new THREE.Box3(
         new THREE.Vector3(SHEET[0], -4, SHEET[1]),
         new THREE.Vector3(SHEET[2], 16, SHEET[3]),
       ),
     );
     this.focus(new THREE.Vector3(0, 0, 1));
-    this.water = new Water(SUN);
+    this.water = new Water(SUN, this.fog);
 
     const shops = shopRects();
     const stalls = stallRects();
@@ -242,6 +292,7 @@ export class ValopurWorld implements Place {
     ]);
     const surfaces = this.createSurfaces(maps);
     this.surfaces = surfaces;
+    this.bark = { map: maps["valopur/bark"], normalMap: maps["valopur/bark_n"] };
     const gate = createGate(surfaces, maps["valopur/gate"]);
     gate.position.set(GATE_X, 0, ROAD_Z);
     const land = createLand(
@@ -275,7 +326,9 @@ export class ValopurWorld implements Place {
       this.paint,
       this.sight,
     );
-    const { rows, seats } = createShops(surfaces);
+    // the trees above were planted as if there were still a field
+    this.paint.trample(DEN);
+    const { rows, seats, lamps } = createShops(surfaces);
     this.rests = [
       ...seats,
       ...ghatSeats(),
@@ -286,7 +339,11 @@ export class ValopurWorld implements Place {
       bench(CLOTH_X - 1.98, 0.48, 1.22, 0, 0.9),
       bench(SHOES_X - 1.98, 0.48, 1.22, 0, 0.9),
     ];
-    const structures = createStructures(surfaces, this.floors, this.walls);
+    const structures = createStructures(surfaces, this.floors, this.walls, lamps);
+    lightHouses(buildings, surfaces, lamps);
+    this.lampLight = new LampLight(lamps.rows, LAMP_AIR);
+    this.shine = this.halos.around(lamps.bulbs);
+    this.shine.visible = false;
     const yard = createSchoolyard(
       { ...surfaces, concrete: kit.material("plaster") },
       kit.material("art"),
@@ -301,7 +358,9 @@ export class ValopurWorld implements Place {
     const trees = createTreeLine(maps["village/trees"], 236, 16);
     trees.position.x = 15;
     trees.position.z = -26;
-    const sky = new THREE.HemisphereLight("#e3e9ec", "#a08c60", 0.75);
+    this.forest = trees;
+    this.forestColor = trees.material.color.clone();
+    const sky = this.heaven;
     this.root.add(
       this.sky.mesh,
       ...this.light.lights,
@@ -322,7 +381,9 @@ export class ValopurWorld implements Place {
       this.animals.root,
       trees,
       this.dust.points,
+      this.shine,
     );
+    this.setNight(false);
     this.root.updateMatrixWorld(true);
     for (const row of rows)
       for (const mesh of row.children)
@@ -397,9 +458,52 @@ export class ValopurWorld implements Place {
   addTo(scene: THREE.Scene): void {
     scene.add(this.root);
     scene.background = null;
-    scene.fog = new THREE.Fog("#bcd3e2", 45, 380);
-    scene.environment = this.environment;
-    scene.environmentIntensity = 0.8;
+    scene.fog = this.fog;
+    this.scene = scene;
+    this.setNight(this.dark);
+  }
+
+  get night(): boolean {
+    return this.dark;
+  }
+
+  /**
+   * Day or a moonlit night. The first night takes a moment,
+   * so the picture should be black meanwhile.
+   */
+  setNight(on: boolean): void {
+    this.dark = on;
+    const { sun, sky, haze, around, dust, trees } = on ? MOONLIGHT : DAYLIGHT;
+    this.light.shine(sun[0], sun[1]);
+    this.heaven.color.set(sky[0]);
+    this.heaven.groundColor.set(sky[1]);
+    this.heaven.intensity = sky[2];
+    this.fog.color.set(haze[0]);
+    this.fog.near = haze[1];
+    this.fog.far = haze[2];
+    this.dust.lightBy(dust);
+    this.forest.material.color.copy(this.forestColor).multiplyScalar(trees);
+    if (on) this.forest.material.color.multiply(MOON_BLUE);
+    this.sky.setNight(on);
+    this.water.setNight(on, this.fog);
+    this.greenery.setNight(on);
+    if (on) this.darkness ??= this.sky.bakeLight(this.renderer, "#0a0e14");
+    this.animals.night = on;
+    this.lampLight.switch(on);
+    this.shine.visible = on;
+    this.glowing.value = on ? 1 : 0;
+    this.buildings.forEach((b, i) => b.setNight(on, SITES[i].awake === true));
+    for (const shop of [this.salon, this.cloth, this.shoes]) shop.setNight(on);
+    if (!this.scene) return;
+    this.scene.environment = (on && this.darkness) || this.environment;
+    this.scene.environmentIntensity = around;
+    // people and things that came later
+    if (on) this.lightBy(this.scene);
+  }
+
+  /** Everything below this object is lit by the lamps of the night. */
+  lightBy(root: THREE.Object3D): void {
+    this.lampLight.lightAll(root);
   }
 
   focus(point: THREE.Vector3): void {
@@ -537,6 +641,9 @@ export class ValopurWorld implements Place {
     });
     this.textures.forEach((t) => t.dispose());
     this.environment.dispose();
+    this.darkness?.dispose();
+    this.lampLight.dispose();
+    this.halos.dispose();
   }
 
   private createSurfaces(maps: Maps): Record<Look, THREE.Material> {
@@ -590,6 +697,20 @@ export class ValopurWorld implements Place {
           side: THREE.DoubleSide,
         }),
       );
+    // bulbs and tubes: white glass by day
+    const glow = plain(0.2);
+    const { onBeforeCompile } = glow;
+    glow.onBeforeCompile = (s, renderer) => {
+      onBeforeCompile.call(glow, s, renderer);
+      s.uniforms.uGlowing = this.glowing;
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uGlowing;")
+        .replace(
+          "#include <emissivemap_fragment>",
+          "totalEmissiveRadiance += vColor.rgb * uGlowing * 4.5;",
+        );
+    };
+    glow.customProgramCacheKey = () => "glow";
     return {
       tin: picture("tin", 0.72, 0.15),
       wood: picture("wood", 0.8),
@@ -604,7 +725,7 @@ export class ValopurWorld implements Place {
           roughness: 0.55,
         }),
       ),
-      glow: plain(0.2),
+      glow,
     };
   }
 }

@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { CollisionWorld } from "../../engine/Collision";
 import { AirRoom, type AirGrid, OPEN } from "../rooms/RoomAir";
+import { BULB_IN, DARK_IN, DAY, NIGHT_OUT } from "../nightTones";
 import { ROOM_HEAD } from "../salon/RoomLight.glsl";
 import type { Floor } from "./Ground";
 import { type RestPlace, bench, moved } from "../RestPlace";
@@ -50,6 +51,10 @@ const GAIN = 1.6;
 const ROOMS = 5;
 /** So many people throw a soft shade on the floor. */
 const BODIES = 4;
+/** The glass of a lamp by day, at night, and when it is off. */
+const LAMP_ON = new THREE.Color(4.4, 4.7, 4.9);
+const BULB_ON = new THREE.Color(5.2, 3.9, 2.4);
+const LAMP_OFF = new THREE.Color("#0c0f16");
 /** From the open air into a room the light changes over this distance. */
 const FADE = 0.45;
 
@@ -57,12 +62,15 @@ const HEAD = /* glsl */ `${ROOM_HEAD}
 uniform vec4 uRooms[${ROOMS}];  // the floor of every room: x0, z0, x1, z1
 uniform vec2 uRoomY;            // lowest and highest point of the rooms`;
 
+/** Metres between two corners of the same lamp, at most. */
+const LAMP = 1.3;
+
 const LIGHT = /* glsl */ `
+float inside = 0.0;
 #ifdef USE_LIGHTMAP
   vec3 at = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition;
   vec3 bumpN = inverseTransformDirection(geometryNormal, viewMatrix);
   vec3 flatN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
-  float inside = 0.0;
   for (int i = 0; i < ${ROOMS}; i++) {
     vec4 r = uRooms[i];
     vec2 deep = min(at.xz - r.xy, r.zw - at.xz);
@@ -72,7 +80,7 @@ const LIGHT = /* glsl */ `
   vec3 baked = texture2D(lightMap, vLightMapUv).rgb * lightMapIntensity;
   // small bumps look towards the light or away from it
   baked *= clamp(1.0 + (bumpN.y - flatN.y) * 1.1, 0.5, 1.5);
-  baked *= peopleShade(at, flatN) * mix(1.0, ${GAIN.toFixed(1)}, inside);
+  baked *= peopleShade(at, flatN) * mix(uToneOut, uToneIn * ${GAIN.toFixed(1)}, inside);
   irradiance = baked;
   #ifdef USE_ENVMAP
     radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness)
@@ -197,6 +205,10 @@ export class Building extends AirRoom {
   /** Rooms in the village: x0, z0, x1, z1. */
   private readonly rooms: Rect[];
   private readonly fans: THREE.Mesh[] = [];
+  /** Bulbs and tubes, and whether they hang in a room. */
+  readonly bulbs: { at: THREE.Vector3; indoors: boolean }[] = [];
+  private readonly glass = new THREE.MeshBasicMaterial({ color: LAMP_ON });
+  private readonly blade: THREE.MeshBasicMaterial;
   private readonly turns: number;
   private readonly spot = new THREE.Vector3();
 
@@ -211,6 +223,10 @@ export class Building extends AirRoom {
   ) {
     super();
     this.data = model.data;
+    this.blade = new THREE.MeshBasicMaterial({
+      color: this.bladeColor(),
+      side: THREE.DoubleSide,
+    });
     this.turns = turns;
     this.root.position.set(x, 0, z);
     this.root.rotation.y = (turns * Math.PI) / 2;
@@ -278,9 +294,7 @@ export class Building extends AirRoom {
       if (!mesh.isMesh) return;
       const name = mesh.name.split(/[._]/)[0];
       if (name === "lamp") {
-        mesh.material = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(4.4, 4.7, 4.9),
-        });
+        mesh.material = this.glass;
         return;
       }
       const material = kit.material(name);
@@ -294,6 +308,8 @@ export class Building extends AirRoom {
           uBodies: { value: bodies },
           uRooms: { value: rooms },
           uRoomY: { value: heights },
+          uToneOut: this.tone.out,
+          uToneIn: this.tone.in,
         });
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", HEAD)
@@ -304,18 +320,47 @@ export class Building extends AirRoom {
       mesh.castShadow = mesh.receiveShadow = true;
     });
     this.root.add(model);
-    const dim = data.rooms.length ? data.rooms[0][6] : 1;
-    const blade = new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#cfc7b0").multiplyScalar(dim * 0.35),
-      side: THREE.DoubleSide,
-    });
     for (const [x, y, z] of data.fans) {
-      const fan = new THREE.Mesh(BLADES, blade);
+      const fan = new THREE.Mesh(BLADES, this.blade);
       fan.position.set(x, y, z);
       this.fans.push(fan);
       this.root.add(fan);
     }
     this.root.updateMatrixWorld(true);
+    model.traverse((o) => {
+      if ((o as THREE.Mesh).material === this.glass) this.findBulbs(o as THREE.Mesh);
+    });
+  }
+
+  /** All lamps of a house are one mesh; corners close to each other belong to one lamp. */
+  private findBulbs(mesh: THREE.Mesh): void {
+    const { position } = mesh.geometry.attributes;
+    const lamps: THREE.Box3[] = [];
+    const p = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const box = lamps.find((b) => b.distanceToPoint(p) < LAMP);
+      if (box) box.expandByPoint(p);
+      else lamps.push(new THREE.Box3(p.clone(), p.clone()));
+    }
+    for (const box of lamps) {
+      const at = box.getCenter(new THREE.Vector3());
+      this.bulbs.push({ at, indoors: this.inRoom(at).deep > 0.5 });
+    }
+  }
+
+  /** awake = its lamps burn at night. */
+  setNight(on: boolean, awake: boolean): void {
+    this.tone.out.value.copy(on ? NIGHT_OUT : DAY);
+    this.tone.in.value.copy(on ? (awake ? BULB_IN : DARK_IN) : DAY);
+    this.glass.color.copy(!on ? LAMP_ON : awake ? BULB_ON : LAMP_OFF);
+    this.blade.color.copy(this.bladeColor()).multiply(this.tone.in.value);
+  }
+
+  private bladeColor(): THREE.Color {
+    const { rooms } = this.data;
+    const dim = rooms.length ? rooms[0][6] : 1;
+    return new THREE.Color("#cfc7b0").multiplyScalar(dim * 0.35);
   }
 
   /** Floors and stairs, for the feet. */
@@ -410,6 +455,10 @@ export class Building extends AirRoom {
   gain(at: THREE.Vector3, person: boolean): number {
     // skin and cloth are darker than the walls; people must stay easy to see
     return 1 + this.inRoom(at).deep * (GAIN * (person ? 1.4 : 1) - 1);
+  }
+
+  deep(at: THREE.Vector3): number {
+    return this.inRoom(at).deep;
   }
 
   clearShades(): void {

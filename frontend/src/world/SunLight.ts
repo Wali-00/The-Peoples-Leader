@@ -18,12 +18,15 @@ const end = chunk.indexOf(
   "#pragma unroll_loop_end",
   chunk.indexOf("directionalLights[ i ]"),
 );
-if (start < 0 || end < start) throw new Error("three.js has changed its lights");
+/** Fires and torches are lights with a place; most of the time they are off and cost nothing. */
+const HIT = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
+const before = chunk.slice(0, start).replace(HIT, `if ( directLight.visible ) ${HIT}`);
+if (start < 0 || end < start || before.length === start) throw new Error("three.js has changed its lights");
 const one = chunk.slice(start, end);
 const shadow = (i: number) => /* glsl */ `
   getShadow(directionalShadowMap[${i}], directionalLightShadows[${i}].shadowMapSize, directionalLightShadows[${i}].shadowIntensity,
     directionalLightShadows[${i}].shadowBias, directionalLightShadows[${i}].shadowRadius, vDirectionalShadowCoord[${i}])`;
-THREE.ShaderChunk.lights_fragment_begin = `${chunk.slice(0, start)}
+THREE.ShaderChunk.lights_fragment_begin = `${before}
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2
   {
     DirectionalLight sunLight = directionalLights[0];
@@ -109,6 +112,12 @@ export class SunLight {
     this.far.shadow.normalBias = 0.12;
     this.far.shadow.radius = 1.4;
     this.far.shadow.autoUpdate = false;
+  }
+
+  /** Sun or moon: they stand at the same place, so the still shadows serve both. */
+  shine(color: THREE.ColorRepresentation, strength: number): void {
+    this.near.color.set(color);
+    this.near.intensity = strength;
   }
 
   get lights(): THREE.Object3D[] {

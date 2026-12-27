@@ -1,14 +1,29 @@
 import * as THREE from "three";
 import { Fighter, type FighterOptions } from "./Fighter";
 import { RUN_PACE, WALK_PACE } from "./Character";
+import type { AttackName } from "../combat/attacks";
+import type { ClipName } from "../engine/AssetLoader";
 import type { CollisionWorld } from "../engine/Collision";
 
 /**
  * What a goon does:
  * watch = stands by and keeps out of the way, fight = decides for himself,
- * obey = the story tells him where to go and when to hit.
+ * obey = the story tells him where to go and when to hit, film = a film moves him.
  */
-export type Orders = "watch" | "fight" | "obey";
+export type Orders = "watch" | "fight" | "obey" | "film";
+
+/** How somebody fights. */
+export interface Temper {
+  /** His blows take so many times the usual life. */
+  strength: number;
+  /** Seconds between two attacks: at least, and so much more at most. */
+  pause: [least: number, more: number];
+  /** How often he kicks, and how often he sees a blow coming and blocks it, 0..1. */
+  kicks: number;
+  blocks: number;
+}
+
+const CALM: Temper = { strength: 1, pause: [1.8, 1.6], kicks: 0, blocks: 0 };
 
 interface Goal {
   point: THREE.Vector3;
@@ -29,13 +44,25 @@ export class Enemy extends Fighter {
   private static readonly NOTICE_DISTANCE = 14;
   /** Closer than this, a watching goon steps back. */
   private static readonly KEEP_AWAY = 2.4;
+  /** A kick reaches farther. */
+  private static readonly KICK_DISTANCE = 1.25;
+  /** Seconds he keeps his arms up. */
+  private static readonly GUARD = 0.55;
 
   private orders: Orders = "watch";
   private goal: Goal | null = null;
   private cooldown = 1.5;
+  private next: AttackName = "jab";
   /** Speed of the steps he is taking now, in m/s (0 = standing). */
   private pace = 0;
   private acting = false;
+  private temper = CALM;
+  /** While the others are at him he waits here until it is his turn; null = he goes for him. */
+  waitsAt: THREE.Vector3 | null = null;
+  /** Seconds he still blocks. */
+  private guard = 0;
+  /** The blow that comes at him now was seen already. */
+  private warned = false;
   private readonly bar: THREE.Sprite;
   private readonly barCanvas = document.createElement("canvas");
   private readonly barTexture: THREE.CanvasTexture;
@@ -57,8 +84,9 @@ export class Enemy extends Fighter {
     this.health.subscribe((value, max) => this.drawBar(value / max));
   }
 
-  async loadAll(): Promise<void> {
+  async loadAll(more: ClipName[] = []): Promise<void> {
     await this.load([
+      ...more,
       "idle",
       "fight_idle",
       "walk",
@@ -77,14 +105,21 @@ export class Enemy extends Fighter {
 
   /** Only men who are in the fight can hit or be hit. */
   get isInFight(): boolean {
-    return this.orders !== "watch";
+    return this.orders === "fight" || this.orders === "obey";
+  }
+
+  /** From now on he fights like this. */
+  set nature(temper: Temper) {
+    this.temper = temper;
+    this.strength = temper.strength;
   }
 
   setOrders(orders: Orders): void {
     this.orders = orders;
     this.goal = null;
+    this.waitsAt = null;
     this.showBar();
-    if (this.state === "free") this.stop();
+    if (this.state === "free" && orders !== "film") this.stop();
   }
 
   /** Sends him somewhere (orders: obey). backwards = facing Shanto all the way. */
@@ -133,7 +168,9 @@ export class Enemy extends Fighter {
 
   /** Decides what to do this frame. */
   think(dt: number, target: Fighter, world: CollisionWorld): void {
-    if (this.state !== "free" || dt <= 0) return;
+    if (dt <= 0 || this.orders === "film") return;
+    if (this.orders === "fight") this.defend(dt, target);
+    if (this.state !== "free") return;
     if (this.orders === "watch") this.watch(dt, target, world);
     else if (this.orders === "obey") this.obey(dt, target, world);
     else this.fight(dt, target, world);
@@ -168,23 +205,67 @@ export class Enemy extends Fighter {
     this.step(dt, backwards ? -speed : speed, world);
   }
 
+  /** Some see a blow coming and put their arms up in time. */
+  private defend(dt: number, target: Fighter): void {
+    this.guard -= dt;
+    if (this.state === "blocking" && this.guard <= 0) this.setBlocking(false);
+    if (target.timeToHit === Infinity) {
+      this.warned = false;
+      return;
+    }
+    if (this.warned || target.timeToHit > 0.3) return;
+    this.warned = true;
+    const near = this.root.position.distanceTo(target.root.position) < 1.9;
+    if (!near || this.state !== "free" || !this.isFacing(target.root.position, 0.4)) return;
+    if (Math.random() >= this.temper.blocks) return;
+    this.pace = 0;
+    this.setAnimationSpeed(1);
+    this.setBlocking(true);
+    this.guard = Enemy.GUARD;
+  }
+
+  /** It is not his turn: he goes round to his place and keeps his eyes on him. */
+  private waitThere(dt: number, target: Fighter, at: THREE.Vector3, world: CollisionWorld): void {
+    const { position } = this.root;
+    const far = Math.hypot(at.x - position.x, at.z - position.z);
+    // small ways are not worth a step
+    if (far < (this.pace === 0 ? 0.9 : 0.25)) {
+      this.stop();
+      this.turnTowards(target.root.position, dt, 6);
+      return;
+    }
+    this.turnTowards(at, dt, 7);
+    this.step(dt, far > 5 ? Enemy.RUN_SPEED : Enemy.WALK_SPEED, world);
+  }
+
   private fight(dt: number, target: Fighter, world: CollisionWorld): void {
     const distance = this.root.position.distanceTo(target.root.position);
     if (target.isDead || distance > Enemy.NOTICE_DISTANCE) {
       this.stop();
       return;
     }
-    this.turnTowards(target.root.position, dt, 6);
     this.cooldown -= dt;
-    if (distance > Enemy.ATTACK_DISTANCE) {
+    if (this.waitsAt) return this.waitThere(dt, target, this.waitsAt, world);
+    this.turnTowards(target.root.position, dt, 6);
+    const kicks = this.next === "kick" && this.cooldown <= 0;
+    if (distance > (kicks ? Enemy.KICK_DISTANCE : Enemy.ATTACK_DISTANCE)) {
       this.step(dt, distance > 5 ? Enemy.RUN_SPEED : Enemy.WALK_SPEED, world);
       return;
     }
     this.stop();
     if (this.cooldown <= 0 && this.isFacing(target.root.position, 0.8)) {
-      this.startAttack(Math.random() < 0.6 ? "jab" : "cross", target);
-      this.cooldown = 1.8 + Math.random() * 1.6;
+      this.startAttack(this.next, target);
+      this.rest();
     }
+  }
+
+  /** After an attack he takes a breath, and knows already what comes next. */
+  private rest(): void {
+    const { pause, kicks } = this.temper;
+    const [least, more] = pause;
+    this.next = Math.random() < 0.6 ? "jab" : "cross";
+    if (Math.random() < kicks) this.next = "kick";
+    this.cooldown = least + Math.random() * more;
   }
 
   /** One step the way he faces; a negative speed goes backwards. */
@@ -215,7 +296,8 @@ export class Enemy extends Fighter {
 
   override reset(): void {
     this.cooldown = 1.5;
-    this.goal = null;
+    this.goal = this.waitsAt = null;
+    this.guard = 0;
     super.reset();
     this.showBar();
   }

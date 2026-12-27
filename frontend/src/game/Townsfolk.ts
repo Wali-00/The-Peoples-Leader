@@ -105,8 +105,14 @@ export class Townsfolk implements Hosts {
   private readonly seated = new Set<Character>();
   /** They play in a film, which moves their heads and hands. */
   private readonly acting = new Set<Character>();
+  /** A mission needs them where they are: they do not go home by themselves. */
+  private readonly kept = new Set<Character>();
   /** They are in their house, where nobody sees them. */
   private readonly inside = new Set<Character>();
+  /** Those who are still up at night, and those who are in bed now. */
+  private readonly late = new Set<Character>();
+  private readonly asleep = new Set<Character>();
+  private night = false;
   /** Points of things that stand in the way, e.g. of the bicycle. */
   parked: THREE.Vector3[] = [];
   private readonly game: Game;
@@ -149,6 +155,7 @@ export class Townsfolk implements Hosts {
         // Mitu walks through her house in the first mission
         if (plan.indoor || who === "mitu") world.air.follow(body.root);
         if (plan.indoor) folk.indoor.add(body);
+        if (plan.late) folk.late.add(body);
         folk.bodies.push(body);
         folk.chatter.add(body, does);
       }),
@@ -164,6 +171,7 @@ export class Townsfolk implements Hosts {
         await game.addCharacter(body, ["walk", "sit"]);
         body.going = plan.pace;
         body.setAnimationTime(i * 0.37);
+        if (plan.late) folk.late.add(body);
         folk.bodies.push(body);
         folk.walkers.push({
           body,
@@ -210,6 +218,7 @@ export class Townsfolk implements Hosts {
     path.getPointAt(plan.from, body.root.position);
     await this.game.addCharacter(body, ["walk", "sit"]);
     body.setAnimationTime(i * 0.41);
+    if (plan.late) this.late.add(body);
     this.bodies.push(body);
     this.strollers.push(stroller);
   }
@@ -233,13 +242,33 @@ export class Townsfolk implements Hosts {
     for (const w of this.walkers) if (!this.away.has(w.body)) this.walk(w, dt, hero);
     for (const s of this.strollers) if (!this.away.has(s.body)) this.stroll(s, dt, hero);
     for (const body of this.away.keys()) this.waitThere(body, dt, hero);
-    this.football?.update(dt, hero);
-    this.tag?.update(dt);
-    this.traffic?.update(dt, this.onFoot, hero);
+    if (!this.night) {
+      this.football?.update(dt, hero);
+      this.tag?.update(dt);
+      this.traffic?.update(dt, this.onFoot, hero);
+    }
     this.boatman?.update(dt);
     this.chatter.update(dt);
     this.hideUnseen();
     this.keepOff(hero, ROOM);
+  }
+
+  /** At night only a few are still in the bazaar, and nothing drives. Call it while the picture is black. */
+  setNight(on: boolean): void {
+    if (on === this.night) return;
+    this.night = on;
+    this.football?.setPlaying(!on);
+    if (on) this.traffic?.stop();
+    if (!on) {
+      for (const body of this.asleep) this.bringHome(body);
+      return this.asleep.clear();
+    }
+    for (const [body, { onWay }] of this.away) if (!onWay) this.bringHome(body);
+    for (const body of this.bodies) {
+      if (this.late.has(body) || this.away.has(body)) continue;
+      this.hide(body);
+      this.asleep.add(body);
+    }
   }
 
   /** Moves a point away from everybody who stands or walks nearer than this. */
@@ -322,6 +351,12 @@ export class Townsfolk implements Hosts {
     this.giveBack(body);
   }
 
+  /** He waits where he is until the mission goes on, however far Shanto goes. */
+  keep(body: Character, on: boolean): void {
+    if (on) this.kept.add(body);
+    else this.kept.delete(body);
+  }
+
   /** Somebody keeps his place, but a film tells him what to do there; on = false: it is over. */
   act(body: Character, on: boolean): void {
     if (on) this.acting.add(body);
@@ -332,9 +367,10 @@ export class Townsfolk implements Hosts {
 
   /** Whoever got off the bicycle here and waits goes home before a film begins. */
   clear(at: THREE.Vector3, room: number): void {
-    for (const [body, { onWay }] of this.away)
-      if (!onWay && !this.inside.has(body) && body.root.position.distanceTo(at) <= room)
-        this.bringHome(body);
+    for (const [body, { onWay }] of this.away) {
+      if (onWay || this.inside.has(body) || this.kept.has(body)) continue;
+      if (body.root.position.distanceTo(at) <= room) this.bringHome(body);
+    }
   }
 
   /** He is at his place again at once; call it only when nobody sees him. */
@@ -372,6 +408,7 @@ export class Townsfolk implements Hosts {
       walk(body, 0, dt);
       if (position.distanceTo(hero) < 2.5) turn(body, wayTo(position, hero), dt, 3);
     }
+    if (this.kept.has(body)) return;
     // while he is in a shop `hero` is somewhere else, so ask where he really is
     const shanto = this.game.hero!.root.position;
     if (position.distanceTo(shanto) < GOES_HOME || home.distanceTo(shanto) < GOES_HOME) return;

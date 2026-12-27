@@ -13,6 +13,7 @@ varying vec3 vDir;
 uniform vec3 uSun;
 uniform float uTime;
 uniform float uNeutral;
+uniform float uNight;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -27,9 +28,44 @@ float cloud(vec2 p) {
   float big = vnoise(p * 0.55 + 3.7);
   return smoothstep(0.52, 0.80, fbm(p * 1.5) + (big - 0.55) * 0.55);
 }
+float hash3(vec3 p) { p = fract(p * vec3(127.1, 311.7, 74.7)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+// stars, a nearly full moon where the sun stands by day, and thin clouds that it lights
+vec3 night(vec3 d, float h) {
+  vec3 sky = mix(vec3(0.040, 0.066, 0.130), vec3(0.010, 0.020, 0.058), pow(smoothstep(0.0, 0.75, h), 0.55));
+  sky += vec3(0.030, 0.036, 0.046) * exp(-h * 9.0);
+  float s = max(dot(d, uSun), 0.0);
+  vec3 cell = floor(d * 80.0);
+  float star = hash3(cell);
+  vec3 middle = (cell + 0.5 + (vec3(hash3(cell + 3.0), hash3(cell + 7.0), hash3(cell + 11.0)) - 0.5) * 0.6) / 80.0;
+  float size = 0.0011 + 0.0013 * fract(star * 71.0);
+  float spark = 1.0 - smoothstep(size * 0.3, size, length(d - normalize(middle)));
+  float twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + 3.0 * fract(star * 13.0)) + star * 90.0);
+  vec3 stars = mix(vec3(0.75, 0.84, 1.0), vec3(1.0, 0.86, 0.68), fract(star * 37.0)) * spark * step(0.93, star) * twinkle * (0.35 + fract(star * 53.0) * 1.1);
+  stars *= smoothstep(0.03, 0.28, h) * (1.0 - smoothstep(0.90, 0.995, s) * 0.85);
+  vec2 uv = d.xz / (d.y + 0.16) * 0.9 + vec2(uTime * 0.004, 0.0) + vec2(5.3, 1.4);
+  float c = cloud(uv) * smoothstep(0.02, 0.2, d.y) * 0.8;
+  float close = pow(s, 14.0);
+  vec3 cover = mix(vec3(0.050, 0.066, 0.105), vec3(0.42, 0.47, 0.56), close * (1.0 - c * 0.5));
+  vec3 col = sky + stars;
+  col += vec3(0.62, 0.74, 1.0) * (pow(s, 24.0) * 0.045 + pow(s, 420.0) * 0.30);
+  // the disc with its dark seas
+  vec3 side = normalize(cross(uSun, vec3(0.0, 1.0, 0.0)));
+  vec2 on = vec2(dot(d, side), dot(d, cross(side, uSun))) / 0.0165;
+  float disc = 1.0 - smoothstep(0.94, 1.0, length(on));
+  float seas = smoothstep(0.42, 0.68, fbm(on * 1.25 + 4.2));
+  vec3 moon = vec3(2.9, 2.82, 2.55) * (1.0 - 0.42 * seas) * (1.0 - 0.16 * dot(on, on));
+  col = mix(col, moon, disc * step(0.0, dot(d, uSun)));
+  return mix(col, cover, c * (1.0 - disc * 0.45));
+}
 void main() {
   vec3 d = normalize(vDir);
   float h = max(d.y, 0.0);
+  if (uNight > 0.5) {
+    gl_FragColor = vec4(night(d, h), 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
   vec3 sky = mix(vec3(0.36, 0.60, 0.88), vec3(0.045, 0.19, 0.58), pow(smoothstep(0.0, 0.75, h), 0.55));
   sky = mix(sky, vec3(0.70, 0.82, 0.90), exp(-h * 14.0) * 0.7);
   float s = max(dot(d, uSun), 0.0);
@@ -44,7 +80,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** A clear blue midday sky with a few drifting clouds, drawn by a shader. */
+/** A clear blue midday sky with a few drifting clouds, or a moonlit night, drawn by a shader. */
 export class Sky {
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
@@ -57,6 +93,7 @@ export class Sky {
         uSun: { value: sunDirection.clone().normalize() },
         uTime: { value: 0 },
         uNeutral: { value: 0 },
+        uNight: { value: 0 },
       },
       side: THREE.BackSide,
       depthWrite: false,
@@ -70,15 +107,22 @@ export class Sky {
     this.mesh.renderOrder = 3; // last, so hidden sky costs nothing
   }
 
-  /** Soft light from the sky for every material in the scene. */
-  bakeLight(renderer: THREE.WebGLRenderer): THREE.Texture {
+  setNight(on: boolean): void {
+    this.material.uniforms.uNight.value = on ? 1 : 0;
+  }
+
+  /**
+   * Soft light from the sky for every material in the scene.
+   * earth = what fields and yards throw back.
+   */
+  bakeLight(renderer: THREE.WebGLRenderer, earth = "#8a7a50"): THREE.Texture {
     const scene = new THREE.Scene();
     const sky = new THREE.Mesh(this.mesh.geometry, this.material);
     sky.scale.setScalar(50);
     // Light bounced up from fields and earth.
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(49, 32),
-      new THREE.MeshBasicMaterial({ color: "#8a7a50" }),
+      new THREE.MeshBasicMaterial({ color: earth }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
