@@ -22,10 +22,10 @@ const FILMS: Record<Film, { lines: Line[]; title: string; next: () => void }> = 
     title: "জনতার নেতা",
     next: () => useUi.getState().goTo("game"),
   },
-  // 103 days later
+  // that evening in the bazaar; the 103 days in jail come after it, and the next film tells of them
   arrest: {
     lines: ARREST_LINES,
-    title: "১০৩ দিন পর",
+    title: "রাতের বাজার",
     next: () => useUi.getState().playFilm("release"),
   },
   // he comes home to his village: from here the player walks freely
