@@ -2,12 +2,15 @@ import * as THREE from "three";
 import type { CollisionWorld } from "../../engine/Collision";
 import { Kit, type Look } from "../bazaar/Kit";
 import {
+  type Built,
   type Shop,
   buildShop,
   marketStall,
   planShops,
 } from "../bazaar/shops";
 import { LIGHT_SHAPES } from "../bazaar/goods";
+import type { Bulb } from "../bazaar/Halos";
+import type { LampRow } from "../bazaar/LampLight";
 import { type RestPlace, bench, moved } from "../RestPlace";
 import type { Ground } from "./Ground";
 import { seededRandom } from "../layout";
@@ -120,26 +123,41 @@ function finish(group: THREE.Group): THREE.Group {
   return group;
 }
 
-/** All shops but the two one can enter, the market behind them, and the benches there. */
+/** Lamps with the light they give at night, and what one sees of them. */
+export interface Lamps {
+  rows: LampRow[];
+  bulbs: Bulb[];
+}
+
+const dark = (): Built => ({ lamps: [], screens: [], bulbs: [] });
+
+/** All shops but those one can enter, the market behind them, the benches and lamps there. */
 export function createShops(surfaces: Surfaces): {
   rows: THREE.Group[];
   seats: RestPlace[];
+  lamps: Lamps;
 } {
   const main = new Kit(LIGHT_SHAPES);
-  for (const { shop, number } of mainRow()) buildShop(main, shop, number);
+  const [road, side] = [dark(), dark()];
+  for (const { shop, number } of mainRow()) buildShop(main, shop, number, road);
   const row = finish(main.build(surfaces));
   // the shops were planned for a road along z; this one runs along x
   row.rotation.y = Math.PI / 2;
   row.position.z = ROAD_Z;
   const lane = new Kit(LIGHT_SHAPES);
-  LANE_SHOPS.forEach((shop, i) => buildShop(lane, shop, 60 + i, undefined, CROSS_X));
+  LANE_SHOPS.forEach((shop, i) => buildShop(lane, shop, 60 + i, side, CROSS_X));
   const market = new Kit(LIGHT_SHAPES);
   STALLS.forEach(([x, z, length, alongX], i) => {
     market.origin(x, 0, z, alongX ? Math.PI / 2 : 0);
-    marketStall(market, length, 80 + i);
+    marketStall(market, length, 80 + i, side);
   });
   row.updateMatrixWorld(true);
+  for (const bulb of road.bulbs) bulb.at.applyMatrix4(row.matrixWorld);
   return {
+    lamps: {
+      rows: [{ ...road, moved: row.matrixWorld.clone() }, side],
+      bulbs: [...road.bulbs, ...side.bulbs],
+    },
     rows: [row, finish(lane.build(surfaces)), finish(market.build(surfaces))],
     seats: [
       ...main.seats.map((place) => moved(place, row.matrixWorld)),
@@ -149,17 +167,19 @@ export function createShops(surfaces: Surfaces): {
   };
 }
 
-/** Bridges, the steps of the pond, and poles with wires. */
+/** Bridges, the steps of the pond, and poles with wires and street lamps. */
 export function createStructures(
   surfaces: Surfaces,
   ground: Ground,
   walls: ((w: CollisionWorld) => void)[],
+  lamps: Lamps,
 ): THREE.Group {
   const kit = new Kit();
   mainBridge(kit);
   bambooBridge(kit);
   jetty(kit);
   poles(kit);
+  streetLamps(kit, lamps);
   for (const [x, z, alongX] of GHATS) {
     ghat(kit, x, z, alongX);
     const [w, l] = [GHAT.wide / 2, GHAT.steps * GHAT.tread];
@@ -395,6 +415,34 @@ function poles(kit: Kit): void {
   for (const [x] of MAIN_POLES) main.push([x, ROAD_Z + 5.25]);
   line(main, true);
   line(LANE_POLES, false);
+}
+
+/** Which poles have a lamp: place, and the way to the middle of the road. */
+const STREET_LAMPS: [x: number, z: number, dx: number, dz: number][] = [
+  [-62, ROAD_Z + 5.25, 0, -1],
+  [-37.6, ROAD_Z + 5.25, 0, -1],
+  [-16.9, ROAD_Z + 5.25, 0, -1],
+  [13.4, ROAD_Z + 5.25, 0, -1],
+  [45.4, ROAD_Z + 5.25, 0, -1],
+  [67.5, ROAD_Z + 5.25, 0, -1],
+  [12.6, -24.2, 1, 0],
+  [17.2, -48.6, 1, 0],
+];
+const ORANGE = new THREE.Color("#ffb866");
+
+function streetLamps(kit: Kit, { rows, bulbs }: Lamps): void {
+  const lamps = STREET_LAMPS.map(([x, z, dx, dz]) => {
+    const out = (far: number, y: number): [number, number, number] => [x + dx * far, y, z + dz * far];
+    kit.tube("metal", [out(0, 6.1), out(0.35, 6.55), out(1, 6.72)], 0.028, "#8a8e92", 8);
+    const size = (long: number, high: number, wide: number): [number, number, number] =>
+      dx ? [long, high, wide] : [wide, high, long];
+    kit.box("paint", size(0.5, 0.1, 0.2), out(1.12, 6.7), "#7c8084");
+    kit.box("glow", size(0.32, 0.02, 0.13), out(1.12, 6.64), ORANGE);
+    const at = new THREE.Vector3(...out(1.12, 6.5));
+    bulbs.push({ at, color: ORANGE, size: 6.5 });
+    return { at, light: ORANGE.clone().multiplyScalar(62), range: 17, hooded: true };
+  });
+  rows.push({ lamps, screens: [] });
 }
 
 const MAIN_POLES = [-140, -112, -86, -62, -37.6, -16.9, 13.4, 45.4, 67.5, 86.5, 112, 140].map(

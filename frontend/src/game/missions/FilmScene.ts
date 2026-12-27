@@ -19,6 +19,17 @@ const PACE = 1.2;
 /** Somebody or something that one can look at. */
 type Seen = Character | THREE.Vector3;
 
+/** Somebody who plays in the film beside Shanto. */
+export interface Other {
+  body: Character;
+  /** He keeps his place and his hands. */
+  seated: boolean;
+  /** Afterwards he is not at home, but stays where the film has left him. */
+  stays?: boolean;
+  /** He does not live in the village; the mission itself has brought him here. */
+  stranger?: boolean;
+}
+
 /** What somebody does in the film just now. */
 interface Actor {
   /** null = he sits, or he keeps his hands still. */
@@ -48,8 +59,7 @@ export abstract class FilmScene extends ShopVisit {
   protected readonly folk: Townsfolk;
   protected readonly film: Film;
   private readonly cast = new Map<Character, Actor>();
-  /** seated = they keep their place and their hands. */
-  private readonly others: { body: Character; seated: boolean }[];
+  private readonly others: Other[];
 
   constructor(
     game: Game,
@@ -58,7 +68,7 @@ export abstract class FilmScene extends ShopVisit {
     mark: THREE.Vector3,
     letter: string,
     folk: Townsfolk,
-    others: { body: Character; seated: boolean }[],
+    others: Other[],
   ) {
     super(game, hero, screen, mark, letter);
     this.folk = folk;
@@ -75,15 +85,26 @@ export abstract class FilmScene extends ShopVisit {
 
   /** The picture turns black; now everybody can be put into his place. */
   protected *open(): Story {
-    const { hero, screen, folk } = this;
+    const { screen, folk } = this;
     this.holdsHero = true;
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
-    hero.stand(0, null, false);
+    this.halt();
     yield* wait(0.5);
+    this.settle();
     this.holdsCamera = true;
     screen.set({ film: true });
     for (const { body } of this.others) folk.act(body, true);
     for (const actor of this.cast.values()) Object.assign(actor, NOTHING);
+  }
+
+  /** The film begins, and the picture is not black yet. */
+  protected halt(): void {
+    this.hero.stand(0, null, false);
+  }
+
+  /** Now it is black. */
+  protected settle(): void {
+    // he has come on foot
   }
 
   /** Black again; the next step of the mission begins, and the player has Shanto back. */
@@ -92,9 +113,9 @@ export abstract class FilmScene extends ShopVisit {
     screen.set({ black: true });
     yield* wait(0.55);
     film.end();
-    for (const { body } of this.others) {
+    for (const { body, stays, stranger } of this.others) {
       folk.act(body, false);
-      folk.bringHome(body);
+      if (!stays && !stranger) folk.bringHome(body);
     }
     this.tidy();
     hero.root.position.copy(this.on(at));
@@ -120,7 +141,8 @@ export abstract class FilmScene extends ShopVisit {
 
   /** Somebody is there at once; only behind a black picture or a cut. */
   protected put(who: Character, at: Point, turned: number): void {
-    if (who !== this.hero) this.folk.call(who);
+    const stranger = this.others.find(({ body }) => body === who)?.stranger;
+    if (who !== this.hero && !stranger) this.folk.call(who);
     who.root.position.copy(this.on(at));
     who.root.rotation.y = turned;
     who.going = 0;

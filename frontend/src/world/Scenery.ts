@@ -309,7 +309,7 @@ export function createTreeLine(
   map: THREE.Texture,
   radius = 88,
   repeats = 6, // whole number: the picture joins with itself
-): THREE.Mesh {
+): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const { width, height } = map.image as { width: number; height: number };
   const tall = ((Math.PI * 2 * radius) / repeats) * (height / width);
   map.wrapS = THREE.RepeatWrapping;

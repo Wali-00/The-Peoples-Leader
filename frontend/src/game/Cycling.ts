@@ -8,7 +8,7 @@ import { Bicycle, WHEELBASE } from "../world/valopur/Bicycle";
 import { CycleBath } from "./CycleBath";
 import { CycleDrive, type Land } from "./CycleDrive";
 import { type Hosts, Pillion } from "./Pillion";
-import { hasLearned, learn } from "./learned";
+import { explain, learn } from "./learned";
 import type { Screen } from "./ShopVisit";
 import { BODY, TOUCH, blink, roomNear, turnRound, walkTo, wayIsFree } from "./onFoot";
 import { type Story, wait } from "./story";
@@ -87,6 +87,8 @@ export class Cycling {
   private walked = 0;
   private pedals = false;
   private leaves = false;
+  /** A film begins: it rolls to a stop, and the keys do nothing. */
+  private halted = false;
   private blocked = 0;
   /** Seconds in which the screen still tells that it stands on the bank again. */
   private fetched = 0;
@@ -124,16 +126,16 @@ export class Cycling {
 
   hint(): string | null {
     if (this.fetched > 0) return "সাইকেল পাড়ে চলে এসেছে";
-    if (this.bath.wet)
-      return this.story === null && this.away() < FETCH
-        ? "সাইকেল পানিতে পড়ে গেছে, পাড়ে আনতে R চাপো"
-        : null;
+    if (this.bath.wet) {
+      if (this.story || this.away() > FETCH) return null;
+      return explain("fetch", "সাইকেল পানিতে পড়ে গেছে, পাড়ে আনতে R চাপো") ?? "সাইকেল পানিতে পড়ে গেছে";
+    }
     if (this.blocked > 0) return "রাস্তার মাঝখানে নামা যাবে না, একটু পাশে নাও";
     if (this.busy) {
       if (this.story || Math.abs(this.drive.speed) > 0.3) return null;
-      return this.pillion.hint() ?? (hasLearned("cycle") ? null : "W চেপে চালাও, নামতে Enter চাপো");
+      return this.pillion.hint() ?? explain("cycle", "W চেপে চালাও, নামতে Enter চাপো");
     }
-    return this.near() ? "সাইকেলে উঠতে Enter চাপো" : null;
+    return this.near() ? explain("mount", "সাইকেলে উঠতে Enter চাপো") : null;
   }
 
   /** free = he walks about and does nothing else. */
@@ -187,6 +189,7 @@ export class Cycling {
 
   private *getOn(): Story {
     const { hero, bike, game } = this;
+    learn("mount");
     const { world } = game;
     this.looksAt = this.look.copy(hero.root.position);
     const { y: facing } = bike.root.rotation;
@@ -249,6 +252,39 @@ export class Cycling {
     for (let t = 0; t < MOUNTING; t += yield) this.mounted = 1 - t / MOUNTING;
     hero.root.position.copy(this.beside(side));
     this.onFeet();
+  }
+
+  /** A film begins here: he brakes. Behind the black picture alight() goes on. */
+  halt(): void {
+    this.halted = true;
+  }
+
+  /** Behind a black picture: he and his guest stand on the ground at once. */
+  alight(): void {
+    this.halted = this.leaves = false;
+    if (this.mounted === null) return;
+    const { drive, hero } = this;
+    this.story = null;
+    drive.speed = drive.turned = drive.lean = 0;
+    this.pillion.alight();
+    const side = ([1, -1] as const).find((s) => this.room(this.beside(s))) ?? 1;
+    hero.root.position.copy(this.beside(side));
+    this.onFeet();
+    this.looksAt = null;
+  }
+
+  /** The mission puts it here, on its stand: the place of the hind wheel, and the way it looks. */
+  parkAt(x: number, z: number, turned: number): void {
+    const { bike, bath, middle } = this;
+    this.alight();
+    bath.wet = false;
+    bike.root.position.set(x, this.land.ground(x, z, 0.5), z);
+    bike.root.rotation.set(0, turned, 0);
+    bike.steer(0);
+    bike.park(1);
+    bike.root.updateMatrixWorld(true);
+    bike.root.localToWorld(middle.set(0, 0, WHEELBASE / 2));
+    bath.remember();
   }
 
   private onFeet(): void {
@@ -361,6 +397,7 @@ export class Cycling {
     this.bath.fetch();
     this.bike.ridden = false;
     this.fetched = 3;
+    learn("fetch");
   }
 
   // ---- riding ----
@@ -372,18 +409,18 @@ export class Cycling {
     position.x += hero.root.position.x - this.put.x;
     position.z += hero.root.position.z - this.put.z;
     const down = (...keys: string[]) => keys.some((key) => input.isDown(key));
-    const ahead = down("KeyW", "ArrowUp");
-    const back = down("KeyS", "ArrowDown");
+    const ahead = down("KeyW", "ArrowUp") && !this.halted;
+    const back = down("KeyS", "ArrowDown") && !this.halted;
     const turn = Number(down("KeyA", "ArrowLeft")) - Number(down("KeyD", "ArrowRight"));
     const quick = down("ShiftLeft", "ShiftRight");
     if (input.wasPressed("Space")) AudioManager.get().playEffect("bell.mp3", 0.7);
-    if (input.wasPressed("KeyF") && drive.speed === 0) {
+    if (input.wasPressed("KeyF") && drive.speed === 0 && !this.halted) {
       if (this.pillion.taken && this.onRoad()) this.blocked = 2.6;
       else this.pillion.call();
     }
-    if (this.enter(input)) this.leaves = true;
+    if (this.enter(input) && !this.halted) this.leaves = true;
     else if (ahead || back) this.leaves = false;
-    const held = this.leaves || this.pillion.moving;
+    const held = this.leaves || this.halted || this.pillion.moving;
     const before = position.clone();
     const { crank } = bike;
     const turned = drive.update(dt, {

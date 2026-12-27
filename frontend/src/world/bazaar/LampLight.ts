@@ -20,64 +20,113 @@ export interface Screen {
   z1: number;
 }
 
-const CELL = 0.5;
-const MIN = new THREE.Vector3(-14, 0, -72);
-const SIZE = { x: 57, y: 15, z: 289 };
+/** A row of shops, or any other group of lamps with what stops their light. */
+export interface LampRow {
+  lamps: Lamp[];
+  screens: Screen[];
+  /** The row was planned along z and then moved: lamps and screens are measured before that. */
+  moved?: THREE.Matrix4;
+}
+
+/** The points in the air: the first one, how many there are, and metres between two of them. */
+export interface LampGrid {
+  min: THREE.Vector3;
+  size: { x: number; y: number; z: number };
+  cell: number;
+}
+
+/** The road of the night bazaar. */
+const ROAD: LampGrid = {
+  min: new THREE.Vector3(-14, 0, -72),
+  size: { x: 57, y: 15, z: 289 },
+  cell: 0.5,
+};
+
+/** Before the lamps are lit for the first time there is nothing to look up. */
+const nothing = () => {
+  const t = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
 
 /**
- * More than a hundred lamps light the night bazaar: far too many to calculate for
+ * More than a hundred lamps light a bazaar at night: far too many to calculate for
  * every pixel. So the light of all lamps is worked out once, on a grid of points
  * in the air: how much arrives there and from which side. Every surface then just
  * looks up its light in that grid.
  */
 export class LampLight {
-  private readonly amount: THREE.Data3DTexture;
-  private readonly side: THREE.Data3DTexture;
+  private readonly rows: LampRow[];
+  private readonly grid: LampGrid;
+  private readonly amount = { value: nothing() };
+  private readonly side = { value: nothing() };
+  /** 1 = the lamps are on. */
+  private readonly on = { value: 0 };
+  private ready = false;
   private readonly uniforms: Record<string, THREE.IUniform>;
+  /** What every material that is lit did before with its program. */
+  private readonly lit = new WeakMap<THREE.Material, THREE.Material["onBeforeCompile"]>();
 
-  constructor(lamps: Lamp[], screens: Screen[]) {
-    const count = SIZE.x * SIZE.y * SIZE.z;
+  constructor(rows: LampRow[], grid = ROAD) {
+    this.rows = rows;
+    this.grid = grid;
+    const { min, size, cell } = grid;
+    this.uniforms = {
+      uLampOn: this.on,
+      uLampAmount: this.amount,
+      uLampSide: this.side,
+      uLampMin: { value: min.clone().subScalar(cell / 2) },
+      uLampSize: { value: new THREE.Vector3(size.x, size.y, size.z).multiplyScalar(cell) },
+    };
+  }
+
+  /** All lamps on or off. The first time their light is worked out, which takes a moment. */
+  switch(on: boolean): void {
+    this.on.value = on ? 1 : 0;
+    if (!on || this.ready) return;
+    this.ready = true;
+    const { x, y, z } = this.grid.size;
+    const count = x * y * z;
     const light = new Float32Array(count * 4);
     const flow = new Float32Array(count * 4);
-    for (const lamp of lamps) LampLight.shine(lamp, screens, light, flow);
-    LampLight.bounce(light);
+    for (const row of this.rows)
+      for (const lamp of row.lamps) this.shine(lamp, row, light, flow);
+    this.bounce(light);
     // direction = where most of the light comes from; its length = how one-sided
     for (let i = 0; i < count; i++) {
       const sum = light[i * 4] + light[i * 4 + 1] + light[i * 4 + 2] + 1e-5;
       for (let k = 0; k < 3; k++) flow[i * 4 + k] /= sum;
     }
-    this.amount = LampLight.texture(light);
-    this.side = LampLight.texture(flow);
-    this.uniforms = {
-      uLampAmount: { value: this.amount },
-      uLampSide: { value: this.side },
-      uLampMin: { value: MIN.clone().subScalar(CELL / 2) },
-      uLampSize: {
-        value: new THREE.Vector3(SIZE.x, SIZE.y, SIZE.z).multiplyScalar(CELL),
-      },
-    };
+    for (const [to, data] of [[this.amount, light], [this.side, flow]] as const) {
+      to.value.dispose();
+      to.value = this.texture(data);
+    }
   }
 
-  private static shine(
+  private shine(
     lamp: Lamp,
-    screens: Screen[],
+    { screens, moved }: LampRow,
     light: Float32Array,
     flow: Float32Array,
   ): void {
-    const { at, range } = lamp;
+    const { min, size, cell } = this.grid;
+    const { range } = lamp;
+    const back = moved?.clone().invert();
+    const at = moved ? lamp.at.clone().applyMatrix4(moved) : lamp.at;
+    const p = new THREE.Vector3();
     const near = screens.filter(
-      (s) => s.z0 < at.z + range && s.z1 > at.z - range,
+      (s) => s.z0 < lamp.at.z + range && s.z1 > lamp.at.z - range,
     );
-    const from = (v: number, min: number) =>
-      Math.max(0, Math.ceil((v - range - min) / CELL));
-    const to = (v: number, min: number, size: number) =>
-      Math.min(size - 1, Math.floor((v + range - min) / CELL));
-    for (let k = from(at.z, MIN.z); k <= to(at.z, MIN.z, SIZE.z); k++)
-      for (let j = from(at.y, MIN.y); j <= to(at.y, MIN.y, SIZE.y); j++)
-        for (let i = from(at.x, MIN.x); i <= to(at.x, MIN.x, SIZE.x); i++) {
-          const x = MIN.x + i * CELL;
-          const y = MIN.y + j * CELL;
-          const z = MIN.z + k * CELL;
+    const first = (axis: "x" | "y" | "z") =>
+      Math.max(0, Math.ceil((at[axis] - range - min[axis]) / cell));
+    const last = (axis: "x" | "y" | "z") =>
+      Math.min(size[axis] - 1, Math.floor((at[axis] + range - min[axis]) / cell));
+    for (let k = first("z"); k <= last("z"); k++)
+      for (let j = first("y"); j <= last("y"); j++)
+        for (let i = first("x"); i <= last("x"); i++) {
+          const x = min.x + i * cell;
+          const y = min.y + j * cell;
+          const z = min.z + k * cell;
           const dx = at.x - x;
           const dy = at.y - y;
           const dz = at.z - z;
@@ -88,8 +137,11 @@ export class LampLight {
           const d = Math.sqrt(d2) + 1e-4;
           if (lamp.hooded)
             power *= THREE.MathUtils.smoothstep(dy / d, -0.05, 0.45);
-          if (power < 1e-4 || LampLight.blocked(near, at, x, y, z)) continue;
-          const n = (k * SIZE.y + j) * SIZE.x + i;
+          if (power < 1e-4) continue;
+          p.set(x, y, z);
+          if (back) p.applyMatrix4(back);
+          if (LampLight.blocked(near, lamp.at, p.x, p.y, p.z)) continue;
+          const n = (k * size.y + j) * size.x + i;
           const { r, g, b } = lamp.light;
           light[n * 4] += r * power;
           light[n * 4 + 1] += g * power;
@@ -137,22 +189,23 @@ export class LampLight {
   }
 
   /** Walls and ground throw some light back: a wide blur of the direct light. */
-  private static bounce(light: Float32Array): void {
+  private bounce(light: Float32Array): void {
+    const { size, cell } = this.grid;
     let from = light.slice();
     let to = new Float32Array(light.length);
-    const steps = [1, SIZE.x, SIZE.x * SIZE.y];
-    const sizes = [SIZE.x, SIZE.y, SIZE.z];
-    const reach = 3;
+    const steps = [1, size.x, size.x * size.y];
+    const sizes = [size.x, size.y, size.z];
+    const reach = Math.max(1, Math.round(1.5 / cell));
     for (let axis = 0; axis < 3; axis++) {
       const step = steps[axis];
-      const size = sizes[axis];
+      const long = sizes[axis];
       for (let n = 0; n < light.length / 4; n++) {
-        const at = Math.floor(n / step) % size;
+        const at = Math.floor(n / step) % long;
         for (let c = 0; c < 3; c++) {
           let sum = 0;
           for (let r = -reach; r <= reach; r++) {
             const p = at + r;
-            if (p >= 0 && p < size)
+            if (p >= 0 && p < long)
               sum += Math.min(9, from[(n + r * step) * 4 + c]);
           }
           to[n * 4 + c] = sum / (reach * 2 + 1);
@@ -163,13 +216,14 @@ export class LampLight {
     for (let i = 0; i < light.length; i++) light[i] += from[i] * 0.3;
   }
 
-  private static texture(data: Float32Array): THREE.Data3DTexture {
+  private texture(data: Float32Array): THREE.Data3DTexture {
+    const { x, y, z } = this.grid.size;
     const half = new Uint16Array(data.length);
     for (let i = 0; i < data.length; i++)
       half[i] = THREE.DataUtils.toHalfFloat(
         THREE.MathUtils.clamp(data[i], -6e4, 6e4),
       );
-    const t = new THREE.Data3DTexture(half, SIZE.x, SIZE.y, SIZE.z);
+    const t = new THREE.Data3DTexture(half, x, y, z);
     t.type = THREE.HalfFloatType;
     t.format = THREE.RGBAFormat;
     t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -179,9 +233,9 @@ export class LampLight {
 
   /** Makes a material receive the light of all lamps. */
   light(material: THREE.Material): void {
-    if (material.userData.lampLit) return;
-    material.userData.lampLit = true;
+    if (this.lit.get(material) === material.onBeforeCompile) return;
     const before = material.onBeforeCompile;
+    const key = material.customProgramCacheKey.call(material);
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
       Object.assign(shader.uniforms, this.uniforms);
@@ -190,22 +244,26 @@ export class LampLight {
           "#include <common>",
           `#include <common>
           uniform highp sampler3D uLampAmount, uLampSide;
-          uniform vec3 uLampMin, uLampSize;`,
+          uniform vec3 uLampMin, uLampSize;
+          uniform float uLampOn;`,
         )
         .replace(
           "#include <lights_fragment_end>",
           /* glsl */ `
-          {
+          #ifndef LAMP_SHARE
+            #define LAMP_SHARE 1.0 // a closed room has its own light
+          #endif
+          if (uLampOn * LAMP_SHARE > 0.0) {
             // a step away from the surface, so light does not leak through roofs
             vec3 lampN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
             vec3 lampP = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition + lampN * 0.34;
             vec3 lampUv = (lampP - uLampMin) / uLampSize;
-            vec3 lampE = texture(uLampAmount, lampUv).rgb;
+            vec3 lampE = texture(uLampAmount, lampUv).rgb * (LAMP_SHARE);
             vec3 lampD = texture(uLampSide, lampUv).xyz;
             float oneSided = clamp(length(lampD), 0.001, 1.0);
             IncidentLight lamp;
             lamp.visible = true;
-            lamp.direction = normalize((viewMatrix * vec4(lampD, 0.0)).xyz);
+            lamp.direction = normalize((viewMatrix * vec4(lampD + vec3(0.0, 1e-5, 0.0), 0.0)).xyz);
             lamp.color = lampE * oneSided;
             RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
             irradiance += lampE * (1.0 - oneSided * 0.75) * (0.62 + 0.38 * dot(geometryNormal, lamp.direction));
@@ -213,7 +271,8 @@ export class LampLight {
           #include <lights_fragment_end>`,
         );
     };
-    material.customProgramCacheKey = () => `lamps|${before.toString()}`;
+    material.customProgramCacheKey = () => `lamps|${key}`;
+    this.lit.set(material, material.onBeforeCompile);
     material.needsUpdate = true;
   }
 
@@ -228,7 +287,7 @@ export class LampLight {
   }
 
   dispose(): void {
-    this.amount.dispose();
-    this.side.dispose();
+    this.amount.value.dispose();
+    this.side.value.dispose();
   }
 }

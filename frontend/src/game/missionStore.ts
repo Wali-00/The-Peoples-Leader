@@ -55,6 +55,8 @@ interface MissionStore extends MissionProgress {
   setOpen: (open: boolean) => void;
   /** The next step, or after the last step the first mission that is not done. */
   advance: () => void;
+  /** Once more from an earlier step of this mission. */
+  back: (step: number) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -91,6 +93,7 @@ export const useMissions = create<MissionStore>((set, get) => {
         finished: mission,
       });
     },
+    back: (step) => change({ step }),
     restart: (now) => change({ now, step: 0, finished: null }),
     restore: (saved) => change({ ...complete(saved), open: false, finished: null }),
     forget: () => set({ finished: null }),

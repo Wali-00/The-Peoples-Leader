@@ -938,6 +938,44 @@
   animation: fade-in 0.5s ease-out 1.5s forwards;
 }
 
+/* the picture in Mitu's video camera: four corners and a red dot */
+.video-picture {
+  position: fixed;
+  inset: 14vh 6vw;
+  z-index: 6;
+  padding: 14px 18px 0 44px;
+  font: 600 20px/1 "Hind Siliguri", monospace;
+  letter-spacing: 0.12em;
+  color: #fff;
+  text-shadow: 0 0 6px #000;
+  --edge: rgba(255, 255, 255, 0.85);
+  background:
+    linear-gradient(var(--edge) 0 0) 0 0 / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 0 0 / 3px 46px,
+    linear-gradient(var(--edge) 0 0) 100% 0 / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 100% 0 / 3px 46px,
+    linear-gradient(var(--edge) 0 0) 0 100% / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 0 100% / 3px 46px,
+    linear-gradient(var(--edge) 0 0) 100% 100% / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 100% 100% / 3px 46px;
+  background-repeat: no-repeat;
+}
+.video-picture::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #f0261a;
+  animation: recording 1.1s steps(2, jump-none) infinite;
+}
+@keyframes recording {
+  to {
+    opacity: 0.15;
+  }
+}
 .film-bars::before,
 .film-bars::after {
   content: "";
@@ -1352,6 +1390,22 @@
   font-family: "Hind Siliguri", sans-serif;
   text-align: left;
   cursor: pointer;
+  animation: badge-read 8s both;
+}
+@keyframes badge-read {
+  0% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  5%,
+  91% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
 }
 .mission-badge.later .mission-letter {
   background: #5a554b;

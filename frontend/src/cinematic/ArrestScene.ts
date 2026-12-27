@@ -729,7 +729,7 @@ export class ArrestScene extends Stage {
           "position",
           new THREE.Float32BufferAttribute(g.at.toArray(), 3),
         ),
-        world.haloMaterial(g.size * 1.6, 1),
+        world.halos.material(g.size * 1.6, 1),
       );
       point.frustumCulled = false;
       truck.root.add(point);

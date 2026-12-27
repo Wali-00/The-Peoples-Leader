@@ -25,6 +25,7 @@ import { useMissions } from "./missionStore";
 import { Family } from "./missions/Family";
 import { FreshMission } from "./missions/FreshMission";
 import { LandMission } from "./missions/LandMission";
+import { NightMission } from "./missions/NightMission";
 import { PapersMission } from "./missions/PapersMission";
 
 /**
@@ -89,11 +90,14 @@ export async function openValopur(
     hero: useHero.getState().toSave(),
     missions: useMissions.getState().toSave(),
   });
+  const nightThings = NightMission.prepare(game, world);
   const [things, letter, landThings] = await Promise.all([
     PapersMission.prepare(game, world),
     FreshMission.prepare(game, world),
     LandMission.prepare(game, world),
   ]);
+  // everybody can also be lit by the lamps of the night
+  world.lightBy(game.scene);
   await game.warmUp(progress);
   const screen = new VillageScreen(show);
   const rest = new Resting(
@@ -129,7 +133,9 @@ export async function openValopur(
   const papers = new PapersMission(game, hero, folk, family, things, screen);
   const fresh = new FreshMission(game, hero, folk, family, letter, screen, rest, shops);
   const field = new LandMission(game, hero, folk, world, landThings, screen);
-  const missions = { papers, fresh, land: field };
+  const night = new NightMission(game, hero, folk, family, world, nightThings, screen, rest, cycling);
+  await night.load();
+  const missions = { papers, fresh, land: field, night };
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);

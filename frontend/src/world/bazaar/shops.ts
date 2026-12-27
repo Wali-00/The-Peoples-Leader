@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Bulb } from "./Halos";
 import type { Lamp, Screen } from "./LampLight";
 import {
   type Trade,
@@ -127,7 +128,7 @@ export interface Built {
   lamps: Lamp[];
   screens: Screen[];
   /** Bulbs that can be seen, for their glow. */
-  bulbs: { at: THREE.Vector3; color: THREE.Color; size: number }[];
+  bulbs: Bulb[];
 }
 
 /**
@@ -169,7 +170,12 @@ export function buildShop(
  * An open market stall: a tin roof on posts over tables full of vegetables.
  * It stands round the origin of the kit; its long side runs along z.
  */
-export function marketStall(kit: Kit, length: number, seed: number): void {
+export function marketStall(
+  kit: Kit,
+  length: number,
+  seed: number,
+  built: Built = { lamps: [], screens: [], bulbs: [] },
+): void {
   const r = seededRandom(seed);
   const rust = ["#dfe8ee", "#ecd6c8", "#b9cbd8"][seed % 3];
   const eave = 2.35;
@@ -189,6 +195,15 @@ export function marketStall(kit: Kit, length: number, seed: number): void {
   for (const s of [-1, 1])
     kit.box("wood", [0.09, 0.1, length], [s * half, eave, 0], "#7d6242");
   kit.box("concrete", [half * 2 + 0.5, 0.1, length + 0.5], [0, 0.01, 0], "#b9b0a0");
+  // a bulb over each half of the table
+  for (const s of [-1, 1]) {
+    const at = new THREE.Vector3(0, eave - 0.3, s * length * 0.25);
+    kit.add("glow", BULB, { at: at.toArray(), color: WARM });
+    kit.bar("paint", [0, at.y + 0.03, at.z], [0, ridge - 0.06, at.z], 0.006, "#141210", 4);
+    at.applyMatrix4(kit.base);
+    built.bulbs.push({ at, color: WARM, size: 1.6 });
+    built.lamps.push({ at, light: WARM.clone().multiplyScalar(12), range: 7.5 });
+  }
   stand(kit, 0.62, 0, length - 0.8, VEGETABLES, r);
   const { base } = kit;
   const turned = base.clone();

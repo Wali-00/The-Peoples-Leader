@@ -5,6 +5,7 @@ import type { Boundary, Spot } from "../../world/props/Boundary";
 import { plotPicture } from "../../world/props/Deed";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import { ShopVisit, type Screen } from "../ShopVisit";
+import { explain, learn } from "../learned";
 import { useMissions } from "../missionStore";
 import { type Story, wait } from "../story";
 import { bangla } from "../styles";
@@ -92,13 +93,14 @@ export class FieldScene extends ShopVisit {
 
   hint(): string | null {
     if (!this.active || !this.close) return null;
-    if (this.spot) return "এখানে মাটি আলগা। E চেপে মাটি সরাও";
+    if (this.spot) return explain("dig", "এখানে মাটি আলগা। E চেপে মাটি সরাও") ?? "এখানে মাটি আলগা";
     const count = `${bangla(this.found.length)}/${bangla(3)}`;
     return `দলিলের নকশা দেখে আলগা মাটি খোঁজো। পুরোনো খুঁটি ${count}`;
   }
 
   protected *visit(): Story {
     const { hero, game, screen, film, boundary } = this;
+    learn("dig");
     const { at, post } = this.spot!;
     this.stage.at.copy(at);
     this.holdsHero = this.holdsCamera = true;

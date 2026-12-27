@@ -3,7 +3,7 @@ import type { Character } from "../../entities/Character";
 import type { Townsfolk } from "../Townsfolk";
 
 /** Mitu and her mother wait here, in their living room. */
-const LIVING_ROOM = new THREE.Vector3(-43.6, 0.5, 26.3);
+export const LIVING_ROOM = new THREE.Vector3(-43.6, 0.5, 26.3);
 const YARD = new THREE.Vector3(-49.8, 0, 24.5);
 
 /** Mitu and her mother: they stay in their house until a mission calls Mitu. */

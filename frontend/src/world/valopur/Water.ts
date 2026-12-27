@@ -18,6 +18,8 @@ export class Water {
   private readonly time = { value: 0 };
   /** 1 while the mirror picture is fresh. */
   private readonly mirrored = { value: 0 };
+  /** 1 under the moon. */
+  private readonly night = { value: 0 };
   /** Rings where somebody swims: x, z, age in seconds, strength. */
   private readonly rings = Array.from(
     { length: 8 },
@@ -28,7 +30,7 @@ export class Water {
   private picture = 512;
   private readonly points: [number, number][] = [];
 
-  constructor(sun: THREE.Vector3) {
+  constructor(sun: THREE.Vector3, fog: THREE.Fog) {
     this.mesh = new Reflector(this.surface(), {
       textureWidth: this.picture,
       textureHeight: Math.round(this.picture * 0.56),
@@ -51,9 +53,10 @@ export class Water {
       uMirror: this.mirrored,
       uSun: { value: sun },
       uRings: { value: this.rings },
-      fogColor: { value: new THREE.Color("#bcd3e2") },
-      fogNear: { value: 45 },
-      fogFar: { value: 380 },
+      uNight: this.night,
+      fogColor: { value: fog.color },
+      fogNear: { value: fog.near },
+      fogFar: { value: fog.far },
     });
     material.transparent = true;
     material.depthWrite = false;
@@ -69,6 +72,13 @@ export class Water {
       this.mesh.getReflectionCamera(camera).layers.set(LANDSCAPE);
       render.apply(this.mesh, args);
     };
+  }
+
+  setNight(on: boolean, fog: THREE.Fog): void {
+    this.night.value = on ? 1 : 0;
+    const { fogNear, fogFar } = (this.mesh.material as THREE.ShaderMaterial).uniforms;
+    fogNear.value = fog.near;
+    fogFar.value = fog.far;
   }
 
   setPicture(size: number): void {
@@ -151,7 +161,7 @@ const VERTEX = /* glsl */ `
 
 const FRAGMENT = /* glsl */ `
   uniform sampler2D tDiffuse;
-  uniform float uTime, uMirror, fogNear, fogFar;
+  uniform float uTime, uMirror, uNight, fogNear, fogFar;
   uniform vec3 uSun, fogColor;
   uniform vec4 uRings[8];
   varying vec4 vMirror;
@@ -188,13 +198,14 @@ const FRAGMENT = /* glsl */ `
     float fresnel = 0.035 + 0.965 * pow(1.0 - facing, 5.0);
     vec3 r = reflect(-eye, normal);
     vec3 sky = mix(vec3(0.60, 0.74, 0.86), vec3(0.22, 0.42, 0.74), smoothstep(0.02, 0.6, r.y));
+    sky = mix(sky, mix(vec3(0.040, 0.062, 0.115), vec3(0.012, 0.022, 0.060), smoothstep(0.02, 0.6, r.y)), uNight);
     vec2 uv = vMirror.xy / vMirror.w + normal.xz * vec2(1.3, 2.2) * min(1.0, 6.0 / away + 0.35);
     vec3 seen = mix(sky, texture2D(tDiffuse, clamp(uv, 0.002, 0.998)).rgb, uMirror * (1.0 - smoothstep(${(NEAR * 0.6).toFixed(1)}, ${NEAR.toFixed(1)}, away) * 0.6));
     vec3 green = mix(vec3(0.075, 0.095, 0.035), vec3(0.030, 0.052, 0.026), smoothstep(0.2, 2.0, vDepth));
     vec3 brown = mix(vec3(0.165, 0.150, 0.092), vec3(0.085, 0.092, 0.066), smoothstep(0.3, 2.6, vDepth));
-    vec3 body = mix(green, brown, river) * 1.35;
+    vec3 body = mix(green, brown, river) * mix(vec3(1.35), vec3(0.060, 0.075, 0.110), uNight);
     float glitter = pow(max(dot(r, uSun), 0.0), 420.0) * 9.0;
-    vec3 color = mix(body, seen, fresnel) + vec3(1.0, 0.93, 0.8) * glitter;
+    vec3 color = mix(body, seen, fresnel) + mix(vec3(1.0, 0.93, 0.8), vec3(0.10, 0.115, 0.13), uNight) * glitter;
     float clear = smoothstep(0.0, 0.85, vDepth);
     float alpha = max(mix(0.30, 0.97, clear), fresnel) * smoothstep(0.0, 0.05, vDepth);
     color = mix(color, fogColor, smoothstep(fogNear, fogFar, away));

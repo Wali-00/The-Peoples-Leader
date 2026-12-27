@@ -28,7 +28,7 @@ export class DustSystem {
     g.setAttribute("position", new THREE.BufferAttribute(this.position, 3));
     g.setAttribute("look", new THREE.BufferAttribute(this.look, 3));
     this.material = new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, uScale: { value: 800 } },
+      uniforms: { map: { value: map }, uScale: { value: 800 }, uLight: { value: new THREE.Color("#fff") } },
       vertexShader: /* glsl */ `
         attribute vec3 look; varying vec2 vLook; uniform float uScale;
         void main() {
@@ -39,13 +39,13 @@ export class DustSystem {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map; varying vec2 vLook;
+        uniform sampler2D map; uniform vec3 uLight; varying vec2 vLook;
         void main() {
           vec2 p = gl_PointCoord - 0.5;
           float c = cos(vLook.y), s = sin(vLook.y);
           float a = texture2D(map, mat2(c, -s, s, c) * p + 0.5).a * vLook.x * smoothstep(0.5, 0.3, length(p));
           if (a < 0.003) discard;
-          gl_FragColor = vec4(1.0, 0.84, 0.62, a);
+          gl_FragColor = vec4(vec3(1.0, 0.84, 0.62) * uLight, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -55,6 +55,11 @@ export class DustSystem {
     this.points = new THREE.Points(g, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
+  }
+
+  /** Colour of the light that falls on it: white by day. */
+  lightBy(color: THREE.ColorRepresentation): void {
+    this.material.uniforms.uLight.value.set(color);
   }
 
   /** Height of the picture in pixels and the camera angle set the puff size. */

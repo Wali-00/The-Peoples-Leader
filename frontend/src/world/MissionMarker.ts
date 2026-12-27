@@ -10,7 +10,8 @@ const RED = new THREE.Color("#ff2a1c");
 export class MissionMarker {
   readonly root = new THREE.Group();
   private readonly time = { value: 0 };
-  private readonly strength = { value: 1 };
+  /** It grows from nothing, so one that nobody wants yet is never seen. */
+  private readonly strength = { value: 0 };
   private readonly bright = { value: 1 };
   private readonly arrow: THREE.Mesh;
   /** The letter of a mission, over the arrow. */
@@ -19,6 +20,8 @@ export class MissionMarker {
   /** After use one has to step out before it works again. */
   private armed = true;
   private on = true;
+  /** So near one has to come, in metres; on a bicycle one does not meet the middle. */
+  reach = RADIUS;
 
   constructor(at: THREE.Vector3, letter?: string) {
     this.root.position.copy(at);
@@ -59,6 +62,7 @@ export class MissionMarker {
     for (const mesh of [light, ground]) mesh.renderOrder = 6;
     this.root.add(light, ground, this.arrow);
     this.letter = letter ?? null;
+    this.update(0);
   }
 
   /** The mission that needs this place now; null = none. */
@@ -140,8 +144,8 @@ export class MissionMarker {
       who.x - this.root.position.x,
       who.z - this.root.position.z,
     );
-    if (d > RADIUS * 1.5) this.armed = true;
-    if (!this.on || !this.armed || d > RADIUS) return false;
+    if (d > this.reach * 1.5) this.armed = true;
+    if (!this.on || !this.armed || d > this.reach) return false;
     this.armed = false;
     return true;
   }

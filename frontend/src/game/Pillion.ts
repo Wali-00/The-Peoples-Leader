@@ -5,6 +5,7 @@ import type { Player } from "../entities/Player";
 import type { Side } from "../entities/pose";
 import { Bicycle } from "../world/valopur/Bicycle";
 import type { Screen } from "./ShopVisit";
+import { explain, learn } from "./learned";
 import { BODY, blink, wayIsFree } from "./onFoot";
 import { turn, walk, wayTo } from "./steer";
 import { type Story, wait } from "./story";
@@ -66,10 +67,15 @@ export class Pillion {
     return this.guest !== null;
   }
 
+  /** He sits behind Shanto, or is just getting on. */
+  carries(body: Character): boolean {
+    return this.guest === body;
+  }
+
   hint(): string | null {
     if (this.story) return null;
-    if (this.guest) return "যাত্রীকে নামাতে F চাপো, নিজে নামতে Enter";
-    return this.near ? "পেছনের সিটে বসাতে F চাপো" : null;
+    if (this.guest) return explain("guest", "যাত্রীকে নামাতে F চাপো, নিজে নামতে Enter");
+    return this.near ? explain("call", "পেছনের সিটে বসাতে F চাপো") : null;
   }
 
   /** stands = Shanto sits on the bicycle and it does not move. */
@@ -82,8 +88,13 @@ export class Pillion {
   /** The key was pressed. */
   call(): void {
     if (this.story) return;
-    if (this.guest) this.story = this.leave();
-    else if (this.near) this.story = this.come(this.near);
+    if (this.guest) {
+      learn("guest");
+      this.story = this.leave();
+    } else if (this.near) {
+      learn("call");
+      this.story = this.come(this.near);
+    }
   }
 
   /** So far to the side of the seat, on the ground. */
@@ -152,6 +163,18 @@ export class Pillion {
     this.guest = null;
     this.hosts.giveBack(guest);
     yield* wait(0.1);
+  }
+
+  /** Behind a black picture: he stands beside the bicycle at once. */
+  alight(): void {
+    const { guest } = this;
+    if (!guest) return;
+    this.story = null;
+    guest.play("idle", 0);
+    guest.setAnimationSpeed(1);
+    this.onFeet(guest, this.beside(this.side * NEARBY));
+    this.guest = null;
+    this.hosts.giveBack(guest);
   }
 
   /** Where he sits. */

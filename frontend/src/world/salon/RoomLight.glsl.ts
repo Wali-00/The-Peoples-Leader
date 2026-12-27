@@ -16,6 +16,8 @@ uniform vec3 uDoor;           // the doorway in the front wall: from x to x, hei
 uniform vec3 uTubeColor;
 uniform float uIndoorGain;    // the room is a little brighter than worked out
 uniform vec4 uBodies[4];      // people: x, z, size (0 = nobody)
+uniform vec3 uToneOut, uToneIn; // white by day; at night the light outside and inside
+#define LAMP_SHARE (1.0 - inside)
 float roomHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float roomNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -55,6 +57,7 @@ float glint(vec3 way, vec3 n, vec3 eye, float rough) {
 
 /** Replaces the light of the sky on walls and things that never move. */
 export const ROOM_LIGHT = /* glsl */ `
+float inside = 0.0;
 #ifdef USE_LIGHTMAP
   vec3 roomEye = cameraPosition - uRoomAt;
   vec3 roomP = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + roomEye;
@@ -62,13 +65,13 @@ export const ROOM_LIGHT = /* glsl */ `
   vec3 flatN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
   vec3 eye = normalize(roomEye - roomP);
   vec3 within = step(uRoomLow, roomP) * step(roomP, uRoomHigh);
-  float inside = within.x * within.y * within.z;
+  inside = within.x * within.y * within.z;
   vec3 baked = texture2D(lightMap, vLightMapUv).rgb * lightMapIntensity;
   // small bumps look towards the light or away from it
   vec3 toLight = mix(vec3(0.0, 1.0, 0.0), normalize(uTube - roomP), inside);
   baked *= clamp(1.0 + dot(roomN - flatN, toLight) * 1.1, 0.45, 1.6);
   baked *= peopleShade(roomP, flatN);
-  baked *= mix(1.0, uIndoorGain, inside);
+  baked *= mix(uToneOut, uToneIn * uIndoorGain, inside);
   #ifdef TIN
     // The back of the outer sheets: open behind the window, dark above the ceiling.
     if (!gl_FrontFacing) {
@@ -91,7 +94,7 @@ export const ROOM_LIGHT = /* glsl */ `
     float rough = clamp(material.roughness, 0.12, 1.0);
     vec3 shine = uTubeColor * glint(normalize(d), roomN, eye, rough) / max(dot(d, d), 0.3);
     vec3 e = vec3(clamp(roomP.x + r.x * 2.0, uDoor.x, uDoor.y), clamp(roomP.y + r.y * 2.0, 0.2, uDoor.z), 0.0) - roomP;
-    shine += vec3(2.6, 2.5, 2.3) * glint(normalize(e), roomN, eye, max(rough, 0.25)) * 1.4 / max(dot(e, e), 0.6);
+    shine += vec3(2.6, 2.5, 2.3) * uToneOut * glint(normalize(e), roomN, eye, max(rough, 0.25)) * 1.4 / max(dot(e, e), 0.6);
     // no sun comes in higher than the door; its shadow is not exact enough to say so
     if (roomP.y > uDoor.z + 0.1) reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);
     // smooth metal shows the walls around it
@@ -107,6 +110,8 @@ export const AIR_HEAD = /* glsl */ `
 #include <common>
 uniform vec3 uAir[6];         // light from +x -x +y -y +z -z
 uniform float uIndoor;        // 0 = the light of the open sky, 1 = the light of the room
+uniform float uClosed;        // 1 = in a closed room, where no lamp from outside shines
+#define LAMP_SHARE (1.0 - uClosed)
 uniform float uOpen;
 vec3 airOn(vec3 n) {
   vec3 q = n * n;

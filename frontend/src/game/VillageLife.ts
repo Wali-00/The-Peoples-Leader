@@ -13,6 +13,7 @@ import type { VillageSound } from "./VillageSound";
 import { useMissions } from "./missionStore";
 import type { LandMission } from "./missions/LandMission";
 import type { MissionPlay } from "./missions/MissionPlay";
+import type { NightMission } from "./missions/NightMission";
 import type { PapersMission } from "./missions/PapersMission";
 import type { Director } from "./story";
 
@@ -40,6 +41,7 @@ export class VillageScreen implements Screen {
     hint: null,
     black: false,
     film: false,
+    records: false,
     card: null,
     line: null,
     map: null,
@@ -72,6 +74,8 @@ export class VillageLife implements Director {
   /** In these missions the player clicks on things. */
   readonly papers: PapersMission;
   readonly land: LandMission;
+  /** In this one he fights. */
+  readonly night: NightMission;
   private readonly missions: MissionPlay[];
   private readonly sound: VillageSound;
   private readonly visits: ShopVisit[];
@@ -87,7 +91,7 @@ export class VillageLife implements Director {
     rest: Resting,
     cycling: Cycling,
     sound: VillageSound,
-    missions: { papers: PapersMission; fresh: MissionPlay; land: LandMission },
+    missions: { papers: PapersMission; fresh: MissionPlay; land: LandMission; night: NightMission },
     shops: { salon: SalonVisit; cloth: ClothVisit; shoes: ShoeVisit; tea: TeaVisit },
   ) {
     this.hero = hero;
@@ -98,6 +102,7 @@ export class VillageLife implements Director {
     this.sound = sound;
     this.papers = missions.papers;
     this.land = missions.land;
+    this.night = missions.night;
     this.missions = Object.values(missions);
     this.salon = shops.salon;
     this.cloth = shops.cloth;
@@ -112,7 +117,14 @@ export class VillageLife implements Director {
   }
 
   get looksAt(): THREE.Vector3 | null {
-    return this.now ? null : (this.rest.looksAt ?? this.cycling.looksAt);
+    // when a film begins he still rolls to a stop
+    if (this.now && (this.now.holdsCamera || !this.cycling.busy)) return null;
+    return this.rest.looksAt ?? this.cycling.looksAt;
+  }
+
+  /** A film or a visit to a shop runs. */
+  get shows(): boolean {
+    return this.now !== null;
   }
 
   get holdsCamera(): boolean {
@@ -127,7 +139,8 @@ export class VillageLife implements Director {
     for (const mission of this.missions) mission.close();
     for (const mission of this.missions) mission.update();
     for (const visit of this.visits) {
-      const runs = visit.update(dt, this.now === null && !rest.busy && !cycling.busy);
+      const rides = cycling.busy && !visit.ridesIn;
+      const runs = visit.update(dt, this.now === null && !rest.busy && !rides);
       if (runs) {
         this.now = visit;
         // behind the black picture, so nobody sees it move
@@ -135,8 +148,10 @@ export class VillageLife implements Director {
       }
       else if (this.now === visit) this.now = null;
     }
-    rest.update(dt, this.now === null && !cycling.busy);
-    cycling.update(dt, this.now === null && !rest.busy);
+    // in a fight he neither sits down nor rides away
+    const free = this.now === null && !this.night.fights;
+    rest.update(dt, free && !cycling.busy);
+    cycling.update(dt, free && !rest.busy);
     if (this.now) return;
     if (rest.busy) return this.screen.set({ hint: rest.hint() });
     // he has just got up for the first time: these are the missions of the game

@@ -7,6 +7,10 @@ import { loudness } from "./steer";
 /** Loops in public/audio/music: people in the bazaar; birds and wind everywhere else. */
 const BAZAAR = "bazaar-day.mp3";
 const VILLAGE = "village-day.mp3";
+/** Crickets, a frog, a dog far away. */
+const NIGHT = "village-night.mp3";
+/** Only a few people are in the bazaar at night. */
+const LATE = 0.3;
 /** Small waves at the bank, in public/audio/sfx. */
 const WAVES = "bank.mp3";
 
@@ -70,10 +74,13 @@ export class VillageSound {
     this.open += ((this.indoors(x, z) ? INDOORS : 1) - this.open) * quick;
     const { bazaar, shore, open } = this;
     const audio = AudioManager.get();
-    audio.playPlace(BAZAAR, bazaar * open);
-    audio.playPlace(VILLAGE, (1 - bazaar) * open);
+    const { night } = this.animals;
+    const outside = (1 - bazaar) * open;
+    audio.playPlace(BAZAAR, bazaar * open * (night ? LATE : 1));
+    audio.playPlace(VILLAGE, night ? 0 : outside);
+    audio.playPlace(NIGHT, night ? Math.max(outside, open * 0.35) : 0);
     audio.playNearby(WAVES, shore * (1 - bazaar * 0.8) * open * 0.5);
-    for (const voice of VOICES) this.call(voice, dt, ear);
+    if (!night) for (const voice of VOICES) this.call(voice, dt, ear);
   }
 
   private call(voice: Voice, dt: number, ear: THREE.Vector3): void {
@@ -97,6 +104,7 @@ export class VillageSound {
     const audio = AudioManager.get();
     audio.playPlace(BAZAAR, 0);
     audio.playPlace(VILLAGE, 0);
+    audio.playPlace(NIGHT, 0);
     audio.playNearby(WAVES, 0);
   }
 }

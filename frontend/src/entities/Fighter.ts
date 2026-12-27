@@ -44,6 +44,8 @@ const LONGEST_STEP = 0.7;
  */
 export abstract class Fighter extends Character {
   readonly health: Health;
+  /** His blows take so many times the usual life. */
+  strength = 1;
   protected combat: CombatState = "free";
   private timer = 0;
   private stateEnd = 0;
@@ -196,13 +198,13 @@ export abstract class Fighter extends Character {
       this.combat === "blocking" &&
       this.isFacing(attacker.root.position, 0.3)
     ) {
-      this.health.damage(info.damage * BLOCK_FACTOR);
+      this.health.damage(info.damage * attacker.strength * BLOCK_FACTOR);
       this.root.position.addScaledVector(this.tmp, 0.08);
       if (this.health.isDead) this.die();
       return this.health.isDead ? "killed" : "blocked";
     }
 
-    this.health.damage(info.damage);
+    this.health.damage(info.damage * attacker.strength);
     this.attack = null; // getting hit stops our own punch
     this.root.position.addScaledVector(
       this.tmp,

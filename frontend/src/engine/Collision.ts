@@ -15,6 +15,15 @@ export interface Obstacle {
   readonly boxes: THREE.Box3[];
 }
 
+/** Pushes a point out of a circle on the ground. */
+export function away(p: THREE.Vector3, x: number, z: number, radius: number): void {
+  const [dx, dz] = [p.x - x, p.z - z];
+  const far = Math.hypot(dx, dz);
+  if (far >= radius || far < 1e-4) return;
+  p.x += (dx / far) * (radius - far);
+  p.z += (dz / far) * (radius - far);
+}
+
 /**
  * Simple walls for the game: every solid object is a box seen from above.
  * Characters are circles; if a circle overlaps a box it is pushed back out.

@@ -6,9 +6,9 @@ import type { RestPlace } from "../world/RestPlace";
 import type { BedsideShoes } from "./BedsideShoes";
 import type { Screen } from "./ShopVisit";
 import type { Townsfolk } from "./Townsfolk";
-import { hasLearned, learn } from "./learned";
+import { explain, learn } from "./learned";
 import { BODY, TOUCH, blink, roomNear, turnRound, walkTo, wayIsFree } from "./onFoot";
-import { type Story, wait } from "./story";
+import { type Story, untilOr, wait } from "./story";
 
 type Bed = Extract<RestPlace, { kind: "bed" }>;
 
@@ -32,11 +32,23 @@ const SEATING = 0.8;
 const SWINGING = 1.5;
 /** Somebody who lies for so long closes his eyes. */
 const DOZE = 5;
+/** Seconds that the picture stays black at most, if something cannot be loaded. */
+const LONGEST_NIGHT = 30;
 /** After a night he does not fall asleep again at once: the seconds count from here. */
 const WAKING = -30;
+/** Whoever lies awake for so many seconds is told once more how to get up. */
+const FORGOTTEN = 30;
 
 const MOVES = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const UP = new THREE.Vector3(0, 1, 0);
+
+/** What happens while he sleeps. */
+export interface Night {
+  /** The words on the black picture, e.g. that it is morning. */
+  card: string;
+  /** Time goes by. The picture stays black until it is done. */
+  pass(): void | Promise<void>;
+}
 
 /** Where his soles are and how he is turned. */
 interface Posture {
@@ -68,8 +80,8 @@ export class Resting {
   private readonly screen: Screen;
   private readonly places: RestPlace[];
   private readonly shoes: BedsideShoes;
-  /** Tonight he really sleeps in his own bed: what happens while it is dark; null = he only rests. */
-  night: (() => void) | null = null;
+  /** This time he really sleeps in his own bed; null = he only rests. */
+  night: Night | null = null;
   /** The bed in which the game begins. */
   private own: Bed | null = null;
   private tired = false;
@@ -83,6 +95,8 @@ export class Resting {
   private flat = 0;
   private asleep = 0;
   private lain = 0;
+  /** Seconds that he has been awake in his bed. */
+  private waits = 0;
   private readonly look = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
 
@@ -116,12 +130,14 @@ export class Resting {
     this.tired = true;
   }
 
-  /** Short help: how to sit only until he has done it once, how to get up always. */
+  /** Short help, only once; but whoever stays in his bed has perhaps forgotten the key. */
   hint(): string | null {
-    if (this.lies && !this.story) return "বিছানা থেকে উঠতে Q চাপো";
-    if (this.busy) return null;
-    if (!hasLearned("sit") && this.nearest("seat")) return "এখানে বসতে C চাপো";
-    return null;
+    if (this.lies && !this.story) {
+      const words = "বিছানা থেকে উঠতে Q চাপো";
+      return this.waits > FORGOTTEN ? words : explain("rise", words);
+    }
+    if (this.busy || !this.nearest("seat")) return null;
+    return explain("sit", "এখানে বসতে C চাপো");
   }
 
   /** The game begins like this: he lies in his bed and slowly opens his eyes. */
@@ -166,7 +182,10 @@ export class Resting {
     if (!this.busy) {
       if (free && this.hero.steady) this.story = this.wish(input);
       if (this.story) this.enter();
-    } else if (!this.story) this.story = this.change(input);
+    } else if (!this.story) {
+      this.story = this.change(input);
+      this.waits += dt;
+    } else this.waits = 0;
     if (this.story?.next(dt).done) {
       this.story = null;
       if (this.how === null) this.looksAt = null;
@@ -362,17 +381,23 @@ export class Resting {
     if (this.night && bed === this.own) yield* this.sleep(this.night);
   }
 
-  /** The picture turns black, and the next one is the morning. */
-  private *sleep(night: () => void): Story {
+  /** The picture turns black, and the next one is another time of the day. */
+  private *sleep(night: Night): Story {
     const { screen } = this;
     screen.set({ part: "busy", hint: null });
     this.lain = DOZE;
     yield* wait(2);
     screen.set({ black: true });
     yield* wait(0.9);
-    screen.set({ card: "পরদিন সকালে" });
-    night();
+    screen.set({ card: night.card });
+    yield; // the words are on the screen before the work begins
+    yield;
+    let passed = false;
+    void Promise.resolve(night.pass()).finally(() => {
+      passed = true;
+    });
     yield* wait(2.2);
+    yield* untilOr(() => passed, LONGEST_NIGHT);
     screen.set({ card: null });
     yield* wait(0.35);
     this.lain = WAKING;
@@ -380,6 +405,7 @@ export class Resting {
   }
 
   private *leaveBed(): Story {
+    learn("rise");
     this.how = null;
     yield* wait(this.asleep > 0.5 ? 0.5 : 0);
     this.hero.rest("sit", SWINGING * 0.75);

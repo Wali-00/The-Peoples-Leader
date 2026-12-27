@@ -8,8 +8,10 @@ import type { Story } from "./story";
 export type ShopName = "salon" | "cloth" | "shoes" | "tea";
 /** The scenes of the third mission. */
 export type LandScene = "rahim" | "trunk" | "field" | "promise" | "ghat" | "verdict";
+/** The scenes of the fourth mission. */
+export type NightScene = "plan" | "fetch" | "den" | "victory" | "farewell";
 /** Places where a mission goes on. */
-export type SceneName = "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene;
+export type SceneName = "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene;
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {
@@ -21,6 +23,8 @@ export interface VisitView {
   black: boolean;
   /** A short film runs: black bars, and nothing else on the screen. */
   film: boolean;
+  /** One sees the picture of Mitu's video camera. */
+  records: boolean;
   /** Words on the black picture, e.g. that a night has gone by. */
   card: string | null;
   /** What somebody says in it. */
@@ -52,6 +56,8 @@ export abstract class ShopVisit {
   readonly marker: MissionMarker;
   holdsHero = false;
   holdsCamera = false;
+  /** It begins also when he comes on his bicycle. */
+  readonly ridesIn: boolean = false;
   protected readonly game: Game;
   protected readonly hero: Player;
   protected readonly screen: Screen;

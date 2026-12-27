@@ -5,6 +5,7 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import type { CollisionWorld } from "../../engine/Collision";
 import { GRIME, ROOM_HEAD, ROOM_LIGHT } from "../salon/RoomLight.glsl";
 import { REFLECTED } from "../layers";
+import { DAY, NIGHT_OUT, TUBE_IN } from "../nightTones";
 import { AirRoom, type AirGrid, OPEN } from "./RoomAir";
 
 /** What Blender worked out for the air of a room, e.g. public/models/places/salon.json. */
@@ -176,6 +177,8 @@ export abstract class LitRoom extends AirRoom {
         uDoor: { value: spec.door },
         uIndoorGain: { value: spec.gain },
         uBodies: { value: this.bodies },
+        uToneOut: this.tone.out,
+        uToneIn: this.tone.in,
       });
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", ROOM_HEAD)
@@ -228,8 +231,17 @@ export abstract class LitRoom extends AirRoom {
 
   gain(_at: THREE.Vector3, person: boolean, p: THREE.Vector3): number {
     // skin and cloth are darker than the walls; people must stay easy to see
-    const deep = 1 - THREE.MathUtils.smoothstep(p.z, -0.6, 0.4);
-    return 1 + deep * (this.spec.gain * (person ? 1.5 : 1) - 1);
+    return 1 + this.deep(_at, p) * (this.spec.gain * (person ? 1.5 : 1) - 1);
+  }
+
+  deep(_at: THREE.Vector3, p: THREE.Vector3): number {
+    return 1 - THREE.MathUtils.smoothstep(p.z, -0.6, 0.4);
+  }
+
+  /** At night it is dark outside, and the tube light goes on shining inside. */
+  setNight(on: boolean): void {
+    this.tone.out.value.copy(on ? NIGHT_OUT : DAY);
+    this.tone.in.value.copy(on ? TUBE_IN : DAY);
   }
 
   clearShades(): void {

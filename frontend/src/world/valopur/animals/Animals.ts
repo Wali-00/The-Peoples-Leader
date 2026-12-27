@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CollisionWorld } from "../../../engine/Collision";
+import { type CollisionWorld, type Obstacle, away } from "../../../engine/Collision";
 import { createStrawStack } from "../../Scenery";
 import type { Sight } from "../Sight";
 import type { BeastModels, Coat } from "./Beast";
@@ -99,24 +99,49 @@ export type Voice = "cow" | "goat" | "hen" | "rooster" | "duck";
 /** Nothing moves that is farther away than this from the eye, in metres. */
 const NEAR = 55;
 
+/** One of the two round posts, one behind the other, that are about as long as an animal. */
+interface Post {
+  x: number;
+  z: number;
+  radius: number;
+  high: number;
+}
+
+const BODIES: Post[] = GRAZERS.flatMap(([kind, x, z, turn, , size = 1]) => {
+  const [half, thick, high] = kind === "cow" ? [0.42, 0.36, 1.4] : [0.17, 0.17, 0.6];
+  return [-1, 1].map((way) => ({
+    x: x + Math.sin(turn) * half * size * way,
+    z: z + Math.cos(turn) * half * size * way,
+    radius: thick * size,
+    high: high * size,
+  }));
+});
+
 /** The animals of the village, each at home somewhere. */
-export class Animals {
+export class Animals implements Obstacle {
   readonly root = new THREE.Group();
+  /** They stop people, not the view. */
+  readonly place = this.root;
+  readonly boxes: THREE.Box3[] = [];
   readonly ducks: Ducks;
   /** The villagers; hens step out of their way. */
   people: THREE.Object3D[] = [];
+  /** At night all of them are in their coops and sheds. */
+  night = false;
+  private readonly herd = new THREE.Group();
   private readonly grazers: Grazer[] = [];
   private readonly heard: Record<Voice, THREE.Vector3[]>;
   private readonly flocks: { flock: Flock; at: THREE.Vector3 }[] = [];
 
   constructor(models: BeastModels, straw: THREE.Texture, surface: number, sight: Sight) {
+    this.root.add(this.herd);
     for (const [kind, x, z, turn, coat, size] of GRAZERS) {
       const grazer = new Grazer(models, kind, coat, size);
       const { root } = grazer.beast;
       root.position.set(x, 0, z);
       root.rotation.y = turn;
       this.grazers.push(grazer);
-      this.root.add(root);
+      this.herd.add(root);
       root.updateMatrixWorld(true); // a body with bones is measured where they are
       sight.add(root, kind === "cow" ? 110 : 60);
     }
@@ -146,18 +171,15 @@ export class Animals {
   }
 
   addWalls(world: CollisionWorld): void {
-    for (const [kind, x, z, turn, , size = 1] of GRAZERS) {
-      // two round posts, one behind the other, are about as long as the animal
-      const [half, thick, high] = kind === "cow" ? [0.42, 0.36, 1.4] : [0.17, 0.17, 0.6];
-      for (const way of [-1, 1])
-        world.addPost(
-          x + Math.sin(turn) * half * size * way,
-          z + Math.cos(turn) * half * size * way,
-          thick * size,
-          high * size,
-        );
-    }
+    world.addObstacle(this);
     for (const [x, z, size] of STACKS) world.addPost(x, z, 1.5 * size, 3.2 * size);
+  }
+
+  /** Cows and goats are in the way, but only while they are there. */
+  pushOut(position: THREE.Vector3, radius: number): void {
+    if (this.night) return;
+    for (const post of BODIES)
+      if (position.y < post.high) away(position, post.x, post.z, post.radius + radius);
   }
 
   /** Where animals of this kind can be heard. */
@@ -166,15 +188,16 @@ export class Animals {
   }
 
   update(dt: number, hero: THREE.Vector3, eye: THREE.Vector3): void {
-    for (const grazer of this.grazers) {
-      const away = grazer.beast.root.position.distanceTo(eye);
-      if (away < NEAR) grazer.update(dt, away < 9 ? hero : null);
+    this.herd.visible = !this.night;
+    for (const grazer of this.night ? [] : this.grazers) {
+      const far = grazer.beast.root.position.distanceTo(eye);
+      if (far < NEAR) grazer.update(dt, far < 9 ? hero : null);
     }
     for (const { flock, at } of this.flocks) {
-      flock.root.visible = at.distanceTo(eye) < NEAR;
+      flock.root.visible = !this.night && at.distanceTo(eye) < NEAR;
       if (flock.root.visible) flock.update(dt, hero, this.people, eye);
     }
-    this.ducks.root.visible = Math.hypot(eye.x - 45, eye.z - 47) < NEAR * 1.4;
+    this.ducks.root.visible = !this.night && Math.hypot(eye.x - 45, eye.z - 47) < NEAR * 1.4;
     if (this.ducks.root.visible) this.ducks.update(dt, hero);
   }
 }
