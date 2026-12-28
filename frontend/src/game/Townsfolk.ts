@@ -113,6 +113,8 @@ export class Townsfolk implements Hosts {
   private readonly late = new Set<Character>();
   private readonly asleep = new Set<Character>();
   private night = false;
+  /** The field of the school is needed: the children do not play there. */
+  private fieldTaken = false;
   /** Nobody drives or walks along the main road just now. */
   private roadClear = false;
   /** Points of things that stand in the way, e.g. of the bicycle. */
@@ -245,7 +247,7 @@ export class Townsfolk implements Hosts {
     for (const s of this.strollers) if (!this.away.has(s.body)) this.stroll(s, dt, hero);
     for (const body of this.away.keys()) this.waitThere(body, dt, hero);
     if (!this.night) {
-      this.football?.update(dt, hero);
+      if (!this.fieldTaken) this.football?.update(dt, hero);
       this.tag?.update(dt);
       if (!this.roadClear) this.traffic?.update(dt, this.onFoot, hero);
     }
@@ -259,11 +261,13 @@ export class Townsfolk implements Hosts {
   setNight(on: boolean): void {
     if (on === this.night) return;
     this.night = on;
-    this.football?.setPlaying(!on);
+    this.football?.setPlaying(!on && !this.fieldTaken);
     if (on) this.traffic?.stop();
     if (!on) {
       for (const body of this.asleep) this.bringHome(body);
-      return this.asleep.clear();
+      this.asleep.clear();
+      if (this.fieldTaken) this.clearPitch();
+      return;
     }
     for (const [body, { onWay }] of this.away) if (!onWay) this.bringHome(body);
     for (const body of this.bodies) {
@@ -271,6 +275,24 @@ export class Townsfolk implements Hosts {
       this.hide(body);
       this.asleep.add(body);
     }
+  }
+
+  /** A meeting needs the field of the school: the children who play there go home. */
+  takeField(on: boolean): void {
+    if (on === this.fieldTaken || !this.football) return;
+    this.fieldTaken = on;
+    if (this.night) {
+      // in the morning they come back
+      if (!on) for (const body of this.football.bodies) this.asleep.add(body);
+      return;
+    }
+    this.football.setPlaying(!on);
+    if (on) this.clearPitch();
+    else for (const body of this.football.bodies) this.bringHome(body);
+  }
+
+  private clearPitch(): void {
+    for (const body of this.football!.bodies) this.hide(body);
   }
 
   /** A film or a fight needs the main road for itself. Call it while the picture is black. */

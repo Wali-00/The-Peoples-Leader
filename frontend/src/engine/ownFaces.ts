@@ -76,6 +76,28 @@ export const OWN_FACES: Partial<Record<CharacterId, OwnFace>> = {
     without: ["Beard"],
     skin: { of: "goon5", tint: "#f0d9c8" },
   },
+  // two who come to the first meeting
+  granny: {
+    base: "mitu",
+    jaw: -0.1,
+    cheeks: -0.2,
+    nose: 0.9,
+    brow: 0.7,
+    chin: 0.01,
+    without: [],
+    skin: { tint: "#f2d8c6" },
+    hair: [25, 32, 36],
+  },
+  villager: {
+    base: "rickshawala",
+    jaw: 0.2,
+    cheeks: 0.16,
+    nose: 0.7,
+    brow: 0.3,
+    chin: 0.006,
+    without: ["Beard"],
+    skin: { tint: "#ffe8d6" },
+  },
   // the men who come with Kalu
   goon7: {
     base: "rakib",

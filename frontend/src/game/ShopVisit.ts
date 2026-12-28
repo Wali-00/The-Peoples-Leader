@@ -13,9 +13,11 @@ export type NightScene = "plan" | "fetch" | "den" | "victory" | "farewell";
 /** The scenes of the fifth mission. */
 export type BazaarScene =
   | "teaman" | "druggist" | "fruiterer" | "ironman" | "raju" | "unite" | "raid" | "justice" | "party";
+/** The scenes of the sixth mission. */
+export type MeetingScene = "summons" | "invite" | "late" | "meeting";
 /** Places where a mission goes on. */
 export type SceneName =
-  | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene;
+  | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene;
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {
@@ -37,6 +39,10 @@ export interface VisitView {
   map: string | null;
   /** What he can say now, in the part "menu". */
   answers: Answer[] | null;
+  /** Minutes since midnight, while something has to be done in time; null = no hurry. */
+  clock: number | null;
+  /** The time is over: he can only begin once more. */
+  late: boolean;
 }
 
 /** Something Shanto can say. used = he has tried it, and it did not help. */

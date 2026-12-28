@@ -1,5 +1,10 @@
 import { create } from "zustand";
+import type { Guest } from "./missions/guests";
 import { MISSIONS, type Mission, type Step } from "./missions/missions";
+
+/** What Shanto can promise at his first meeting, and has to keep later. */
+export const PROMISES = ["rice", "roof", "road"] as const;
+export type Promised = (typeof PROMISES)[number];
 
 /** How far Shanto has come. */
 export interface MissionProgress {
@@ -15,6 +20,8 @@ export interface MissionProgress {
   plan?: number;
   /** In mission ঙ he has brought all shopkeepers together, instead of standing alone. */
   united?: boolean;
+  /** What he has promised at the meeting of mission চ; missing = nothing yet. */
+  promise?: Promised;
 }
 
 /** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
@@ -39,7 +46,8 @@ function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
   const mission: Mission | undefined = MISSIONS[now];
   if (!mission) return { ...FRESH, shown };
   const united = saved.united === true;
-  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united };
+  const promise = PROMISES.find((one) => one === saved.promise);
+  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united, promise };
 }
 
 function read(): MissionProgress {
@@ -55,6 +63,8 @@ interface MissionStore extends MissionProgress {
   open: boolean;
   /** This mission has just come to its end; the screen says so. */
   finished: Mission | null;
+  /** Those he has already invited to the meeting; a new step or a loaded game forgets them. */
+  invited: Guest[];
   setOpen: (open: boolean) => void;
   /** The next step, or after the last step the first mission that is not done. */
   advance: () => void;
@@ -62,6 +72,11 @@ interface MissionStore extends MissionProgress {
   back: (step: number) => void;
   /** What he has decided about the shopkeepers. */
   decide: (united: boolean) => void;
+  /** Somebody will come to the meeting. */
+  invite: (guest: Guest) => void;
+  /** Nobody is invited any more: he begins once more. */
+  uninvite: () => void;
+  promiseTo: (promise: Promised) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -74,8 +89,8 @@ interface MissionStore extends MissionProgress {
 
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
-    const { now, done, step, shown, united } = get();
-    return { now, done, step, shown, plan: PLAN, united };
+    const { now, done, step, shown, united, promise } = get();
+    return { now, done, step, shown, plan: PLAN, united, promise };
   };
   const change = (part: Partial<MissionStore>) => {
     set(part);
@@ -85,11 +100,12 @@ export const useMissions = create<MissionStore>((set, get) => {
     ...read(),
     open: false,
     finished: null,
+    invited: [],
     setOpen: (open) => (open ? change({ open, shown: true }) : set({ open })),
     advance: () => {
       const { now, step } = get();
       const mission = MISSIONS[now];
-      if (step + 1 < mission.steps.length) return change({ step: step + 1 });
+      if (step + 1 < mission.steps.length) return change({ step: step + 1, invited: [] });
       const done = Math.max(get().done, now + 1);
       change({
         now: Math.min(done, MISSIONS.length - 1),
@@ -98,10 +114,13 @@ export const useMissions = create<MissionStore>((set, get) => {
         finished: mission,
       });
     },
-    back: (step) => change({ step }),
+    back: (step) => change({ step, invited: [] }),
     decide: (united) => change({ united }),
-    restart: (now) => change({ now, step: 0, finished: null }),
-    restore: (saved) => change({ ...complete(saved), open: false, finished: null }),
+    invite: (guest) => set({ invited: [...get().invited.filter((one) => one !== guest), guest] }),
+    uninvite: () => set({ invited: [] }),
+    promiseTo: (promise) => change({ promise }),
+    restart: (now) => change({ now, step: 0, finished: null, invited: [] }),
+    restore: (saved) => change({ ...complete(saved), open: false, finished: null, invited: [] }),
     forget: () => set({ finished: null }),
     toSave,
   };

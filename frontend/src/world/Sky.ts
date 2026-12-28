@@ -123,6 +123,11 @@ export class Sky {
     uEvening.value = hour === "evening" ? 1 : 0;
   }
 
+  /** The day turns golden little by little: 0 = noon, 1 = late afternoon. */
+  setEvening(part: number): void {
+    this.material.uniforms.uEvening.value = part;
+  }
+
   /**
    * Soft light from the sky for every material in the scene.
    * earth = what fields and yards throw back.

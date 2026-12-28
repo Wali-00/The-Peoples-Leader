@@ -5,6 +5,7 @@ import type { VillageLife } from "../../game/VillageLife";
 import { WayFinder, lengthOf } from "../../game/WayFinder";
 import { useGuide } from "../../game/guideStore";
 import { stepOf, useMissions } from "../../game/missionStore";
+import { GUESTS } from "../../game/missions/guests";
 import { MISSIONS } from "../../game/missions/missions";
 import { bangla } from "../../game/styles";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
@@ -25,10 +26,14 @@ interface Sign {
   at: Point;
   place: string;
 }
-const signNow = (): Sign | null => {
+const signsNow = (): Sign[] => {
   const state = useMissions.getState();
   const step = stepOf(state);
-  return step && { letter: MISSIONS[state.now].letter, at: step.at, place: step.place };
+  if (!step) return [];
+  const { letter } = MISSIONS[state.now];
+  if (!step.guests) return [{ letter, at: step.at, place: step.place }];
+  // several people wait for him
+  return GUESTS.filter(({ id }) => !state.invited.includes(id)).map(({ at, place }) => ({ letter, at, place }));
 };
 const FONT = '600 13px "Hind Siliguri", sans-serif';
 
@@ -84,7 +89,7 @@ export function MiniMap({ game, world, life, open, onOpen }: Props) {
           label.current.textContent = `${target.name} · ${bangla(Math.round(metres / 5) * 5)} মিটার`;
       }
       c.setTransform(sharp, 0, 0, sharp, 0, 0);
-      drawRound(c, picture, x, z, game, life.cycling, target?.at ?? null, way, signNow());
+      drawRound(c, picture, x, z, game, life.cycling, target?.at ?? null, way, signsNow());
     };
     request = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(request);
@@ -119,7 +124,7 @@ function drawRound(
   cycling: Cycling,
   target: Point | null,
   way: Point[],
-  sign: Sign | null,
+  signs: Sign[],
 ): void {
   const half = SIZE / 2;
   const { yaw } = game.cameraRig;
@@ -191,7 +196,7 @@ function drawRound(
     c.fillText(CYCLE.icon, at[0], at[1] + 1);
   }
   // the letter of the mission is always to be seen, at the edge if it is far away
-  if (sign) {
+  for (const sign of signs) {
     const { at } = place(sign.at);
     disc(c, at, 11.5, "#c2170d", "#ffe2a8");
     c.font = '700 14px "Hind Siliguri", sans-serif';
@@ -322,7 +327,7 @@ function BigMap({
       label: [middle.x, middle.z],
       go: () => lead({ ...CYCLE, at: [middle.x, middle.z] }),
     });
-  const sign = signNow();
+  const signs = signsNow();
   const spot = ([x, z]: Point) => ({
     left: `${((x - SHEET[0]) / wide) * 100}%`,
     top: `${((z - SHEET[1]) / high) * 100}%`,
@@ -349,8 +354,9 @@ function BigMap({
             </button>
           );
         })}
-        {sign && (
+        {signs.map((sign) => (
           <button
+            key={sign.place}
             className="mission-letter on-map"
             style={spot(sign.at)}
             title={sign.place}
@@ -358,7 +364,7 @@ function BigMap({
           >
             {sign.letter}
           </button>
-        )}
+        ))}
         <h2>ভালোপুর</h2>
         <p>
           {target

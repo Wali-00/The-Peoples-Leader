@@ -7,6 +7,8 @@ export interface Step {
   at: Point;
   /** Name of that place on the map. */
   place: string;
+  /** He has to go to several people, in any order: see guests.ts. */
+  guests?: boolean;
 }
 
 export interface Mission {
@@ -86,6 +88,17 @@ const STEPS: Record<string, Step[]> = {
     { goal: "বিকেলে কালু আসবে। ফলের দোকানের কাছে গিয়ে অপেক্ষা করো", at: [18.4, 9.8], place: "বাজার" },
     { goal: "কালু আর তার লোকদের হারাও", at: [21.5, 9.4], place: "বাজার" },
     { goal: "মাতব্বর চাচা ডেকেছেন, তার বাড়ি যাও", at: [6.3, 32.3], place: "মাতব্বর বাড়ি" },
+  ],
+  চ: [
+    { goal: "মাতব্বর চাচার বাড়ি যাও, সভা নিয়ে কথা আছে", at: [6.3, 32.3], place: "মাতব্বর বাড়ি" },
+    {
+      goal: "সন্ধ্যার আগে পাঁচজনকে সভায় ডাকো। কাকে আগে ডাকবে তুমি ঠিক করো",
+      at: [6.3, 32.3],
+      place: "মাতব্বর বাড়ি",
+      guests: true,
+    },
+    { goal: "সবাই আসবে। সন্ধ্যার আগে স্কুলের মাঠে যাও", at: [9.2, -55.4], place: "স্কুলের মাঠ" },
+    { goal: "সভা শেষ। বাড়ি গিয়ে বিছানায় ঘুমাও", at: [-10.7, 40.3], place: "শান্তর বিছানা" },
   ],
 };
 

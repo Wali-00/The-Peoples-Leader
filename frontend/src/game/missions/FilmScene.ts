@@ -137,10 +137,15 @@ export abstract class FilmScene extends ShopVisit {
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();
-    useMissions.getState().advance();
+    this.goOn();
     yield* wait(0.3);
     screen.set({ black: false, film: false, part: "walk", shop: null });
     this.holdsHero = false;
+  }
+
+  /** What the end of the film means for the mission: usually its next step. */
+  protected goOn(): void {
+    useMissions.getState().advance();
   }
 
   /** Behind the black picture at the end: whatever only this film has used. */

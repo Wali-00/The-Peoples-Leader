@@ -82,6 +82,49 @@ export function pointAt(who: Character, side: Side, at: THREE.Vector3, weight: n
   pose.pointFinger(side, weight);
 }
 
+/** One moment of applause: both hands meet before the chest. time = his own, in seconds. */
+export function applaud(who: Character, time: number, weight: number): void {
+  if (weight < 0.02) return;
+  const { pose, root } = who;
+  const { ahead, right } = axes(root.rotation.y);
+  const chest = pose.worldPosition("Spine2", new THREE.Vector3()).addScaledVector(ahead, 0.27);
+  chest.y += 0.02;
+  // together for a short moment, then apart again
+  const apart = 0.034 + 0.13 * Math.abs(Math.sin(time * 9.5)) ** 0.8;
+  for (const [side, way] of [["Right", 1], ["Left", -1]] as const) {
+    const out = right.clone().multiplyScalar(way);
+    const wrist = chest.clone().addScaledVector(out, apart);
+    pose.reach(side, wrist, out.clone().multiplyScalar(0.8).setY(-0.6).normalize(), weight);
+    const fingers = ahead.clone().multiplyScalar(0.7).addScaledVector(out, -0.1).setY(0.75).normalize();
+    pose.aimHand(side, { fingers, palm: out.clone().negate() }, weight);
+    pose.curlFingers(side, 0.08, weight);
+  }
+}
+
+/**
+ * He holds something by its handle in his right hand, and it hangs down from there.
+ * raised: 0 = beside his leg, 1 = in front of him, as high as his chest. Gives back where the handle is.
+ */
+export function carryBefore(who: Character, raised: number): THREE.Vector3 {
+  const { pose, root } = who;
+  const { ahead, right } = axes(root.rotation.y);
+  const shoulder = pose.worldPosition("RightArm", new THREE.Vector3());
+  const low = shoulder.clone().addScaledVector(right, 0.12).addScaledVector(ahead, 0.06);
+  low.y -= 0.46;
+  const high = shoulder.clone().addScaledVector(ahead, 0.36).addScaledVector(right, 0.1);
+  high.y += 0.13;
+  const wrist = low.lerp(high, raised);
+  pose.reach("Right", wrist, right.clone().multiplyScalar(0.55).setY(-0.8).normalize(), 1);
+  const fingers = ahead.clone().multiplyScalar(0.5 + raised * 0.5).setY(-0.75 + raised * 0.6).normalize();
+  const palm = new THREE.Vector3(0, -1, 0).lerp(right.clone().negate(), 1 - raised * 0.85).normalize();
+  pose.aimHand("Right", { fingers, palm }, 1);
+  pose.curlFingers("Right", 0.82, 1);
+  root.updateMatrixWorld(true);
+  const first = pose.worldPosition("RightHandIndex2", new THREE.Vector3());
+  const last = pose.worldPosition("RightHandRing2", new THREE.Vector3());
+  return first.lerp(last, 0.5).addScaledVector(palm, 0.012);
+}
+
 /** The right hand of an old man on the upper arm of a taller one who stands in front of him. */
 export function holdArm(who: Character, other: Character, weight: number): void {
   if (weight < 0.02) return;

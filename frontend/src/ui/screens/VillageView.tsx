@@ -11,6 +11,7 @@ import { useNoCursor } from "../useNoCursor";
 import { useUi } from "../uiStore";
 import { AnswerMenu } from "./AnswerMenu";
 import { ClothMenu } from "./ClothMenu";
+import { DayClock } from "./DayClock";
 import { DeskPointer } from "./DeskPointer";
 import { HealthBar } from "./HealthBar";
 import { MenuButton } from "./MenuButton";
@@ -222,6 +223,7 @@ export function VillageView() {
       {village && !busy && !paused && !dead && (
         <>
           <MiniMap {...village} open={map} onOpen={openMap} />
+          {view?.clock != null && <DayClock minutes={view.clock} />}
           <MissionDone />
         </>
       )}
@@ -231,6 +233,13 @@ export function VillageView() {
           <h1>শান্ত হেরে গেছে</h1>
           <p>{village?.life.fight?.advice}</p>
           <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={tryAgain} />
+        </div>
+      )}
+      {village && view?.late && !paused && (
+        <div className="death-screen">
+          <h1>সন্ধ্যা হয়ে গেছে</h1>
+          <p>সবাইকে ডাকার আগেই সময় শেষ। কাছের জনকে আগে ডাকো, সাইকেল নিলে তাড়াতাড়ি হবে।</p>
+          <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={() => village.life.answer(0)} />
         </div>
       )}
       {view?.records && <div className="video-picture">REC</div>}

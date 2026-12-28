@@ -60,14 +60,21 @@ export abstract class Crew {
   /** Everybody is loaded: whoever is wanted already takes his place. */
   protected abstract arrived(): void;
 
-  /** Loads one of them. */
-  protected async bring(who: Character, clips: ClipName[], colors: Dye = {}): Promise<void> {
+  /** Loads one of them. plain = the coloured clothes have no pattern; more = puts on what he also wears. */
+  protected async bring(
+    who: Character,
+    clips: ClipName[],
+    colors: Dye = {},
+    plain = false,
+    more?: () => void,
+  ): Promise<void> {
     const { game, world } = this;
     who.resting = true;
     who.root.visible = false;
     if (who instanceof Enemy) await game.addEnemy(who, who.root.position, 0, clips);
     else await game.addCharacter(who, clips);
-    dye(who, colors);
+    dye(who, colors, plain);
+    more?.();
     world.air.follow(who.root);
     world.lightBy(who.root);
   }
@@ -117,15 +124,17 @@ export abstract class Crew {
 /** Where somebody stands, and the way he looks. */
 export type Place = [x: number, z: number, turned: number];
 
-/** Clothes get another colour; the pattern of the cloth stays. */
-function dye(who: Character, colors: Dye): void {
+/** Clothes get another colour; the pattern of the cloth stays, unless they are plain. */
+function dye(who: Character, colors: Dye, plain: boolean): void {
   who.root.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
     const color = colors[mesh.material.name];
     if (!color) return;
     mesh.material = mesh.material.clone();
-    mesh.material.color.set(color).multiplyScalar(1.6);
+    mesh.material.color.set(color);
+    if (plain) mesh.material.map = null;
+    else mesh.material.color.multiplyScalar(1.6);
   });
   who.dressed();
 }
