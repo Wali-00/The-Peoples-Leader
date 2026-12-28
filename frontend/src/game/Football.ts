@@ -100,7 +100,7 @@ export class Football {
     return match;
   }
 
-  /** At night nobody plays, and the ball is at home. */
+  /** At night, or when the field is needed, nobody plays, and the ball is at home. */
   setPlaying(on: boolean): void {
     this.ball.visible = on;
     if (!on) AudioManager.get().playNearby(NOISE, 0);

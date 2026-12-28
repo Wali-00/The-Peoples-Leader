@@ -37,6 +37,7 @@ import { Water } from "./Water";
 import { POSTS, createGate } from "./gate";
 import type { MapParts } from "./mapPicture";
 import type { TreeBark } from "../props/CampFire";
+import { MeetingGround } from "../props/MeetingGround";
 import { type BuildingName, SITES } from "./places";
 import {
   BAMBOO_BRIDGE,
@@ -218,6 +219,8 @@ export class ValopurWorld implements Place {
   private readonly forest: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly forestColor: THREE.Color;
   private readonly lampLight: LampLight;
+  /** What stands on the school field on the day of the first meeting. */
+  readonly meeting: MeetingGround;
   /** Dust and mist, in which sunbeams and lamp light can be seen. */
   private readonly haze: Air & { lamps: NonNullable<Air["lamps"]> };
   private readonly halos = new Halos();
@@ -227,6 +230,8 @@ export class ValopurWorld implements Place {
   private readonly renderer: THREE.WebGLRenderer;
   private scene?: THREE.Scene;
   private hour: Hour = "day";
+  /** By day: how far the afternoon has gone, 0 = noon, 1 = nearly evening. */
+  private late = 0;
   private readonly walls: ((world: CollisionWorld) => void)[] = [];
   private time = 0;
   /** Where Shanto is. */
@@ -384,7 +389,8 @@ export class ValopurWorld implements Place {
     ];
     const structures = createStructures(surfaces, this.floors, this.walls, lamps);
     lightHouses(buildings, surfaces, lamps);
-    this.lampLight = new LampLight(lamps.rows, LAMP_AIR);
+    this.meeting = new MeetingGround(surfaces, (x, z) => this.ground(x, z));
+    this.lampLight = new LampLight(lamps.rows, LAMP_AIR, this.meeting.lamps);
     this.haze = {
       sun: this.light.far,
       way: SUN,
@@ -532,6 +538,7 @@ export class ValopurWorld implements Place {
    */
   setHour(hour: Hour): void {
     this.hour = hour;
+    this.late = 0;
     const on = hour === "night";
     const { sun, sky, haze, around, dust, trees } = LIGHTS[hour];
     this.light.shine(sun[0], sun[1]);
@@ -560,6 +567,28 @@ export class ValopurWorld implements Place {
     this.scene.environmentIntensity = around;
     // people and things that came later
     if (on) this.lightBy(this.scene);
+  }
+
+  /** The afternoon goes by while he walks about: 0 = noon, 1 = nearly evening. Only by day. */
+  setLate(part: number): void {
+    if (this.hour !== "day" || Math.abs(part - this.late) < 0.002) return;
+    this.late = part;
+    const [a, b] = [DAYLIGHT, LATE_LIGHT];
+    const mix = (from: number, to: number) => from + (to - from) * part;
+    const color = (from: string, to: string) => new THREE.Color(from).lerp(new THREE.Color(to), part);
+    this.light.shine(color(a.sun[0], b.sun[0]), mix(a.sun[1], b.sun[1]));
+    this.heaven.color.copy(color(a.sky[0], b.sky[0]));
+    this.heaven.groundColor.copy(color(a.sky[1], b.sky[1]));
+    this.heaven.intensity = mix(a.sky[2], b.sky[2]);
+    this.fog.color.copy(color(a.haze[0], b.haze[0]));
+    this.fog.near = mix(a.haze[1], b.haze[1]);
+    this.fog.far = mix(a.haze[2], b.haze[2]);
+    this.dust.lightBy(color(a.dust, b.dust));
+    this.forest.material.color.copy(this.forestColor).multiplyScalar(mix(a.trees, b.trees));
+    this.sky.setEvening(part);
+    this.water.setNight(false, this.fog);
+    this.glowing.value = LAMPS_ON.evening * part;
+    if (this.scene) this.scene.environmentIntensity = mix(a.around, b.around);
   }
 
   /** Everything below this object is lit by the lamps of the night. */
@@ -647,10 +676,12 @@ export class ValopurWorld implements Place {
     // rooms are the places where the picture has to be made brighter
     const inside = THREE.MathUtils.clamp((this.exposure(eye) - 1) * 2, 0, 1);
     const { shafts, lamps } = LIGHTS[this.hour];
-    this.haze.shafts.set(shafts[0]).multiplyScalar(shafts[1] * (1 + inside * 1.5));
+    const strong = THREE.MathUtils.lerp(shafts[1], LATE_LIGHT.shafts[1], this.late);
+    this.haze.shafts.set(shafts[0]).multiplyScalar(strong * (1 + inside * 1.5));
     this.haze.lamps.strength = lamps * (1 - inside);
+    const outside = this.late > 0 ? blendGrades(DAY, EVENING, this.late) : GRADES[this.hour];
     return {
-      grade: blendGrades(GRADES[this.hour], INDOORS, inside * (this.night ? 0.6 : 1)),
+      grade: blendGrades(outside, INDOORS, inside * (this.night ? 0.6 : 1)),
       air: this.haze,
     };
   }

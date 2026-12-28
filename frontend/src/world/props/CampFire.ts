@@ -31,8 +31,8 @@ const SEATS: Seat[] = [
 ];
 /** Nobody walks into the ring of bricks. */
 const RING = 0.46;
-/** The light of the flames: how strong, and how far it reaches in metres. */
-const LIGHT = { color: "#ff8f45", strong: 12.5, far: 24, fades: 1 };
+/** The light of the flames: how strong, how high above the ground, and how far it reaches in metres. */
+const LIGHT = { color: "#ff8f45", strong: 12.5, high: 0.62, far: 24, fades: 1 };
 const EMBERS = 26;
 const SMOKE = 16;
 
@@ -134,7 +134,8 @@ export class CampFire implements Obstacle {
   readonly place = this.root;
   readonly boxes: THREE.Box3[] = [];
   private readonly flames: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
-  private readonly light = new THREE.PointLight(LIGHT.color, 0, LIGHT.far, LIGHT.fades);
+  /** While nothing burns here a film may borrow it, see KeyLight. */
+  readonly light = new THREE.PointLight(LIGHT.color, 0, LIGHT.far, LIGHT.fades);
   private readonly glow: THREE.MeshStandardMaterial;
   /** Bricks, wood, bottles and trunks: everything but the flames and their light. */
   private readonly camp = new THREE.Group();
@@ -158,7 +159,7 @@ export class CampFire implements Obstacle {
     this.smoke = new Rising(SMOKE, RISING.smoke, false);
     this.embers = new Rising(EMBERS, RISING.ember, true);
     this.fire.add(...this.flames, this.smoke.points, this.embers.points);
-    this.light.position.y = 0.62;
+    this.light.position.y = LIGHT.high;
     // the light is always there, so nothing has to be made again when the fire begins
     for (const layer of [REFLECTED, LANDSCAPE]) this.light.layers.enable(layer);
     this.root.add(this.camp, this.fire, this.light);
@@ -182,7 +183,13 @@ export class CampFire implements Obstacle {
     this.burns = on;
     this.fire.visible = on;
     this.glow.emissiveIntensity = on ? 1.6 : 0;
-    if (!on) this.light.intensity = 0;
+    if (!on) {
+      this.light.intensity = 0;
+      return;
+    }
+    // a film may have borrowed the light
+    this.light.color.set(LIGHT.color);
+    this.light.position.y = LIGHT.high;
   }
 
   get burning(): boolean {

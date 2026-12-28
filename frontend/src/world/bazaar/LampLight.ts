@@ -28,6 +28,13 @@ export interface LampRow {
   moved?: THREE.Matrix4;
 }
 
+/** Lamps that are lit and put out in a film, all of them together: a third and a fourth light in the grid. */
+export interface Switched {
+  lamps: Lamp[];
+  /** Colour times strength now; black = they are out. */
+  now: THREE.Color;
+}
+
 /** The points in the air: the first one, how many there are, and metres between two of them. */
 export interface LampGrid {
   min: THREE.Vector3;
@@ -58,6 +65,7 @@ const nothing = () => {
 export class LampLight {
   private readonly rows: LampRow[];
   private readonly grid: LampGrid;
+  private readonly switched: [Switched, Switched] | null;
   private readonly amount = { value: nothing() };
   private readonly side = { value: nothing() };
   /** 1 = the lamps are on. */
@@ -68,9 +76,11 @@ export class LampLight {
   /** What every material that is lit did before with its program. */
   private readonly lit = new WeakMap<THREE.Material, THREE.Material["onBeforeCompile"]>();
 
-  constructor(rows: LampRow[], grid = ROAD) {
+  /** switched = two groups of lamps that a film lights and puts out. */
+  constructor(rows: LampRow[], grid = ROAD, switched: [Switched, Switched] | null = null) {
     this.rows = rows;
     this.grid = grid;
+    this.switched = switched;
     const { min, size, cell } = grid;
     this.uniforms = {
       uLampOn: this.on,
@@ -78,6 +88,8 @@ export class LampLight {
       uLampSide: this.side,
       uLampMin: { value: min.clone().subScalar(cell / 2) },
       uLampSize: { value: new THREE.Vector3(size.x, size.y, size.z).multiplyScalar(cell) },
+      uLampFirst: { value: switched?.[0].now ?? new THREE.Color(0) },
+      uLampSecond: { value: switched?.[1].now ?? new THREE.Color(0) },
     };
   }
 
@@ -98,6 +110,8 @@ export class LampLight {
       const sum = light[i * 4] + light[i * 4 + 1] + light[i * 4 + 2] + 1e-5;
       for (let k = 0; k < 3; k++) flow[i * 4 + k] /= sum;
     }
+    // the fourth number of both pictures is free
+    this.switched?.forEach(({ lamps }, i) => this.add(lamps, i === 0 ? light : flow));
     for (const [to, data] of [[this.amount, light], [this.side, flow]] as const) {
       to.value.dispose();
       to.value = this.texture(data);
@@ -152,6 +166,29 @@ export class LampLight {
           flow[n * 4 + 1] += (dy / d) * sum;
           flow[n * 4 + 2] += (dz / d) * sum;
         }
+  }
+
+  /** The plain strength of some lamps in the open air, as the fourth number of every point. */
+  private add(lamps: Lamp[], to: Float32Array): void {
+    const { min, size, cell } = this.grid;
+    for (const { at, range } of lamps) {
+      const ends = (axis: "x" | "y" | "z") => [
+        Math.max(0, Math.ceil((at[axis] - range - min[axis]) / cell)),
+        Math.min(size[axis] - 1, Math.floor((at[axis] + range - min[axis]) / cell)),
+      ];
+      const [[x0, x1], [y0, y1], [z0, z1]] = [ends("x"), ends("y"), ends("z")];
+      for (let k = z0; k <= z1; k++)
+        for (let j = y0; j <= y1; j++)
+          for (let i = x0; i <= x1; i++) {
+            const dx = at.x - min.x - i * cell;
+            const dy = at.y - min.y - j * cell;
+            const dz = at.z - min.z - k * cell;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > range * range) continue;
+            const edge = 1 - (d2 / (range * range)) ** 2;
+            to[((k * size.y + j) * size.x + i) * 4 + 3] += (edge * edge) / (d2 + 0.6);
+          }
+    }
   }
 
   private static blocked(
@@ -248,7 +285,18 @@ export class LampLight {
           `#include <common>
           uniform highp sampler3D uLampAmount, uLampSide;
           uniform vec3 uLampMin, uLampSize;
-          uniform float uLampOn;`,
+          uniform float uLampOn;
+          uniform vec3 uLampFirst, uLampSecond;
+          // lamps of a film: the light comes from where it is stronger
+          vec4 lampGroup(highp sampler3D field, int part, vec3 at) {
+            vec3 off = 0.8 / uLampSize;
+            float here = texture(field, at)[part];
+            vec3 way = vec3(
+              texture(field, at + vec3(off.x, 0.0, 0.0))[part] - texture(field, at - vec3(off.x, 0.0, 0.0))[part],
+              texture(field, at + vec3(0.0, off.y, 0.0))[part] - texture(field, at - vec3(0.0, off.y, 0.0))[part],
+              texture(field, at + vec3(0.0, 0.0, off.z))[part] - texture(field, at - vec3(0.0, 0.0, off.z))[part]);
+            return vec4(way, here);
+          }`,
         )
         .replace(
           "#include <lights_fragment_end>",
@@ -270,6 +318,17 @@ export class LampLight {
             lamp.color = lampE * oneSided;
             RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
             irradiance += lampE * (1.0 - oneSided * 0.75) * (0.62 + 0.38 * dot(geometryNormal, lamp.direction));
+            for (int i = 0; i < 2; i++) {
+              vec3 color = i == 0 ? uLampFirst : uLampSecond;
+              if (color.r <= 0.0) continue;
+              vec4 group = i == 0 ? lampGroup(uLampAmount, 3, lampUv) : lampGroup(uLampSide, 3, lampUv);
+              if (group.w <= 0.0005) continue;
+              float clear = clamp(length(group.xyz) / group.w, 0.0, 1.0);
+              lamp.direction = normalize((viewMatrix * vec4(group.xyz + vec3(0.0, 1e-5, 0.0), 0.0)).xyz);
+              lamp.color = color * group.w * (0.35 + 0.5 * clear) * (LAMP_SHARE);
+              RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+              irradiance += color * group.w * (LAMP_SHARE) * (0.55 + 0.35 * dot(geometryNormal, lamp.direction));
+            }
           }
           #include <lights_fragment_end>`,
         );

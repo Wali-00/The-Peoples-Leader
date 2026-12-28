@@ -152,6 +152,8 @@ function drawBehind(material: THREE.Material): void {
   const key = material.customProgramCacheKey.call(material);
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
+    // a copy of a taught material brings the lesson with it
+    if (shader.vertexShader.includes("attribute float covered")) return;
     shader.vertexShader = `attribute float covered;\n${shader.vertexShader}`.replace(
       "#include <project_vertex>",
       /* glsl */ `#include <project_vertex>

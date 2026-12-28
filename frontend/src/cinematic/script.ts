@@ -41,6 +41,9 @@ export const NAMES = {
   druggist: "ওষুধের দোকানদার",
   fruiterer: "ফলের দোকানদার",
   ironman: "লোহার দোকানদার",
+  teacher: "মাস্টার মশাই",
+  villager: "গ্রামের লোক",
+  granny: "বৃদ্ধা দাদি",
 } as const;
 
 export const FILM_LENGTH = 56;

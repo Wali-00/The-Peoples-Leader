@@ -72,6 +72,8 @@ const PUBLIC: Standing[] = [
   { who: "chele3", height: 1.36, at: [-1.32, -79.9], turn: WEST, does: "sits", indoor: true },
   // a relative beside a bed of the ward
   { who: "apa1", height: 1.56, at: [-72.35, -16.9], turn: EAST, does: "stands", indoor: true, late: true },
+  // the teacher in front of the school
+  { who: "master_moshai", height: 1.69, at: [11.2, -57.4], turn: 0.9, does: "stands", fine: true, called: true },
   // the temple; the mosque stays empty
   { who: "apa1", height: 1.56, at: [49.5, -53.2], turn: Math.PI + 0.35, does: "stands", indoor: true },
 ];

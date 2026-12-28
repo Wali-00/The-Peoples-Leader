@@ -1576,3 +1576,60 @@ body.no-cursor button {
 .desk-pointer.over {
   cursor: pointer;
 }
+
+/* ---------- The clock of the first meeting ---------- */
+.day-clock {
+  position: fixed;
+  top: 78px;
+  right: 22px;
+  z-index: 11;
+  width: 176px;
+  padding: 8px 14px 10px;
+  border: 1px solid rgba(243, 212, 138, 0.5);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+}
+.day-clock b {
+  font-size: 22px;
+}
+.day-left {
+  height: 6px;
+  margin: 2px 0 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.day-left i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #e08a3a, #f3d48a);
+  transition: width 1s linear;
+}
+.day-clock.hurry b {
+  color: #ff8a76;
+}
+.day-clock.hurry .day-left i {
+  background: #d33a2c;
+}
+.day-clock ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.day-clock li::before {
+  content: "○ ";
+  color: var(--gold);
+}
+.day-clock li.done {
+  opacity: 0.6;
+}
+.day-clock li.done::before {
+  content: "✓ ";
+  color: #7ed08a;
+}

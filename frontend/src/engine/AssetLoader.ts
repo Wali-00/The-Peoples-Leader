@@ -64,6 +64,10 @@ export type CharacterId =
   | "goon7"
   | "goon8"
   | "goon9"
+  // Two who come to the first meeting
+  | "granny"
+  | "villager"
+  | "rickshawala"
   // Its people, with fewer triangles: they stay in the background
   | `extras/${Extra}`;
 

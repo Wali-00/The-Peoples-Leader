@@ -45,6 +45,8 @@ export class VillageScreen implements Screen {
     line: null,
     map: null,
     answers: null,
+    clock: null,
+    late: false,
   };
   private readonly show: (view: VisitView) => void;
 
