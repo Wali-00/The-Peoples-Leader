@@ -10,6 +10,7 @@ import { FIGHT_PLACES, NAMES } from "../../cinematic/script";
 import { GOONS, type GoonId } from "../../game/openingFight";
 import { Tutorial, type TutorialView } from "../../game/Tutorial";
 import { VillageWorld } from "../../world/VillageWorld";
+import { useNoCursor } from "../useNoCursor";
 import { useUi } from "../uiStore";
 import { PauseMenu } from "./PauseMenu";
 import { HealthBar } from "./HealthBar";
@@ -28,7 +29,6 @@ export function GameView() {
   const mountRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(null);
   const { paused, toast } = useUi();
-  const [mouseLocked, setMouseLocked] = useState(false);
   const [life, setLife] = useState({ value: 100, max: 100 });
   const [dead, setDead] = useState(false);
   const [ready, setReady] = useState(false);
@@ -127,7 +127,6 @@ export function GameView() {
     // Esc while the mouse is locked: the browser unlocks it first. Treat that as "pause".
     const onLockChange = () => {
       const locked = !!document.pointerLockElement;
-      setMouseLocked(locked);
       const ui = useUi.getState();
       if (
         !locked &&
@@ -138,7 +137,12 @@ export function GameView() {
         ui.setPaused(true);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !gameRef.current?.director) return; // or still loading
+      if (!gameRef.current?.director) return; // still loading
+      if (e.key !== "Escape") {
+        // a browser that wanted a key or a click first gets it with his next step
+        gameRef.current.input.lockMouse();
+        return;
+      }
       const ui = useUi.getState();
       if (ui.panel) ui.openPanel(null);
       else ui.setPaused(!ui.paused);
@@ -150,6 +154,14 @@ export function GameView() {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+
+  // the mouse only turns the camera here; the menus need the cursor
+  useNoCursor(!paused && !dead);
+  const plays = ready && !paused && !dead;
+  useEffect(() => {
+    if (plays) gameRef.current?.input.lockMouse();
+    else document.exitPointerLock?.();
+  }, [plays]);
 
   const resume = () => {
     useUi.getState().setPaused(false);
@@ -169,11 +181,6 @@ export function GameView() {
         <HealthBar name="শান্ত" value={life.value} max={life.max} />
       )}
       {ready && view && !dead && !paused && <TutorialOverlay view={view} />}
-      {ready && view?.free && !mouseLocked && !paused && !dead && (
-        <div className="click-hint">
-          মাউস দিয়ে ক্যামেরা ঘোরাতে স্ক্রিনে ক্লিক করুন
-        </div>
-      )}
       {view?.free && (
         <div className="controls-help">
           <b>W A S D</b> হাঁটা · <b>Shift</b> দৌড় · <b>Space</b> লাফ ·{" "}

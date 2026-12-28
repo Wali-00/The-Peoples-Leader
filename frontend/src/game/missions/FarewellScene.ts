@@ -28,13 +28,14 @@ export class FarewellScene extends ArrivalScene {
     this.put(mitu, MITU, -EAST);
     this.face(hero, mitu);
     this.face(mitu, hero);
+    this.fold(mitu, true);
     this.feel("happy", hero, mitu);
 
     film.shoot([-54.6, 1.6, 23.9], [-54.5, 1.58, 24.05], [-52.9, 1.3, 25.75], 36, 6);
     yield* wait(0.4);
     screen.set({ black: false });
     yield* wait(0.8);
-    film.shoot([-53.85, 1.5, 24.75], [-53.8, 1.5, 24.8], [-52.57, 1.41, 25.74], 26, 5);
+    film.shoot([-53.85, 1.5, 24.75], [-53.8, 1.5, 24.8], [-52.57, 1.24, 25.74], 38, 5);
     yield* film.say(mitu, SAYS.night);
 
     // she goes in, and he looks after her

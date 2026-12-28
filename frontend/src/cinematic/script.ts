@@ -37,6 +37,10 @@ export const NAMES = {
   jakir: "অধ্যাপক জাকির",
   matbor: "মাতব্বর চাচা",
   majhi: "মাঝি চাচা",
+  teaman: "চায়ের দোকানদার",
+  druggist: "ওষুধের দোকানদার",
+  fruiterer: "ফলের দোকানদার",
+  ironman: "লোহার দোকানদার",
 } as const;
 
 export const FILM_LENGTH = 56;

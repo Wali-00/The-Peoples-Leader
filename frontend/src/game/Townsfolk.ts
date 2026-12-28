@@ -113,6 +113,8 @@ export class Townsfolk implements Hosts {
   private readonly late = new Set<Character>();
   private readonly asleep = new Set<Character>();
   private night = false;
+  /** Nobody drives or walks along the main road just now. */
+  private roadClear = false;
   /** Points of things that stand in the way, e.g. of the bicycle. */
   parked: THREE.Vector3[] = [];
   private readonly game: Game;
@@ -245,7 +247,7 @@ export class Townsfolk implements Hosts {
     if (!this.night) {
       this.football?.update(dt, hero);
       this.tag?.update(dt);
-      this.traffic?.update(dt, this.onFoot, hero);
+      if (!this.roadClear) this.traffic?.update(dt, this.onFoot, hero);
     }
     this.boatman?.update(dt);
     this.chatter.update(dt);
@@ -268,6 +270,17 @@ export class Townsfolk implements Hosts {
       if (this.late.has(body) || this.away.has(body)) continue;
       this.hide(body);
       this.asleep.add(body);
+    }
+  }
+
+  /** A film or a fight needs the main road for itself. Call it while the picture is black. */
+  clearRoad(on: boolean): void {
+    if (on === this.roadClear) return;
+    this.roadClear = on;
+    if (on) this.traffic?.stop();
+    for (const body of this.onFoot) {
+      if (!on) this.bringHome(body);
+      else if (!this.away.get(body)?.onWay) this.hide(body);
     }
   }
 

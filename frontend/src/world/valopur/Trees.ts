@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { wear } from "../pbr";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { inPatches, keepFullFarAway } from "../Foliage";
 import type { Spot } from "../Scenery";
@@ -26,6 +27,8 @@ export interface TreeMaps {
   leaves: THREE.Texture;
   bark: THREE.Texture;
   barkN: THREE.Texture;
+  /** Its shade and roughness, see pbr.ts. */
+  barkM: THREE.Texture;
 }
 
 type Random = () => number;
@@ -53,8 +56,8 @@ export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE
     normalScale: new THREE.Vector2(1.3, 1.3),
     color: "#d9cbb6",
     vertexColors: true,
-    roughness: 0.95,
   });
+  wear(bark, maps.barkM);
   const random = seededRandom(12);
   const group = new THREE.Group();
   KINDS.forEach((_, kind) => {

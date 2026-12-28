@@ -451,20 +451,6 @@
   color: var(--gold-soft);
   font-weight: 600;
 }
-.click-hint {
-  position: fixed;
-  bottom: 62px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: #fff;
-  font-family: "Hind Siliguri", sans-serif;
-  font-size: 17px;
-  background: rgba(0, 0, 0, 0.55);
-  padding: 8px 20px;
-  border-radius: 8px;
-  pointer-events: none;
-  animation: pulse 2s infinite;
-}
 .toast {
   position: fixed;
   bottom: 40px;
@@ -683,6 +669,8 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  /* the same warm, clear colours as in the game */
+  filter: contrast(1.06) saturate(1.04) sepia(0.04);
 }
 .cinematic-line {
   position: absolute;
@@ -923,19 +911,13 @@
 
 /* The short scene after the fight */
 /* Only after a while: normally the mouse belongs to the game again at once */
-.mouse-hint {
-  position: fixed;
-  bottom: 22vh;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 8px 18px;
-  border-radius: 8px;
-  background: rgba(12, 10, 8, 0.72);
-  color: #f3e6c4;
-  font-size: 17px;
+/* Nothing to click on: the arrow is gone, and an unseen button does not take the click. */
+body.no-cursor,
+body.no-cursor * {
+  cursor: none !important;
+}
+body.no-cursor button {
   pointer-events: none;
-  opacity: 0;
-  animation: fade-in 0.5s ease-out 1.5s forwards;
 }
 
 /* the picture in Mitu's video camera: four corners and a red dot */

@@ -4,8 +4,13 @@ import {
   type CharacterId,
   type ClipName,
 } from "../engine/AssetLoader";
+import { groom, isHair } from "../engine/hair";
 import { groundHeight } from "../world/layout";
+import { ArmRoom } from "./ArmRoom";
+import { longerLegs } from "./longerLegs";
 import { GroundContact } from "./GroundContact";
+import { softenHem } from "./hem";
+import { sortLayers } from "./layers";
 import { Lungi } from "./Lungi";
 import { Pose } from "./pose";
 
@@ -45,11 +50,11 @@ const MODEL_HEIGHT = 1.75;
 
 /** How much is looked after: everything, less, and hardly anything for those far away. */
 export type Detail = "near" | "middle" | "far";
-/** The skin is measured, and the body moved, only every so many pictures. */
-const EVERY: Record<Detail, { ground: number; body: number }> = {
-  near: { ground: 1, body: 1 },
-  middle: { ground: 3, body: 1 },
-  far: { ground: 6, body: 3 },
+/** The skin is measured, the body moved and the arms kept free only every so many pictures. */
+const EVERY: Record<Detail, { ground: number; body: number; arms: number }> = {
+  near: { ground: 1, body: 1, arms: 1 },
+  middle: { ground: 3, body: 1, arms: 5 },
+  far: { ground: 6, body: 3, arms: Infinity },
 };
 
 /**
@@ -108,10 +113,15 @@ export class Character {
   protected readonly options: CharacterOptions;
   private readonly faceMeshes: THREE.Mesh[] = [];
   private readonly tiny: THREE.Mesh[] = [];
-  private readonly lungis: Lungi[] = [];
+  private readonly lungis: { cloth: Lungi; mesh: THREE.Object3D }[] = [];
+  /** Knees and shins, seen when a foot leaves the lungi. */
+  private legs: THREE.Object3D | null = null;
+  /** The upper end of the trousers under a panjabi. */
+  private thighs: THREE.Object3D | null = null;
   private poser: Pose | null = null;
   private model: THREE.Object3D | null = null;
   private contact: GroundContact | null = null;
+  private arms: ArmRoom | null = null;
   /** Height of the model when it simply stands. */
   private standing = 0;
   /** The bamboo stick, if this character carries one. */
@@ -129,6 +139,11 @@ export class Character {
     this.options = options;
     this.name = options.name ?? options.model;
     if (options.position) this.root.position.copy(options.position);
+  }
+
+  /** Metres from the soles to the top of his head. */
+  get height(): number {
+    return this.options.height ?? MODEL_HEIGHT;
   }
 
   /** Downloads the model and the listed animations, then shows the character. */
@@ -152,6 +167,8 @@ export class Character {
     this.poser.rememberRest();
     model.traverse((o) => this.wrap(o));
     this.contact = new GroundContact(model);
+    this.arms = new ArmRoom(model, this.poser);
+    this.dressed();
     if (this.options.prop === "lathi") this.giveLathi();
 
     this.root.updateMatrixWorld(true);
@@ -169,24 +186,35 @@ export class Character {
 
   private prepare(mesh: THREE.Mesh): void {
     const material = mesh.material as THREE.MeshStandardMaterial;
-    // Hair is made of see-through strips; their shadows would be solid blocks.
-    mesh.castShadow = !material.transparent;
+    // Hair is made of strips; their shadows would be solid blocks.
+    mesh.castShadow = !material.transparent && !isHair(mesh.name);
     mesh.receiveShadow = true;
     // Skinned meshes move outside their original box; never hide them by mistake.
     mesh.frustumCulled = false;
-    // Soft edges for hair, brows and lashes.
+    // Soft edges for lashes.
     if (material.alphaTest > 0) material.alphaToCoverage = true;
     if (mesh.morphTargetDictionary) this.faceMeshes.push(mesh);
     if (TINY.test(mesh.name)) this.tiny.push(mesh);
     if (this.options.hairColor && /hair/i.test(mesh.name))
       this.paint(mesh, this.options.hairColor);
+    groom(mesh);
   }
 
-  /** A lungi falls down from the knees when he sits. */
+  /** Cloth that hangs over both legs: a lungi falls down from the knees when he sits. */
   private wrap(o: THREE.Object3D): void {
     const mesh = o as THREE.SkinnedMesh;
+    if (mesh.isSkinnedMesh) softenHem(mesh);
     if (mesh.isSkinnedMesh && /^Lungi(Waist)?$/.test(mesh.name))
-      this.lungis.push(new Lungi(mesh, this.pose));
+      this.lungis.push({ cloth: new Lungi(mesh, this.pose), mesh });
+  }
+
+  /** Adds what the skin or the trousers lack between their upper end and the hip. */
+  private lengthen(part: string, name: string, kind: "skin" | "cloth"): THREE.Object3D | null {
+    const mesh = this.part(part) as THREE.SkinnedMesh | null;
+    if (!mesh?.isSkinnedMesh) return null;
+    const more = longerLegs(mesh, name, kind);
+    this.prepare(more);
+    return more;
   }
 
   get detail(): Detail {
@@ -449,7 +477,7 @@ export class Character {
     this.picture++;
     this.weigh(dt);
     // his knees are bent as in the last picture, with every correction
-    for (const lungi of this.lungis) lungi.update();
+    for (const { cloth } of this.lungis) cloth.update();
     this.poser?.undo();
     this.saved += dt;
     if (dt > 0 && this.picture % every.body !== 0) return;
@@ -513,6 +541,27 @@ export class Character {
     }
     const low = Math.min(0, this.rise.Left, this.rise.Right);
     this.drop = THREE.MathUtils.damp(this.drop, low, 12, dt);
+  }
+
+  /** After every other correction: arms and hands stay outside of the clothes. */
+  settle(dt = Infinity): void {
+    const { arms } = EVERY[this.detail];
+    if (arms < Infinity) this.arms?.clear(dt * arms, this.picture % arms !== 0);
+  }
+
+  /** Call when other clothes have become visible, or have got another material. */
+  dressed(): void {
+    const wrapped = this.lungis.some(({ mesh }) => mesh.visible);
+    if (wrapped) this.legs ??= this.lengthen("Body", "Legs", "skin");
+    if (this.legs) this.legs.visible = wrapped;
+    const trousers = this.part("PanjabiHem") ? this.part("Pants") : null;
+    if (trousers) this.thighs ??= this.lengthen("Pants", "PantsTop", "cloth");
+    if (this.thighs) {
+      this.thighs.visible = trousers!.visible;
+      (this.thighs as THREE.Mesh).material = trousers!.material;
+    }
+    this.arms?.dressed();
+    if (this.model) sortLayers(this.model);
   }
 
   /** Calls back when a foot comes down. */

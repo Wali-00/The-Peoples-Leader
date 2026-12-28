@@ -132,6 +132,9 @@ export class MissionMarker {
     return this.on;
   }
 
+  /** A film or a fight goes on: nobody sees the signal or steps into it. */
+  hushed = false;
+
   set visible(on: boolean) {
     // it may appear right where he stands: then he first has to go away and come back
     if (on && !this.on) this.armed = false;
@@ -145,7 +148,7 @@ export class MissionMarker {
       who.z - this.root.position.z,
     );
     if (d > this.reach * 1.5) this.armed = true;
-    if (!this.on || !this.armed || d > this.reach) return false;
+    if (!this.on || this.hushed || !this.armed || d > this.reach) return false;
     this.armed = false;
     return true;
   }
@@ -154,7 +157,7 @@ export class MissionMarker {
     this.time.value += dt;
     this.strength.value = THREE.MathUtils.damp(
       this.strength.value,
-      this.on ? 1 : 0,
+      this.on && !this.hushed ? 1 : 0,
       6,
       dt,
     );

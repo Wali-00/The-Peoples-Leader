@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { CollisionWorld } from "../engine/Collision";
+import type { Mood } from "../engine/Mood";
 import type { GraphicsProfile } from "../game/SettingsManager";
 import type { DustSystem } from "./DustSystem";
 
@@ -29,6 +30,8 @@ export interface Place {
   ripple?(x: number, z: number, strength: number): void;
   /** How bright the picture must be for an eye at this point. */
   exposure(eye: THREE.Vector3): number;
+  /** Colours of the picture and light in the air for an eye at this point. */
+  mood?(eye: THREE.Vector3): Mood;
   /** False where feet raise no dust, e.g. on a floor. */
   dusty(x: number, z: number): boolean;
   dispose(): void;

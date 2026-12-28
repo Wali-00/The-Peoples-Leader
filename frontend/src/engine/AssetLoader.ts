@@ -54,6 +54,16 @@ export type CharacterId =
   | "shanto_jail"
   | "jakir"
   | "police5"
+  | "neta"
+  | "imam_chacha"
+  | "master_moshai"
+  // The bazaar of ভালোপুর; they have no file of their own, see ownFaces.ts
+  | "druggist"
+  | "fruiterer"
+  | "ironman"
+  | "goon7"
+  | "goon8"
+  | "goon9"
   // Its people, with fewer triangles: they stay in the background
   | `extras/${Extra}`;
 
@@ -169,16 +179,17 @@ export class AssetLoader {
 
   private constructor() {}
 
-  /** The model as it was made; every file is downloaded only once. */
+  /** The model as it was made; every man is loaded only once. */
   private original(id: CharacterId): Promise<GLTF> {
     let gltf = this.models.get(id);
     if (!gltf) {
+      const face = OWN_FACES[id];
       gltf = this.gltfLoader
-        .loadAsync(`${this.base}models/characters/${id}.glb`)
+        .loadAsync(`${this.base}models/characters/${face?.base ?? id}.glb`)
         .then(async (loaded) => {
           correctColors(id, loaded.scene);
-          const face = OWN_FACES[id];
-          if (face) giveOwnFace(loaded.scene, face, (await this.original(face.skin.of)).scene);
+          const skin = face?.skin.of;
+          if (face) giveOwnFace(loaded.scene, face, skin ? (await this.original(skin)).scene : loaded.scene);
           // the villagers are many, so they have to be cheap
           if (id.startsWith("extras/")) mergeSkin(loaded.scene);
           return loaded;

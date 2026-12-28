@@ -10,8 +10,12 @@ export type ShopName = "salon" | "cloth" | "shoes" | "tea";
 export type LandScene = "rahim" | "trunk" | "field" | "promise" | "ghat" | "verdict";
 /** The scenes of the fourth mission. */
 export type NightScene = "plan" | "fetch" | "den" | "victory" | "farewell";
+/** The scenes of the fifth mission. */
+export type BazaarScene =
+  | "teaman" | "druggist" | "fruiterer" | "ironman" | "raju" | "unite" | "raid" | "justice" | "party";
 /** Places where a mission goes on. */
-export type SceneName = "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene;
+export type SceneName =
+  | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene;
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {
@@ -81,6 +85,9 @@ export abstract class ShopVisit {
   /** The visit from the first step to the last. */
   protected abstract visit(): Story;
 
+  /** The player has chosen what Shanto says. */
+  answer?(i: number): void;
+
   /** After everybody moved: faces, hands and the camera. */
   abstract finish(dt: number): void;
 
@@ -99,10 +106,7 @@ export abstract class ShopVisit {
   /** True while the visit runs. free = he is not in another shop. */
   update(dt: number, free: boolean): boolean {
     this.marker.update(dt);
-    if (!this.story && free && this.starts()) {
-      document.exitPointerLock?.();
-      this.story = this.visit();
-    }
+    if (!this.story && free && this.starts()) this.story = this.visit();
     if (this.story?.next(dt).done) this.story = null;
     return this.story !== null;
   }

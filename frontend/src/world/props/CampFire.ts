@@ -5,6 +5,7 @@ import { type Obstacle, away } from "../../engine/Collision";
 import { Kit, type Look } from "../bazaar/Kit";
 import { LANDSCAPE, REFLECTED } from "../layers";
 import { seededRandom } from "../layout";
+import { wear } from "../pbr";
 
 /** A trunk of a tree on which one man sits: the angle round the fire, and its height. */
 interface Seat {
@@ -17,6 +18,8 @@ interface Seat {
 export interface TreeBark {
   map: THREE.Texture;
   normalMap: THREE.Texture;
+  /** Its shade and roughness, see pbr.ts. */
+  light: THREE.Texture;
 }
 
 /** Four seats; the side of the lane, in the east, is open. */
@@ -336,7 +339,7 @@ export class CampFire implements Obstacle {
 }
 
 /** The four pieces of a tree on which they sit: rough bark, and the rings of the years at both ends. */
-function trunks({ map, normalMap }: TreeBark): THREE.Mesh[] {
+function trunks({ map, normalMap, light }: TreeBark): THREE.Mesh[] {
   const random = seededRandom(71);
   const barks: THREE.BufferGeometry[] = [];
   const cuts: THREE.BufferGeometry[] = [];
@@ -381,8 +384,8 @@ function trunks({ map, normalMap }: TreeBark): THREE.Mesh[] {
     normalMap,
     normalScale: new THREE.Vector2(1.6, 1.6),
     color: "#a8947c",
-    roughness: 0.95,
   });
+  wear(bark, light);
   const rings = new THREE.MeshStandardMaterial({ map: yearRings(), roughness: 0.9 });
   return ([
     [barks, bark],

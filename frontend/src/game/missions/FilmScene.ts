@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { ClipName } from "../../engine/AssetLoader";
 import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
 import type { Mood } from "../../entities/Face";
@@ -11,6 +12,7 @@ import { useMissions } from "../missionStore";
 import { turn, walk, wayTo } from "../steer";
 import { type Story, wait } from "../story";
 import { Film } from "./Film";
+import { QuietHands } from "./QuietHands";
 import { eyesOf } from "./body";
 
 /** Metres per second. */
@@ -34,6 +36,8 @@ export interface Other {
 interface Actor {
   /** null = he sits, or he keeps his hands still. */
   gestures: Gestures | null;
+  /** Where his hands are while he listens. */
+  quiet: QuietHands;
   /** He talks without his hands. */
   still: boolean;
   /** He walks there. */
@@ -44,10 +48,14 @@ interface Actor {
   looks: Seen | null;
   /** Where he really looks: his head follows a little later. */
   gaze: THREE.Vector3 | null;
+  /** Seconds he still does something with his whole body. */
+  busy: number;
+  /** He lies or sits on the ground. */
+  lies: boolean;
 }
 
 /** Everybody at the beginning of a film. */
-const NOTHING = { still: false, goal: null, faces: null, looks: null, gaze: null };
+const NOTHING = { still: false, goal: null, faces: null, looks: null, gaze: null, busy: 0, lies: false };
 
 const placeOf = (seen: Seen) => (seen instanceof THREE.Vector3 ? seen : seen.root.position);
 
@@ -77,6 +85,7 @@ export abstract class FilmScene extends ShopVisit {
     for (const { body, seated } of [{ body: hero as Character, seated: false }, ...others])
       this.cast.set(body, {
         gestures: seated ? null : new Gestures(body),
+        quiet: new QuietHands(body),
         ...NOTHING,
       });
   }
@@ -94,7 +103,11 @@ export abstract class FilmScene extends ShopVisit {
     this.holdsCamera = true;
     screen.set({ film: true });
     for (const { body } of this.others) folk.act(body, true);
-    for (const actor of this.cast.values()) Object.assign(actor, NOTHING);
+    for (const actor of this.cast.values()) {
+      Object.assign(actor, NOTHING);
+      actor.quiet.on = actor.quiet.camera = false;
+      actor.quiet.atOnce();
+    }
   }
 
   /** The film begins, and the picture is not black yet. */
@@ -169,8 +182,39 @@ export abstract class FilmScene extends ShopVisit {
     this.cast.get(who)!.looks = to;
   }
 
+  /** Once he does something with his whole body, e.g. a push; then he stands again. */
+  protected perform(who: Character, clip: ClipName, seconds: number): void {
+    const actor = this.cast.get(who)!;
+    actor.goal = null;
+    actor.busy = seconds;
+    who.play(clip, 0.12, true, true);
+    who.setAnimationSpeed(1);
+  }
+
+  /** He lies or sits as he is, and the film leaves his body alone. */
+  protected lies(who: Character): void {
+    this.cast.get(who)!.lies = true;
+  }
+
+  /** He is on his feet again. */
+  protected stands(who: Character): void {
+    this.cast.get(who)!.lies = false;
+  }
+
   protected still(who: Character): void {
     this.cast.get(who)!.still = true;
+  }
+
+  /** While he is silent his hands are together in front of him, or round the camera there. */
+  protected fold(who: Character, camera = false): void {
+    const { quiet } = this.cast.get(who)!;
+    quiet.on = true;
+    quiet.camera = camera;
+    quiet.atOnce();
+  }
+
+  protected unfold(who: Character): void {
+    this.cast.get(who)!.quiet.on = false;
   }
 
   protected feel(mood: Mood, ...who: Character[]): void {
@@ -189,6 +233,12 @@ export abstract class FilmScene extends ShopVisit {
     const { goal, faces } = actor;
     const { position } = body.root;
     const hero = body === this.hero;
+    if (actor.lies) return;
+    if (actor.busy > 0) {
+      actor.busy -= dt;
+      if (actor.busy <= 0) body.play("idle", 0.3);
+      return;
+    }
     if (!goal) {
       if (hero) {
         if (body.animation === "walk") body.play("idle", 0.3);
@@ -222,7 +272,8 @@ export abstract class FilmScene extends ShopVisit {
     for (const [body, actor] of this.cast) {
       this.turnHead(body, actor, dt);
       const open = actor.still ? null : film.heard(body);
-      actor.gestures?.update(dt, open, film.moodOf(body));
+      if (actor.busy <= 0 && !actor.lies) actor.gestures?.update(dt, open, film.moodOf(body));
+      actor.quiet.update(dt, actor.gestures, actor.goal !== null || actor.busy > 0);
     }
     this.hands(dt);
     film.finish(dt);

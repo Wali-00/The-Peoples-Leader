@@ -7,6 +7,7 @@ import type { VillageLife } from "../../game/VillageLife";
 import { openValopur } from "../../game/openValopur";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import { useMissions } from "../../game/missionStore";
+import { useNoCursor } from "../useNoCursor";
 import { useUi } from "../uiStore";
 import { AnswerMenu } from "./AnswerMenu";
 import { ClothMenu } from "./ClothMenu";
@@ -43,8 +44,6 @@ export function VillageView() {
   const [progress, setProgress] = useState(0);
   const [map, setMap] = useState(false);
   const [view, setView] = useState<VisitView | null>(null);
-  /** The cursor is hidden and the mouse turns the camera. */
-  const [locked, setLocked] = useState(false);
   /** Shanto's life, and whether he has just lost a fight. */
   const [life, setLife] = useState({ value: 100, max: 100 });
   const [dead, setDead] = useState(false);
@@ -52,15 +51,17 @@ export function VillageView() {
   /** The list of all missions. */
   const list = useMissions((s) => s.open);
   const busy = view !== null && view.part !== "walk";
-  /** He walks about, and nothing on the screen needs the cursor. */
-  const walks = village !== null && !busy && !paused && !map && !list && !dead;
-  const walksRef = useRef(walks);
+  /** Only something to click on brings the cursor: a shop, an answer, the map, a menu. */
+  const clicks = view?.part === "menu" || paused || map || list || dead;
+  /** The mouse belongs to the game: he walks, or a film runs. */
+  const plays = village !== null && !clicks;
+  const playsRef = useRef(plays);
 
   useEffect(() => {
     AudioManager.get().stopMusic(); // the places of the village have their own sounds
     const game = new Game(mountRef.current!);
     gameRef.current = game;
-    game.input.mayLock = () => walksRef.current;
+    game.input.mayLock = () => playsRef.current;
     game.onGraphicsLost = () => useUi.getState().rebuild();
     game.onPlayerDeath = () => setDead(true);
     let life: VillageLife | null = null;
@@ -95,11 +96,6 @@ export function VillageView() {
     if (paused) AudioManager.get().hushPlaces();
   }, [paused, map, list]);
 
-  useEffect(() => {
-    // the game itself opens the list when Shanto has got up
-    if (list) document.exitPointerLock?.();
-  }, [list]);
-
   const busyRef = useRef(busy);
   const mapRef = useRef(map);
   useEffect(() => {
@@ -108,11 +104,12 @@ export function VillageView() {
   }, [busy, map, dead]);
 
   useEffect(() => {
-    walksRef.current = walks;
-    // out of a shop, a film or a menu the mouse turns the camera again; in them it is free
-    if (walks) gameRef.current?.input.lockMouse();
+    playsRef.current = plays;
+    // out of a shop or a menu the mouse turns the camera again; in them it is free
+    if (plays) gameRef.current?.input.lockMouse();
     else document.exitPointerLock?.();
-  }, [walks]);
+  }, [plays]);
+  useNoCursor(!clicks);
 
   const mayOpen = () =>
     !busyRef.current &&
@@ -131,32 +128,23 @@ export function VillageView() {
     if (open && !mayOpen()) return;
     mapRef.current = open;
     setMap(open);
-    if (open) document.exitPointerLock?.();
   };
 
   useEffect(() => {
     // Esc while the mouse is locked: the browser unlocks it first. Treat that as "pause".
     const onLockChange = () => {
       const locked = !!document.pointerLockElement;
-      setLocked(locked);
       // the browser was slow, and a menu has opened meanwhile
-      if (locked && !walksRef.current) return document.exitPointerLock();
+      if (locked && !playsRef.current) return document.exitPointerLock();
       const ui = useUi.getState();
-      const director = gameRef.current?.director;
-      // not when a film has just begun: this page hears of that a moment later than the mouse
-      const free = director && !director.shows && (!director.holdsHero || director.looksAt);
-      const reading = mapRef.current || useMissions.getState().open;
-      // while he falls asleep or is in a film, the game itself has let the mouse go
-      const lost = !locked && walksRef.current;
-      if (lost && free && !reading && !ui.paused && ui.screen === "village")
-        ui.setPaused(true);
+      if (!locked && playsRef.current && ui.screen === "village") ui.setPaused(true);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "KeyM" && !e.repeat) openMap(!mapRef.current);
       if (e.code === "KeyJ" && !e.repeat) openList(!useMissions.getState().open);
       if (e.key !== "Escape") {
         // a browser that wanted a key or a click first gets it with his next step
-        if (walksRef.current) gameRef.current?.input.lockMouse();
+        if (playsRef.current) gameRef.current?.input.lockMouse();
         return;
       }
       if (!gameRef.current?.director) return; // still loading
@@ -179,7 +167,7 @@ export function VillageView() {
   };
 
   const tryAgain = () => {
-    village?.life.night.tryAgain();
+    village?.life.fight?.tryAgain();
     setDead(false);
   };
 
@@ -208,7 +196,7 @@ export function VillageView() {
           {view.part === "menu" && view.answers && (
             <AnswerMenu
               answers={view.answers}
-              onSay={(i) => village.life.land.boatmanScene.answer(i)}
+              onSay={(i) => village.life.answer(i)}
             />
           )}
           {view.map && (
@@ -237,14 +225,11 @@ export function VillageView() {
           <MissionDone />
         </>
       )}
-      {walks && !locked && (
-        <div className="mouse-hint">চারদিকে দেখতে একবার ক্লিক করো</div>
-      )}
       {village && list && !paused && <MissionPanel onClose={() => openList(false)} />}
       {dead && (
         <div className="death-screen">
           <h1>শান্ত হেরে গেছে</h1>
-          <p>ওরা চারজন, জোরে মারে। আগে ব্লক করো, তারপর সুযোগ বুঝে লাথি মারো।</p>
+          <p>{village?.life.fight?.advice}</p>
           <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={tryAgain} />
         </div>
       )}

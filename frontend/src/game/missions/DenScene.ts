@@ -71,6 +71,7 @@ export class DenScene extends ArrivalScene {
     this.look(men[2], second);
     this.feel("angry", hero);
     this.feel("worried", mitu);
+    this.fold(mitu, true);
     this.feel("laughing", boss, second);
 
     // out of the dark they see the fire
@@ -97,8 +98,9 @@ export class DenScene extends ArrivalScene {
     film.speak(hero, SAYS.film);
     yield* wait(1.9);
     this.face(mitu, boss);
+    this.unfold(mitu);
     filming.target = hero;
-    film.shoot([15.45, 1.45, -92.85], [15.5, 1.45, -92.8], [16.88, 1.4, -92.22], 27, 4);
+    film.shoot([15.45, 1.45, -92.85], [15.5, 1.45, -92.8], [16.88, 1.27, -92.22], 38, 4);
     yield* wait(SAYS.film.length - 1.75);
     film.silence();
 
@@ -136,11 +138,11 @@ export class DenScene extends ArrivalScene {
       if (t > 0.5) for (const one of risen) one.next(dt);
     }
     film.silence();
-    yield* this.close(HERO_START, WEST);
+    yield* this.close([HERO_START[0], HERO_START[1]], WEST);
   }
 
   protected tidy(): void {
-    this.crew.stand(MEN_START);
+    this.crew.standUp(MEN_START);
   }
 
   protected hands(): void {

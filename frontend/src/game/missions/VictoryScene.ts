@@ -138,6 +138,7 @@ export class VictoryScene extends FilmScene {
     this.put(hero, MEETING.hero, Math.PI - 0.3);
     this.put(mitu, MEETING.from, -0.5);
     filming.target = null;
+    this.fold(mitu, true);
     filming.atOnce();
     this.send(mitu, MEETING.mitu);
     this.face(hero, mitu);
@@ -147,7 +148,7 @@ export class VictoryScene extends FilmScene {
     film.shoot([14.4, 1.65, -91.0], [14.5, 1.62, -91.1], [17.2, 1.3, -93.4], 40, 4);
     yield* until(() => !this.walks(mitu));
     this.face(mitu, hero);
-    film.shoot([15.85, 1.52, -92.0], [15.9, 1.52, -92.05], [16.9, 1.41, -93.15], 30, 6);
+    film.shoot([15.85, 1.52, -92.0], [15.9, 1.52, -92.05], [16.9, 1.24, -93.15], 40, 6);
     yield* film.say(mitu, SAYS.hurt);
     this.feel("happy", hero);
     film.shoot([15.95, 1.55, -93.45], [16.0, 1.55, -93.4], [16.6, 1.53, -92.1], 30, 6);

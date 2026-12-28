@@ -11,6 +11,7 @@ import { CollisionWorld } from "./Collision";
 import { createRenderer } from "./createRenderer";
 import { PostEffects } from "./PostEffects";
 import { drawEverything, nextPicture, uploadPictures } from "./warmUp";
+import { LIVING } from "../world/layers";
 import type { Place } from "../world/Place";
 import {
   GRAPHICS,
@@ -105,6 +106,7 @@ export class Game {
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener("webglcontextlost", this.graphicsLost);
     this.input = new Input(this.renderer.domElement);
+    AudioManager.get().prepareEffects();
 
     this.unsubscribe = settings.subscribe((s) => this.applySettings(s));
     this.resize();
@@ -179,7 +181,13 @@ export class Game {
 
   private draw(): void {
     if (this.canvas)
-      this.effects.render(this.renderer, this.scene, this.camera, this.quality);
+      this.effects.render(
+        this.renderer,
+        this.scene,
+        this.camera,
+        this.quality,
+        this.place?.mood?.(this.camera.position),
+      );
     else {
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.camera);
@@ -208,6 +216,7 @@ export class Game {
     character.play("idle");
     this.stand(character);
     this.scene.add(character.root);
+    character.root.traverse((o) => o.layers.enable(LIVING));
     this.characters.push(character);
   }
 
@@ -274,6 +283,7 @@ export class Game {
   private addFighter(fighter: Fighter): void {
     fighter.onLanded = (x, z) => this.place?.dust.puff(x, z, 2.4);
     this.scene.add(fighter.root);
+    fighter.root.traverse((o) => o.layers.enable(LIVING));
     this.characters.push(fighter);
   }
 
@@ -296,6 +306,9 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.place?.dust.setView(this.renderer.domElement.height, fov);
   }
+
+  /** A film camera opens its lens wider for a face in the shade: 1 = as usual. */
+  filmLight = 1;
 
   /** Sharp shadows where a film scene looks. */
   focusPicture(at: THREE.Vector3): void {
@@ -376,7 +389,7 @@ export class Game {
     if (!this.paused) this.step(dt);
     this.input.endFrame();
     this.renderer.toneMappingExposure =
-      this.place?.exposure(this.camera.position) ?? 1;
+      (this.place?.exposure(this.camera.position) ?? 1) * this.filmLight;
     // right behind his head only hair would be seen
     const hero = this.player?.root;
     if (hero) hero.visible = !this.cameraRig.tooClose || this.guided;
@@ -414,6 +427,7 @@ export class Game {
     for (const c of this.characters)
       if (!c.resting) this.updateCharacter(c, dt);
     director?.finish(realDt);
+    for (const c of this.characters) if (!c.resting) c.settle(dt);
     if (player && !director?.holdsCamera) {
       if (!director?.holdsHero || director.looksAt) {
         // glide back to Shanto after the story let go of the camera
@@ -438,13 +452,13 @@ export class Game {
       const running = c.animation === "run";
       if (c.depth(x, z) > 0.05) {
         this.place?.ripple?.(x, z, 0.25);
-        if (c === this.player) AudioManager.get().playEffect("wade.mp3", 0.4);
+        if (c === this.player) AudioManager.get().playEffect("wade.mp3", 0.4, 0.08);
         return;
       }
       if (this.place?.dusty(x, z))
         this.place.dust.puff(x, z, running ? 1.5 : quiet ? 0.35 : 0.8);
       if (c === this.player)
-        AudioManager.get().playEffect("step.mp3", running ? 0.5 : quiet ? 0.1 : 0.28);
+        AudioManager.get().playEffect("step.mp3", running ? 0.5 : quiet ? 0.1 : 0.28, 0.07);
     });
   }
 

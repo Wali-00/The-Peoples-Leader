@@ -63,7 +63,8 @@ export class LampLight {
   /** 1 = the lamps are on. */
   private readonly on = { value: 0 };
   private ready = false;
-  private readonly uniforms: Record<string, THREE.IUniform>;
+  /** The grid, for every program that looks up the light. */
+  readonly uniforms: Record<string, THREE.IUniform>;
   /** What every material that is lit did before with its program. */
   private readonly lit = new WeakMap<THREE.Material, THREE.Material["onBeforeCompile"]>();
 
@@ -239,6 +240,8 @@ export class LampLight {
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
       Object.assign(shader.uniforms, this.uniforms);
+      // it was made from a material that is lit already
+      if (shader.fragmentShader.includes("uLampAmount")) return;
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",

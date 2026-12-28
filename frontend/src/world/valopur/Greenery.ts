@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { wear } from "../pbr";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CollisionWorld } from "../../engine/Collision";
 import {
@@ -121,6 +122,28 @@ export class Greenery {
     for (const group of small)
       for (const patch of group.children) sight.add(patch, REACH);
     for (const patch of this.trees.children[2].children) sight.add(patch, 110);
+  }
+
+  /** How thickly the leaves hang over a point, 0 to 1. */
+  canopy(): (x: number, z: number) => number {
+    const [x0, z0, x1, z1] = LIMIT;
+    const wide = Math.ceil(x1 - x0);
+    const long = Math.ceil(z1 - z0);
+    const thick = new Float32Array(wide * long);
+    for (const [tx, tz, radius] of this.trunks) {
+      if (radius < 0.3) continue;
+      for (let x = Math.floor(tx - x0 - 5); x <= tx - x0 + 5; x++)
+        for (let z = Math.floor(tz - z0 - 5); z <= tz - z0 + 5; z++) {
+          if (x < 0 || z < 0 || x >= wide || z >= long) continue;
+          const away = Math.hypot(x + 0.5 + x0 - tx, z + 0.5 + z0 - tz);
+          const i = z * wide + x;
+          thick[i] = Math.max(thick[i], 1 - THREE.MathUtils.smoothstep(away, 2, 5));
+        }
+    }
+    return (x, z) => {
+      const [i, k] = [Math.floor(x - x0), Math.floor(z - z0)];
+      return i < 0 || k < 0 || i >= wide || k >= long ? 0 : thick[k * wide + i];
+    };
   }
 
   /** Trees and bamboos, for the map. */
@@ -263,7 +286,7 @@ export class Greenery {
 }
 
 /** The trunks of the palms are only painted; near the eye one wants to see their bark. */
-function giveBark(palms: THREE.Group, { bark, barkN }: PlantMaps): void {
+function giveBark(palms: THREE.Group, { bark, barkN, barkM }: PlantMaps): void {
   // the picture stands upright, the trunk is measured from foot to top
   const along = (picture: THREE.Texture) => {
     const t = picture.clone();
@@ -277,6 +300,7 @@ function giveBark(palms: THREE.Group, { bark, barkN }: PlantMaps): void {
   if (!wood) return;
   wood.map = along(bark);
   wood.normalMap = along(barkN);
+  wear(wood, along(barkM));
   wood.color.setRGB(7.5, 7.5, 9); // the picture is dark
 }
 

@@ -265,7 +265,7 @@ function insideStream(x: number, z: number, stream: Stream): number {
   return best;
 }
 
-function insidePond(x: number, z: number): number {
+export function insidePond(x: number, z: number): number {
   const [x0, z0, x1, z1] = POND;
   const dx = Math.max(x0 + POND_ROUND - x, x - x1 + POND_ROUND);
   const dz = Math.max(z0 + POND_ROUND - z, z - z1 + POND_ROUND);

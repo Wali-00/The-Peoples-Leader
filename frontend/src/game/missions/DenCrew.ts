@@ -1,21 +1,16 @@
 import * as THREE from "three";
 import type { Game } from "../../engine/Game";
+import { Enemy } from "../../entities/Enemy";
 import type { Side } from "../../entities/pose";
-import { Enemy, type Temper } from "../../entities/Enemy";
-import type { FighterOptions } from "../../entities/Fighter";
 import type { CampFire } from "../../world/props/CampFire";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
-import type { Point } from "../../world/valopur/plan";
 import { GOONS } from "../openingFight";
 import { type Story, wait } from "../story";
+import { Crew, type Place, type Rough } from "./Crew";
 import { axes, elbowOut, eyesOf } from "./body";
 
 /** One of the men at the fire. */
-interface Man {
-  options: FighterOptions;
-  temper: Temper;
-  /** Other clothes than the men of Moti Sardar wear: the name of a material, and its tint. */
-  dye: Record<string, string>;
+interface Man extends Rough {
   /** He has something to smoke; the others warm their hands. */
   smokes: boolean;
 }
@@ -50,27 +45,19 @@ const MEN: Man[] = [
 
 /** From the seat he stands up so far ahead. */
 const AHEAD = 0.43;
-/** From here on they are not drawn. */
-const SEEN = 90;
 
 /** The four men who sit at the camp fire behind the school. */
-export class DenCrew {
+export class DenCrew extends Crew {
   readonly men: Enemy[] = MEN.map(({ options }) => new Enemy(options));
-  private readonly game: Game;
-  private readonly world: ValopurWorld;
-  private loading: Promise<void> | null = null;
-  private ready = false;
   private readonly fire: CampFire;
   private readonly sticks: THREE.Group[] = [];
   /** Those who still sit. */
   private readonly sitting = new Set<Enemy>();
-  private here = false;
   private time = 0;
-  private readonly tmp = new THREE.Vector3();
+  private readonly between = new THREE.Vector3();
 
   constructor(game: Game, world: ValopurWorld, fire: CampFire) {
-    this.game = game;
-    this.world = world;
+    super(game, world);
     this.fire = fire;
     MEN.forEach(({ smokes }, i) => {
       if (!smokes) return;
@@ -82,25 +69,19 @@ export class DenCrew {
     });
   }
 
-  /** Loads the men, only once; nobody sees them before `show`. */
-  load(): Promise<void> {
-    this.loading ??= Promise.all(this.men.map((man, i) => this.bring(man, i))).then(() => {
-      this.ready = true;
-      this.show(this.here);
-    });
-    return this.loading;
+  protected get people(): Enemy[] {
+    return this.men;
   }
 
-  private async bring(man: Enemy, i: number): Promise<void> {
-    const { game, world, fire } = this;
-    const { at, turn } = fire.seat(i);
-    man.resting = true;
-    man.root.visible = false;
-    await game.addEnemy(man, at, turn, ["sit", "kick"]);
-    man.nature = MEN[i].temper;
-    dye(man, MEN[i].dye);
-    world.air.follow(man.root);
-    world.lightBy(man.root);
+  protected bringAll(): Promise<void>[] {
+    return this.men.map(async (man, i) => {
+      await this.bring(man, ["sit", "kick"], MEN[i].dye);
+      man.nature = MEN[i].temper;
+    });
+  }
+
+  protected arrived(): void {
+    if (this.here.size > 0) this.sit();
   }
 
   get boss(): Enemy {
@@ -113,7 +94,10 @@ export class DenCrew {
 
   /** They are at the fire now, or have gone away. */
   show(on: boolean): void {
-    this.here = on;
+    for (const man of this.men) {
+      if (on) this.here.add(man);
+      else this.here.delete(man);
+    }
     if (!this.ready) return;
     if (on) this.sit();
     else for (const stick of this.sticks) stick.visible = false;
@@ -133,29 +117,6 @@ export class DenCrew {
     });
   }
 
-  put(man: Enemy, [x, z]: Point, turned: number): void {
-    man.root.position.set(x, this.game.groundAt(x, z), z);
-    man.root.rotation.set(0, turned, 0);
-    man.going = 0;
-  }
-
-  /** He lies on the ground as he has fallen, with the middle of his body at this place. */
-  lay(man: Enemy, [x, z]: Point, turned: number): void {
-    this.put(man, [x, z], turned);
-    man.root.updateMatrixWorld(true);
-    const hips = man.pose.worldPosition("Hips", this.tmp);
-    man.root.position.x += x - hips.x;
-    man.root.position.z += z - hips.z;
-  }
-
-  /** He sits up a little and leans on one hand; he cannot stand any more. */
-  prop(man: Enemy, at: Point, turned: number, moment: number): void {
-    this.put(man, at, turned);
-    man.play("getup", 0, true, true);
-    man.setAnimationTime(moment);
-    man.setAnimationSpeed(0);
-  }
-
   /** He gets up from his seat. */
   *rise(man: Enemy, seconds = 0.8): Story {
     this.sitting.delete(man);
@@ -169,25 +130,9 @@ export class DenCrew {
   }
 
   /** Behind a cut: all of them stand. */
-  stand(places: [x: number, z: number, turned: number][]): void {
-    this.men.forEach((man, i) => {
-      this.sitting.delete(man);
-      man.play("idle", 0);
-      man.setAnimationSpeed(1);
-      const [x, z, turned] = places[i];
-      this.put(man, [x, z], turned);
-    });
-  }
-
-  /** Every frame: who is far away or behind the camera needs no work. */
-  hideFar(): void {
-    const { camera } = this.game;
-    if (!this.ready) return;
-    for (const man of this.men) {
-      const seen = this.here && camera.position.distanceTo(man.root.position) < SEEN;
-      man.root.visible = seen;
-      man.resting = !seen;
-    }
+  standUp(places: Place[]): void {
+    this.sitting.clear();
+    this.men.forEach((man, i) => this.stand(man, places[i]));
   }
 
   /** After the animations: what they do with their hands while they sit. */
@@ -223,10 +168,10 @@ export class DenCrew {
     pose.curlFingers("Right", 0.32, 1);
     // between the first two fingers
     const at = pose.worldPosition("RightHandIndex2", stick.position);
-    at.lerp(pose.worldPosition("RightHandMiddle2", this.tmp), 0.5);
+    at.lerp(pose.worldPosition("RightHandMiddle2", this.between), 0.5);
     const hand = pose.handAxes("Right");
     const out = hand.palm.multiplyScalar(-1).addScaledVector(hand.fingers, 0.25);
-    stick.lookAt(this.tmp.copy(at).add(out));
+    stick.lookAt(this.between.copy(at).add(out));
     const ember = stick.children[1] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     ember.material.emissiveIntensity = 1.5 + smoothstep(phase, 0.24, 0.3) * (1 - smoothstep(phase, 0.38, 0.44)) * 7;
   }
@@ -256,18 +201,6 @@ export class DenCrew {
         mesh.material.dispose();
       });
   }
-}
-
-/** His clothes get another colour; the pattern of the cloth stays. */
-function dye(man: Enemy, colors: Record<string, string>): void {
-  man.root.traverse((o) => {
-    const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-    const color = colors[mesh.material.name];
-    if (!color) return;
-    mesh.material = mesh.material.clone();
-    mesh.material.color.set(color).multiplyScalar(1.6);
-  });
 }
 
 function cigarette(): THREE.Group {

@@ -36,7 +36,7 @@ export class Input {
     return this.pressed.has(code);
   }
 
-  /** Mouse movement since the last frame (only while the mouse is locked to the game). */
+  /** Mouse movement since the last frame (only while no menu needs the mouse). */
   mouseDelta(): { x: number; y: number } {
     return { x: this.mouseX, y: this.mouseY };
   }
@@ -93,7 +93,8 @@ export class Input {
   };
 
   private onMouseMove = (e: MouseEvent): void => {
-    if (!this.mouseLocked) return;
+    // the browser has not given the mouse away yet: the camera turns all the same
+    if (!this.mouseLocked && !this.mayLock()) return;
     this.mouseX += e.movementX;
     this.mouseY += e.movementY;
   };

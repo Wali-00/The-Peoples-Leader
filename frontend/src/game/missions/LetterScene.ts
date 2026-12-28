@@ -12,6 +12,7 @@ import { useMissions } from "../missionStore";
 import { turn, walk, wayTo } from "../steer";
 import { type Story, wait } from "../story";
 import { Film, type Line } from "./Film";
+import { QuietHands } from "./QuietHands";
 import { axes, eyesOf } from "./body";
 import { HandOver } from "./holding";
 import { dressed, groomed } from "./looks";
@@ -72,6 +73,7 @@ export class LetterScene extends ShopVisit {
   private readonly things: LetterAndMoney;
   private readonly handOver: HandOver;
   private readonly film: Film;
+  private readonly quiet: QuietHands;
   /** Where he walks to. */
   private goal: THREE.Vector3 | null = null;
   private time = 0;
@@ -104,6 +106,8 @@ export class LetterScene extends ShopVisit {
     this.stage.at.set(-51.6, 0, 25.9); // the lane where he walks and the yard
     this.stage.room = 4.6;
     this.film = new Film(game, screen, [hero, mitu]);
+    this.quiet = new QuietHands(mitu);
+    this.quiet.on = true;
   }
 
   hint(at: THREE.Vector3): string | null {
@@ -138,7 +142,7 @@ export class LetterScene extends ShopVisit {
     yield* wait(0.35);
 
     // she has read everything
-    film.shoot([-51.25, 1.5, 24.75], [-51.17, 1.5, 24.83], [-49.95, 1.4, 25.86], 24, 3);
+    film.shoot([-51.25, 1.5, 24.75], [-51.17, 1.5, 24.83], [-49.95, 1.22, 25.86], 37, 3);
     yield* wait(0.2);
     film.speak(mitu, SAYS.read);
     film.feel(mitu, "worried");
@@ -147,7 +151,7 @@ export class LetterScene extends ShopVisit {
     film.feel(hero, "curious");
     film.feel(mitu, "happy");
     yield* wait(1.35);
-    film.shoot([-51.3, 1.5, 24.65], [-51.25, 1.5, 24.7], [-49.95, 1.38, 25.86], 27, 3);
+    film.shoot([-51.3, 1.5, 24.65], [-51.25, 1.5, 24.7], [-49.95, 1.22, 25.86], 38, 3);
     yield* wait(SAYS.read.length - 4);
     film.silence();
 
@@ -291,6 +295,7 @@ export class LetterScene extends ShopVisit {
     mitu.pose.lookAt(at, mitu.root.rotation.y, 0.8);
     if (far.shake > 0.02) mitu.pose.turnHead(Math.sin(this.time * 8) * 0.13 * far.shake);
     this.stroke(far.stroke);
+    this.quiet.update(dt, null);
     this.hands();
     film.finish(dt);
   }

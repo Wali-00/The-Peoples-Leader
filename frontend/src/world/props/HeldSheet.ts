@@ -4,37 +4,22 @@ import { type Edge, type Handed, turnOf } from "../../game/missions/holding";
 
 const PAPER = "#efe4c8";
 
-/** Something flat that goes from hand to hand, and the page somebody reads when it is open. */
-export abstract class HeldSheet implements Handed {
-  /** Its origin is the lower side of one end; +X points into the sheet, +Y is its front. */
+/** Something flat that goes from hand to hand. */
+export abstract class HeldThing implements Handed {
+  /** Its origin is the lower side of one end; +X points into the thing, +Y is its front. */
   readonly root = new THREE.Group();
-  /** When somebody reads it. +Z is the written side. */
-  readonly page: THREE.Mesh;
   /** Metres from one end to the other. */
   private readonly long: number;
 
-  protected constructor(long: number, page: THREE.Mesh) {
+  protected constructor(long: number) {
     this.long = long;
-    this.page = page;
-    this.root.userData.moves = page.userData.moves = true;
+    this.root.userData.moves = true;
   }
 
   abstract get thick(): number;
 
-  /** Folded, as one hands it to somebody. */
-  fold(): void {
-    this.root.visible = true;
-    this.page.visible = false;
-  }
-
-  /** Only the open page. */
-  unfold(): void {
-    this.root.visible = false;
-    this.page.visible = true;
-  }
-
   hide(): void {
-    this.root.visible = this.page.visible = false;
+    this.root.visible = false;
   }
 
   /** The end of it that is in a hand; far = the other end, for somebody who takes it. */
@@ -64,6 +49,39 @@ export abstract class HeldSheet implements Handed {
 
   dispose(): void {
     freeMemory(this.root);
+  }
+}
+
+/** A folded sheet, and the page somebody reads when it is open. */
+export abstract class HeldSheet extends HeldThing {
+  /** When somebody reads it. +Z is the written side. */
+  readonly page: THREE.Mesh;
+
+  protected constructor(long: number, page: THREE.Mesh) {
+    super(long);
+    this.page = page;
+    page.userData.moves = true;
+  }
+
+  /** Folded, as one hands it to somebody. */
+  fold(): void {
+    this.root.visible = true;
+    this.page.visible = false;
+  }
+
+  /** Only the open page. */
+  unfold(): void {
+    this.root.visible = false;
+    this.page.visible = true;
+  }
+
+  override hide(): void {
+    super.hide();
+    this.page.visible = false;
+  }
+
+  override dispose(): void {
+    super.dispose();
     freeMemory(this.page);
   }
 }

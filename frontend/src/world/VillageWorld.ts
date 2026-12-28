@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "../engine/Collision";
 import { DustSystem } from "./DustSystem";
+import { Litter } from "./Litter";
 import type { Place } from "./Place";
+import { DAY, type Air, type Mood } from "../engine/Mood";
 import type { GraphicsProfile } from "../game/SettingsManager";
 import {
   createGrass,
@@ -18,6 +20,7 @@ import {
   createTreeLine,
   loadHouses,
 } from "./Scenery";
+import { GROUND_HEIGHT, isColour } from "./pbr";
 import { Sky } from "./Sky";
 import {
   LAND,
@@ -47,6 +50,21 @@ export class VillageWorld implements Place {
   private readonly sky = new Sky(SUN);
   private readonly textures: THREE.Texture[] = [];
   private readonly environment: THREE.Texture;
+  private readonly haze: Air = {
+    sun: this.sun,
+    way: SUN,
+    shafts: new THREE.Color("#ffe2b0").multiplyScalar(0.02),
+  };
+  private readonly litter = new Litter((x, z) => {
+    if (isPaddy(x, z)) return null;
+    const earth = Math.max(roadMask(x, z), yardMask(x, z), plotMask(x, z) * 0.35);
+    return {
+      height: groundHeight(x, z),
+      earth,
+      grass: 1 - Math.min(1, earth * 3),
+      leaves: yardMask(x, z) * 0.5,
+    };
+  });
   private time = 0;
 
   /** Downloads the pictures and builds the village. density 1 = normal amount of plants. */
@@ -76,7 +94,7 @@ export class VillageWorld implements Place {
     const maps = {} as Record<(typeof names)[number], THREE.Texture>;
     names.forEach((n, i) => {
       const t = loaded[i];
-      if (!n.endsWith("_n")) t.colorSpace = THREE.SRGBColorSpace;
+      if (isColour(n)) t.colorSpace = THREE.SRGBColorSpace;
       if (["dirt", "dirt_n", "field", "field_n", "grass"].includes(n))
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -121,6 +139,7 @@ export class VillageWorld implements Place {
       houses,
       createTreeLine(maps.trees),
       this.dust.points,
+      this.litter.root,
     );
   }
 
@@ -162,11 +181,15 @@ export class VillageWorld implements Place {
     return 1;
   }
 
+  mood(): Mood {
+    return { grade: DAY, air: this.haze };
+  }
+
   dusty(): boolean {
     return true;
   }
 
-  setQuality({ shadowSize, plants, sight }: GraphicsProfile): void {
+  setQuality({ shadowSize, plants, grass, sight }: GraphicsProfile): void {
     const { sun } = this;
     sun.castShadow = shadowSize > 0;
     if (shadowSize > 0 && sun.shadow.mapSize.x !== shadowSize) {
@@ -175,6 +198,7 @@ export class VillageWorld implements Place {
       sun.shadow.map = null;
     }
     thinOut(this.root, plants);
+    this.litter.setReach(grass);
     plantReach.value = sight;
   }
 
@@ -193,6 +217,7 @@ export class VillageWorld implements Place {
     this.sky.update(this.time);
     this.sky.mesh.position.copy(camera.position);
     this.dust.update(dt);
+    this.litter.update(camera.position, 2);
   }
 
   /** Lines that are close together near the road and far apart in the distance. */
@@ -286,19 +311,26 @@ export class VillageWorld implements Place {
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec3 vSplat;\nuniform sampler2D uField, uFieldN, uGrass;\nvec2 gMix;",
+          "#include <common>\nvarying vec3 vSplat;\nuniform sampler2D uField, uFieldN, uGrass;\nvec2 gMix;\nfloat gTop;" + GROUND_HEIGHT,
         )
         .replace(
           "#include <map_fragment>",
           /* glsl */ `
-          vec3 cDirt = texture2D(map, vMapUv).rgb;
-          vec3 cSoil = texture2D(uField, vMapUv * 1.1).rgb;
-          vec3 cGrass = texture2D(uGrass, vMapUv * 1.3).rgb;
+          vec4 dirtAt = texture2D(map, vMapUv), soilAt = texture2D(uField, vMapUv * 1.1), grassAt = texture2D(uGrass, vMapUv * 1.3);
+          vec3 cDirt = dirtAt.rgb, cSoil = soilAt.rgb, cGrass = grassAt.rgb;
           // the texture itself breaks up the border between two grounds
           float grain = dot(cGrass, vec3(1.3)) + dot(cSoil, vec3(0.35)) - 0.75;
           gMix.x = smoothstep(0.28, 0.72, vSplat.y + grain * 0.35);
           gMix.y = smoothstep(0.28, 0.72, vSplat.x + grain * 0.35);
+          // stones and clods stick out of the grass
+          gMix = vec2(gOver(gMix.x, soilAt.a, grassAt.a), gOver(gMix.y, dirtAt.a, mix(grassAt.a, soilAt.a, gMix.x)));
+          gTop = gHigh(mix(mix(grassAt.a, soilAt.a, gMix.x), dirtAt.a, gMix.y));
           diffuseColor.rgb *= mix(mix(cGrass, cSoil, gMix.x), cDirt, gMix.y);`,
+        )
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness - gTop * 0.14;")
+        .replace(
+          "#include <aomap_fragment>",
+          "reflectedLight.indirectDiffuse *= mix(0.62, 1.12, gTop);",
         )
         .replace(
           "#include <normal_fragment_maps>",
@@ -322,6 +354,7 @@ export class VillageWorld implements Place {
       for (const m of [mesh.material].flat()) m.dispose();
     });
     this.sun.shadow.map?.dispose();
+    this.litter.dispose();
     for (const t of this.textures) t.dispose();
     this.environment.dispose();
   }

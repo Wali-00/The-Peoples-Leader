@@ -2,6 +2,19 @@ import { SettingsManager, type Settings } from "../game/SettingsManager";
 
 export type Channel = "music" | "voice" | "effects";
 
+/** Heard all the time while one plays: they have to be there before the first of them is needed. */
+const OFTEN = ["step", "wade", "punch", "kick", "block", "fall", "stroke", "splash"];
+/** A sound that comes later than this (seconds) does not fit to the picture any more. */
+const TOO_LATE = 0.12;
+/** What is quieter than this at the beginning of a file is left out. */
+const SILENT = 0.01;
+
+/** A short sound in memory, and the second at which it really begins. */
+interface Effect {
+  buffer: AudioBuffer;
+  from: number;
+}
+
 /**
  * Plays all sound. Each channel (music, voice, effects) has its own volume,
  * and the master volume multiplies all of them.
@@ -17,7 +30,7 @@ export class AudioManager {
   private musicSrc = "";
   private voice: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
-  private readonly effects = new Map<string, HTMLAudioElement>();
+  private readonly effects = new Map<string, Effect | "loading">();
   /** Everything that plays in a loop around the hero, by its path. */
   private readonly loops = new Map<string, HTMLAudioElement>();
   private settings: Settings;
@@ -31,6 +44,21 @@ export class AudioManager {
       if (this.music) this.music.volume = this.volume("music");
       if (this.voice) this.voice.volume = this.volume("voice");
     });
+    // the browser keeps every sound back until the player has pressed something
+    for (const event of ["pointerdown", "keydown"])
+      window.addEventListener(event, () => this.wake(), { capture: true, passive: true });
+  }
+
+  /** The browser may stop the sound by itself, e.g. while the laptop sleeps. */
+  private wake(): AudioContext {
+    this.ctx ??= new AudioContext({ latencyHint: "interactive" });
+    if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
+    return this.ctx;
+  }
+
+  /** Loads the sounds of steps and fights, so that not even the first one comes late. */
+  prepareEffects(): void {
+    for (const name of OFTEN) void this.loadEffect(`${name}.mp3`);
   }
 
   volume(channel: Channel): number {
@@ -105,27 +133,55 @@ export class AudioManager {
     else if (audio.paused) audio.play().catch(() => {});
   }
 
-  /** Plays a short sound file from public/audio/sfx/ (punch, kick...) at the Effects volume. */
-  playEffect(file: string, volume = 1): void {
-    const vol = this.volume("effects") * volume;
-    if (vol <= 0) return;
-    let base = this.effects.get(file);
-    if (!base) {
-      base = new Audio(`${this.base}audio/sfx/${file}`);
-      this.effects.set(file, base);
+  private async loadEffect(file: string): Promise<void> {
+    if (this.effects.has(file)) return;
+    this.effects.set(file, "loading");
+    try {
+      const answer = await fetch(`${this.base}audio/sfx/${file}`);
+      if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+      const buffer = await this.wake().decodeAudioData(await answer.arrayBuffer());
+      const start = buffer.getChannelData(0).findIndex((v) => Math.abs(v) > SILENT);
+      this.effects.set(file, { buffer, from: Math.max(0, start) / buffer.sampleRate });
+    } catch {
+      this.effects.delete(file); // the next time it is needed it is tried again
     }
-    // A copy, so the same sound can overlap itself (fast punches).
-    const audio = base.cloneNode() as HTMLAudioElement;
-    audio.volume = Math.min(1, vol);
-    audio.play().catch(() => {});
+  }
+
+  /**
+   * Plays a short sound file from public/audio/sfx/ (punch, kick...) at the Effects volume.
+   * It comes out of the memory at once, however busy the picture keeps the computer.
+   * vary = every time a little higher or lower, e.g. 0.06; two steps never sound the same.
+   */
+  playEffect(file: string, volume = 1, vary = 0): void {
+    const vol = Math.min(1, this.volume("effects") * volume);
+    if (vol <= 0) return;
+    const effect = this.effects.get(file);
+    if (!effect) {
+      const asked = performance.now();
+      void this.loadEffect(file).then(() => {
+        const late = (performance.now() - asked) / 1000 > TOO_LATE;
+        // a horn may come a moment later, a step may not
+        if (this.effects.get(file) && !(late && vary > 0)) this.playEffect(file, volume, vary);
+      });
+      return;
+    }
+    const ctx = this.wake();
+    // kept back by the browser it would be heard later, all at once
+    if (effect === "loading" || ctx.state !== "running") return;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = effect.buffer;
+    source.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary;
+    gain.gain.value = vol;
+    source.connect(gain).connect(ctx.destination);
+    source.start(0, effect.from);
   }
 
   /** Short UI sound made in code (no file needed). */
   click(kind: "hover" | "select" = "select"): void {
     const vol = this.volume("effects");
     if (vol <= 0) return;
-    this.ctx ??= new AudioContext();
-    const ctx = this.ctx;
+    const ctx = this.wake();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";
