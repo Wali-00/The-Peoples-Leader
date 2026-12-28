@@ -1576,6 +1576,9 @@ body.no-cursor button {
 .desk-pointer.over {
   cursor: pointer;
 }
+.desk-pointer.aims {
+  cursor: none;
+}
 
 /* ---------- The clock of the first meeting ---------- */
 .day-clock {
@@ -1632,4 +1635,109 @@ body.no-cursor button {
 .day-clock li.done::before {
   content: "✓ ";
   color: #7ed08a;
+}
+
+/* ---------- Mission ছ: following the van, and the camera ---------- */
+.chase-meter {
+  position: fixed;
+  top: 78px;
+  right: 22px;
+  z-index: 11;
+  width: 236px;
+  padding: 8px 14px 9px;
+  border: 1px solid rgba(243, 212, 138, 0.5);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  text-shadow: 0 1px 4px #000;
+}
+.chase-meter b {
+  font-size: 19px;
+}
+.chase-meter.danger b {
+  color: #ff8a76;
+}
+.chase-bar {
+  position: relative;
+  height: 9px;
+  margin: 5px 0 4px;
+  border-radius: 5px;
+  background: #4f9a5c;
+  overflow: hidden;
+}
+.chase-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #c8392c;
+  transition: width 0.25s;
+}
+.chase-bar u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  margin-left: -2px;
+  background: #fff;
+  box-shadow: 0 0 5px #000;
+  transition: left 0.2s linear;
+}
+.chase-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.photo-finder {
+  position: fixed;
+  inset: 9vh 7vw;
+  z-index: 5;
+  pointer-events: none;
+  font-family: "Hind Siliguri", sans-serif;
+  color: #fff;
+  text-shadow: 0 0 6px #000;
+  --edge: rgba(255, 255, 255, 0.85);
+  background:
+    linear-gradient(var(--edge) 0 0) 0 0 / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 0 0 / 3px 46px,
+    linear-gradient(var(--edge) 0 0) 100% 0 / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 100% 0 / 3px 46px,
+    linear-gradient(var(--edge) 0 0) 0 100% / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 0 100% / 3px 46px,
+    linear-gradient(var(--edge) 0 0) 100% 100% / 46px 3px,
+    linear-gradient(var(--edge) 0 0) 100% 100% / 3px 46px;
+  background-repeat: no-repeat;
+}
+.photo-finder.watched {
+  --edge: #ff5a48;
+}
+.photo-count {
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  font-size: 22px;
+  font-weight: 600;
+}
+.photo-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 74px;
+  height: 52px;
+  margin: -26px 0 0 -37px;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+}
+.photo-flash {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: shutter 0.38s ease-out;
+}
+@keyframes shutter {
+  from {
+    opacity: 0.9;
+  }
 }

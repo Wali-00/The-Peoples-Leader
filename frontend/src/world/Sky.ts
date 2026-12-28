@@ -15,6 +15,7 @@ uniform float uTime;
 uniform float uNeutral;
 uniform float uNight;
 uniform float uEvening;
+uniform float uStorm;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -81,6 +82,13 @@ void main() {
   vec3 col = mix(vec3(0.72, 0.80, 0.92), vec3(1.7, 1.66, 1.6), lit);
   col = mix(col, mix(vec3(0.62, 0.47, 0.52), vec3(1.75, 1.12, 0.72), lit), uEvening);
   vec3 seen = mix(sky, col, c * 0.88);
+  // before a storm heavy clouds come up from the river in the east and close the sky
+  float edge = dot(normalize(d.xz + 1e-4), vec2(0.85, -0.53)) * 0.55 + 0.55;
+  float cover = smoothstep(1.05, 0.45, 1.6 - uStorm * 1.35 - edge * 0.5 + (fbm(uv * 1.3) - 0.5) * 0.5);
+  float heavy = fbm(uv * 0.9 + vec2(uTime * 0.012, 0.0));
+  vec3 dark = mix(vec3(0.085, 0.105, 0.135), vec3(0.34, 0.37, 0.41), smoothstep(0.25, 0.85, heavy));
+  dark = mix(dark, vec3(0.36, 0.40, 0.42), exp(-h * 9.0) * 0.65);
+  seen = mix(seen, dark, cover * uStorm);
   gl_FragColor = vec4(mix(seen, dot(seen, vec3(0.3, 0.5, 0.2)) * vec3(1.16, 1.12, 1.02), uNeutral), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -104,6 +112,7 @@ export class Sky {
         uNeutral: { value: 0 },
         uNight: { value: 0 },
         uEvening: { value: 0 },
+        uStorm: { value: 0 },
       },
       side: THREE.BackSide,
       depthWrite: false,
@@ -121,6 +130,12 @@ export class Sky {
     const { uNight, uEvening } = this.material.uniforms;
     uNight.value = hour === "night" ? 1 : 0;
     uEvening.value = hour === "evening" ? 1 : 0;
+    this.setStorm(0);
+  }
+
+  /** Dark clouds close the sky by day: 0 = as usual, 1 = everywhere. */
+  setStorm(part: number): void {
+    this.material.uniforms.uStorm.value = part;
   }
 
   /** The day turns golden little by little: 0 = noon, 1 = late afternoon. */

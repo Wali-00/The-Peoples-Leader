@@ -68,6 +68,8 @@ export const SITES: Site[] = [
   { model: "hut", at: [48, -87], roof: HUT, awake: true },
   { model: "mud", at: [50, -107], roof: MUD },
   { model: "khor", at: [129.5, 23], roof: STRAW },
+  // an old store at the river that nobody uses any more
+  { model: "hut", at: [59.5, -88.4], roof: "#8a6a52", tint: { tin: "#c9b3a2" } },
   // Rahim lives beside his fields
   { model: "khor", at: [37.5, -125], turns: 3, roof: STRAW },
 ];

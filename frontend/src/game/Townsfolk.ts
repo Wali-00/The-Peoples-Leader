@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CharacterId } from "../engine/AssetLoader";
+import type { CharacterId, ClipName } from "../engine/AssetLoader";
 import type { Game } from "../engine/Game";
 import { Character } from "../entities/Character";
 import { ROAD_Z, smoothLine } from "../world/valopur/plan";
@@ -149,7 +149,8 @@ export class Townsfolk implements Hosts {
         body.root.rotation.y = plan.turn;
         const free = does !== "sits" && !plan.indoor && !plan.works && !plan.called;
         const moves = free || plan.called;
-        await game.addCharacter(body, moves ? ["walk", "sit"] : does === "sits" ? ["sit"] : []);
+        const clips: ClipName[] = moves ? ["walk", "sit"] : does === "sits" ? ["sit"] : [];
+        await game.addCharacter(body, [...clips, ...(plan.more ?? [])]);
         if (free) folk.friends.push(body);
         if (does === "sits") {
           body.play("sit", 0);

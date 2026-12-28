@@ -1,5 +1,5 @@
 import { type MouseEvent, useState } from "react";
-import type { PaperScene } from "../../game/missions/PaperScene";
+import type { VillageLife } from "../../game/VillageLife";
 
 /** Where the mouse is in the picture: -1..1 across and up. */
 const inPicture = (e: MouseEvent): [number, number] => [
@@ -7,15 +7,15 @@ const inPicture = (e: MouseEvent): [number, number] => [
   1 - (e.clientY / window.innerHeight) * 2,
 ];
 
-/** Papers lie before Shanto: the mouse is free, and a click takes one of them. */
-export function DeskPointer({ desk }: { desk: PaperScene }) {
+/** Something lies before Shanto: the mouse is free, and a click takes it. aims = the mouse turns a camera instead. */
+export function DeskPointer({ life, aims }: { life: VillageLife; aims: boolean }) {
   const [over, setOver] = useState(false);
   return (
     <div
-      className={over ? "desk-pointer over" : "desk-pointer"}
-      onMouseMove={(e) => setOver(desk.point(...inPicture(e)))}
+      className={`desk-pointer${over ? " over" : ""}${aims ? " aims" : ""}`}
+      onMouseMove={(e) => setOver(life.point(...inPicture(e)))}
       onClick={(e) => {
-        desk.pick(...inPicture(e));
+        life.pick(...inPicture(e));
         setOver(false);
       }}
     />

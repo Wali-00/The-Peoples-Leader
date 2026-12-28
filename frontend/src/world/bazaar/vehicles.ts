@@ -5,6 +5,9 @@ import { Kit, type Look } from "./Kit";
 
 type Materials = Record<Look, THREE.Material>;
 
+/** Black paint of the frames. */
+const FRAME = "#1f2326";
+
 /** A bicycle wheel standing in the YZ plane, with real spokes. */
 export function bicycleWheel(kit: Kit, radius: number): void {
   const ring = (r: number, thick: number, look: Look, color: string) =>
@@ -29,8 +32,11 @@ export function bicycleWheel(kit: Kit, radius: number): void {
   }
 }
 
-/** The cycle rickshaw of Bangladesh. It drives towards +Z, the wheels touch y = 0. */
-export class Rickshaw {
+/**
+ * A tricycle with a driver in front: what rickshaw and van have in common. It drives
+ * towards +Z, the wheels touch y = 0.
+ */
+export abstract class Tricycle {
   readonly root = new THREE.Group();
   /** Where the driver sits, and where the pedals turn. */
   static readonly SADDLE = new THREE.Vector3(0, 0.95, 0.62);
@@ -40,16 +46,22 @@ export class Rickshaw {
   /** Turn of the pedals in radians. */
   crank = 0;
   private readonly wheels: THREE.Object3D[] = [];
-  private readonly pedals = new THREE.Group();
+  private readonly pedals: THREE.Group;
 
   constructor(materials: Materials, seed: number) {
-    const r = seededRandom(seed);
-    const pick = (list: string[]) => list[Math.floor(r() * list.length)];
-    const hood = pick(["#16386e", "#7c1520", "#14594a", "#4c1d63"]);
-    const trim = pick(["#d9a520", "#e0752a", "#d8d2c4"]);
-    const seat = pick(["#8c1a24", "#1c5a8a", "#1f6b3c"]);
     const kit = new Kit();
-    const frame = "#1f2326";
+    this.front(kit);
+    this.load(kit, seededRandom(seed));
+    this.root.add(kit.build(materials));
+    this.pedals = this.turning(kit, materials);
+  }
+
+  /** What stands on the axle: seats with a hood, or a platform. */
+  protected abstract load(kit: Kit, r: () => number): void;
+
+  /** The bicycle in front, the axle and its springs. */
+  private front(kit: Kit): void {
+    const frame = FRAME;
     // bicycle frame
     const crank: [number, number, number] = [0, 0.33, 0.86];
     const saddle: [number, number, number] = [0, 0.86, 0.66];
@@ -126,7 +138,72 @@ export class Rickshaw {
         0.018,
         "#5d6166",
       );
-      // mudguards
+    }
+  }
+
+  /** Wheels and pedals; gives back the pedals. */
+  private turning(kit: Kit, materials: Materials): THREE.Group {
+    for (const [x, z] of [
+      [0, 1.52],
+      [-0.52, -0.38],
+      [0.52, -0.38],
+    ]) {
+      bicycleWheel(kit, 0.36);
+      const wheel = kit.build(materials);
+      wheel.position.set(x, 0.36, z);
+      this.wheels.push(wheel);
+      this.root.add(wheel);
+    }
+    for (const s of [-1, 1]) {
+      kit.bar(
+        "metal",
+        [s * 0.06, 0, 0],
+        [s * 0.075, 0, s * 0.17],
+        0.01,
+        "#b4b8bc",
+      );
+      kit.box("paint", [0.09, 0.02, 0.07], [s * 0.125, 0, s * 0.17], "#222");
+    }
+    kit.add("metal", new THREE.CylinderGeometry(0.095, 0.095, 0.008, 24), {
+      at: [0.05, 0, 0],
+      turn: [0, 0, Math.PI / 2],
+      color: "#8d9196",
+    });
+    const pedals = kit.build(materials);
+    pedals.position.copy(Tricycle.CRANK);
+    this.root.add(pedals);
+    return pedals;
+  }
+
+  /** Rolls the wheels for the distance driven. */
+  roll(distance: number): void {
+    for (const w of this.wheels) w.rotation.x = distance / 0.36;
+    this.crank = distance / 0.95;
+    this.pedals.rotation.x = this.crank;
+  }
+
+  /** Where a pedal is, in the tricycle's own space. */
+  pedal(side: "Left" | "Right", out: THREE.Vector3): THREE.Vector3 {
+    const s = side === "Left" ? 1 : -1;
+    const c = Tricycle.CRANK;
+    const l = Tricycle.CRANK_LENGTH * s;
+    return out.set(
+      s * 0.12,
+      c.y - Math.sin(this.crank) * l,
+      c.z + Math.cos(this.crank) * l,
+    );
+  }
+}
+
+/** The cycle rickshaw of Bangladesh. */
+export class Rickshaw extends Tricycle {
+  protected load(kit: Kit, r: () => number): void {
+    const pick = (list: string[]) => list[Math.floor(r() * list.length)];
+    const hood = pick(["#16386e", "#7c1520", "#14594a", "#4c1d63"]);
+    const trim = pick(["#d9a520", "#e0752a", "#d8d2c4"]);
+    const seat = pick(["#8c1a24", "#1c5a8a", "#1f6b3c"]);
+    // mudguards
+    for (const s of [-1, 1])
       kit.add(
         "shiny",
         new THREE.CylinderGeometry(
@@ -145,7 +222,6 @@ export class Rickshaw {
           color: hood,
         },
       );
-    }
     // foot board, seat box and cushions
     kit.box("shiny", [0.72, 0.03, 0.36], [0, 0.58, 0.2], trim);
     kit.box("shiny", [0.8, 0.34, 0.5], [0, 0.76, -0.4], hood);
@@ -233,56 +309,33 @@ export class Rickshaw {
           color: ["#b81e3a", "#d8871a", "#1d6a9a"][i],
         });
       }
-    this.root.add(kit.build(materials));
+  }
+}
 
-    for (const [x, z] of [
-      [0, 1.52],
-      [-0.52, -0.38],
-      [0.52, -0.38],
-    ]) {
-      bicycleWheel(kit, 0.36);
-      const wheel = kit.build(materials);
-      wheel.position.set(x, 0.36, z);
-      this.wheels.push(wheel);
-      this.root.add(wheel);
-    }
+/** So high is the platform of a van, and so long and wide. */
+export const PLATFORM = { high: 0.79, long: 1.62, wide: 1.1, middle: -0.5 };
+
+/** The flat van that carries goods and people over the earth roads. */
+export class FlatVan extends Tricycle {
+  protected load(kit: Kit): void {
+    const { high, long, wide, middle } = PLATFORM;
+    const wood = "#8a6a44";
+    const [front, rear] = [middle + long / 2, middle - long / 2];
+    // two beams above the wheels, boards across them, and an edge all round
     for (const s of [-1, 1]) {
-      kit.bar(
-        "metal",
-        [s * 0.06, 0, 0],
-        [s * 0.075, 0, s * 0.17],
-        0.01,
-        "#b4b8bc",
-      );
-      kit.box("paint", [0.09, 0.02, 0.07], [s * 0.125, 0, s * 0.17], "#222");
+      kit.box("wood", [0.07, 0.08, long], [s * 0.36, high - 0.066, middle], "#6f5232");
+      for (const z of [-0.75, 0]) kit.bar("shiny", [s * 0.35, 0.56, z], [s * 0.35, high - 0.1, z], 0.018, FRAME);
     }
-    kit.add("metal", new THREE.CylinderGeometry(0.095, 0.095, 0.008, 24), {
-      at: [0.05, 0, 0],
-      turn: [0, 0, Math.PI / 2],
-      color: "#8d9196",
-    });
-    this.pedals = kit.build(materials);
-    this.pedals.position.copy(Rickshaw.CRANK);
-    this.root.add(this.pedals);
-  }
-
-  /** Rolls the wheels for the distance driven. */
-  roll(distance: number): void {
-    for (const w of this.wheels) w.rotation.x = distance / 0.36;
-    this.crank = distance / 0.95;
-    this.pedals.rotation.x = this.crank;
-  }
-
-  /** Where a pedal is, in the rickshaw's own space. */
-  pedal(side: "Left" | "Right", out: THREE.Vector3): THREE.Vector3 {
-    const s = side === "Left" ? 1 : -1;
-    const c = Rickshaw.CRANK;
-    const l = Rickshaw.CRANK_LENGTH * s;
-    return out.set(
-      s * 0.12,
-      c.y - Math.sin(this.crank) * l,
-      c.z + Math.cos(this.crank) * l,
-    );
+    const boards = 11;
+    for (let i = 0; i < boards; i++) {
+      const z = rear + ((i + 0.5) / boards) * long;
+      kit.box("wood", [wide, 0.026, long / boards - 0.014], [0, high - 0.013, z], i % 3 ? wood : "#9a784f");
+    }
+    for (const s of [-1, 1]) kit.box("wood", [0.045, 0.06, long], [s * (wide / 2 + 0.01), high - 0.02, middle], "#5d4227");
+    for (const z of [front, rear]) kit.box("wood", [wide + 0.06, 0.06, 0.045], [0, high - 0.02, z], "#5d4227");
+    // a low rail behind the driver
+    for (const s of [-1, 1]) kit.bar("shiny", [s * 0.46, high, front - 0.04], [s * 0.46, high + 0.2, front - 0.04], 0.014, FRAME);
+    kit.bar("shiny", [-0.46, high + 0.2, front - 0.04], [0.46, high + 0.2, front - 0.04], 0.014, FRAME);
   }
 }
 

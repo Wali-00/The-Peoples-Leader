@@ -10,7 +10,7 @@ import type { Point } from "../../world/valopur/plan";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import type { Cycling } from "../Cycling";
 import type { Resting } from "../Resting";
-import type { Screen, ShopVisit } from "../ShopVisit";
+import type { Failure, Screen, ShopVisit } from "../ShopVisit";
 import type { Townsfolk } from "../Townsfolk";
 import { useGuide } from "../guideStore";
 import { useMissions } from "../missionStore";
@@ -18,10 +18,10 @@ import { BedScene } from "./BedScene";
 import type { Family } from "./Family";
 import { Filming } from "./Filming";
 import { InviteScene } from "./InviteScene";
-import { LateScene } from "./LateScene";
 import { MeetingCrew } from "./MeetingCrew";
 import { MeetingScene, type MeetingThings } from "./MeetingScene";
 import { MissionPlay } from "./MissionPlay";
+import { RetryScene } from "./RetryScene";
 import { SummonsScene } from "./SummonsScene";
 import { EVENING, GUESTS, NOON } from "./guests";
 import { MISSIONS } from "./missions";
@@ -33,6 +33,11 @@ const HEADMAN = new THREE.Vector3(5.14, 0.6, 32.65);
 const at = ([x, z]: Point) => new THREE.Vector3(x, 0, z);
 /** So many minutes a wrong word to the boatman costs. */
 const WASTED = 20;
+/** The evening has come before everybody was called. */
+const LATE: Failure = {
+  title: "সন্ধ্যা হয়ে গেছে",
+  text: "সবাইকে ডাকার আগেই সময় শেষ। কাছের জনকে আগে ডাকো, সাইকেল নিলে তাড়াতাড়ি হবে।",
+};
 
 /**
  * Mission চ, প্রথম সভা: Shanto has the whole afternoon to call five people to his first meeting,
@@ -41,7 +46,7 @@ const WASTED = 20;
 export class MeetingMission extends MissionPlay {
   protected readonly parts: (ShopVisit | null)[];
   private readonly invites: InviteScene[];
-  private readonly late: LateScene;
+  private readonly late: RetryScene;
   private readonly host: Game;
   private readonly folk: Townsfolk;
   private readonly world: ValopurWorld;
@@ -51,6 +56,8 @@ export class MeetingMission extends MissionPlay {
   private readonly cycling: Cycling;
   private readonly crew: MeetingCrew;
   private readonly filming: Filming;
+  /** While he sleeps after this mission: the people of the next one come. */
+  morning: () => Promise<void> = () => Promise.resolve();
   /** Minutes since midnight. */
   private clock = NOON;
 
@@ -108,7 +115,7 @@ export class MeetingMission extends MissionPlay {
         ),
     );
     for (const scene of this.invites) scene.onWrong = () => this.spend(WASTED);
-    this.late = new LateScene(game, hero, screen, steps[SUMMONS], cycling, () => this.noon());
+    this.late = new RetryScene(game, hero, screen, steps[SUMMONS], Math.PI, cycling, () => this.noon());
     const cast = { ...people, headman, kalu: folk.find("goon2", at([12.5, 34.5])), crew };
     this.parts = [
       new SummonsScene(
@@ -145,7 +152,7 @@ export class MeetingMission extends MissionPlay {
       if (step === MEETING) return missions.back(CALLING);
       if (step === SLEEP) return missions.advance();
     }
-    rest.night = step === SLEEP ? { card: "পরদিন সকালে", pass: () => missions.advance() } : null;
+    rest.night = step === SLEEP ? { card: "পরদিন সকালে", pass: () => this.morning().then(missions.advance) } : null;
     folk.takeField(step >= CALLING);
     things.ground.here = step >= CALLING;
     if (step < MEETING) things.ground.repair();
@@ -215,7 +222,7 @@ export class MeetingMission extends MissionPlay {
     if (!free || (step !== CALLING && step !== MEETING)) return;
     this.spend(dt);
     this.screen.set({ clock: Math.floor(this.clock) });
-    if (this.clock >= EVENING) this.late.wanted = true;
+    if (this.clock >= EVENING) this.late.wanted = LATE;
   }
 
   dispose(): void {

@@ -1,16 +1,7 @@
 import { NAMES } from "../../cinematic/script";
 import { Character } from "../../entities/Character";
 import { wearVeil } from "../../world/props/Veil";
-import { Crew, type Dye } from "./Crew";
-
-/** An old widow wears plain white cloth. */
-const WHITE: Dye = {
-  panjabi: "#cdc8bb",
-  shirt: "#cdc8bb",
-  pants: "#c4bfb2",
-  collar: "#c4bfb2",
-  orna: "#dcd8cd",
-};
+import { Crew, WHITE } from "./Crew";
 
 /** Two whom one sees only at the first meeting: an old woman, and a man who wants to go home. */
 export class MeetingCrew extends Crew {

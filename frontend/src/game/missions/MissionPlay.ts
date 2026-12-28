@@ -32,6 +32,11 @@ export abstract class MissionPlay {
     return false;
   }
 
+  /** Words of help that are true wherever he is, also on his bicycle; null = none now. */
+  get hint(): string | null {
+    return null;
+  }
+
   /** After he has lost: the fight once more, from its beginning. */
   tryAgain(): void {
     // most missions have no fight

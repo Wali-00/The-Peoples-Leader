@@ -11,9 +11,7 @@ import type { Townsfolk } from "./Townsfolk";
 import type { TeaVisit } from "./TeaVisit";
 import type { VillageSound } from "./VillageSound";
 import { useMissions } from "./missionStore";
-import type { LandMission } from "./missions/LandMission";
 import type { MissionPlay } from "./missions/MissionPlay";
-import type { PapersMission } from "./missions/PapersMission";
 import type { Director } from "./story";
 
 /** While he is served, nobody pushes him aside. */
@@ -46,7 +44,10 @@ export class VillageScreen implements Screen {
     map: null,
     answers: null,
     clock: null,
-    late: false,
+    failed: null,
+    gap: null,
+    watched: false,
+    photos: null,
   };
   private readonly show: (view: VisitView) => void;
 
@@ -72,9 +73,6 @@ export class VillageLife implements Director {
   readonly tea: TeaVisit;
   readonly rest: Resting;
   readonly cycling: Cycling;
-  /** In these missions the player clicks on things. */
-  readonly papers: PapersMission;
-  readonly land: LandMission;
   private readonly missions: MissionPlay[];
   private readonly sound: VillageSound;
   private readonly visits: ShopVisit[];
@@ -92,7 +90,7 @@ export class VillageLife implements Director {
     rest: Resting,
     cycling: Cycling,
     sound: VillageSound,
-    missions: { papers: PapersMission; land: LandMission } & Record<string, MissionPlay>,
+    missions: MissionPlay[],
     shops: { salon: SalonVisit; cloth: ClothVisit; shoes: ShoeVisit; tea: TeaVisit },
   ) {
     this.hero = hero;
@@ -101,9 +99,7 @@ export class VillageLife implements Director {
     this.rest = rest;
     this.cycling = cycling;
     this.sound = sound;
-    this.papers = missions.papers;
-    this.land = missions.land;
-    this.missions = Object.values(missions);
+    this.missions = missions;
     this.salon = shops.salon;
     this.cloth = shops.cloth;
     this.shoes = shops.shoes;
@@ -121,6 +117,15 @@ export class VillageLife implements Director {
   /** The player has chosen what Shanto says. */
   answer(i: number): void {
     this.now?.answer?.(i);
+  }
+
+  /** The mouse is over the picture in a scene where he takes things. */
+  point(x: number, y: number): boolean {
+    return this.now?.point?.(x, y) ?? false;
+  }
+
+  pick(x: number, y: number): void {
+    this.now?.pick?.(x, y);
   }
 
   get holdsHero(): boolean {
@@ -166,10 +171,11 @@ export class VillageLife implements Director {
     // he has just got up for the first time: these are the missions of the game
     const missions = useMissions.getState();
     if (!missions.shown) missions.setOpen(true);
+    const mission = this.missions.map((m) => m.hint).find((h) => h !== null);
     if (cycling.busy)
-      return this.screen.set({ hint: cycling.hint() ?? placeAt(at) });
+      return this.screen.set({ hint: mission ?? cycling.hint() ?? placeAt(at) });
     const near = this.visits.map((v) => v.hint(at)).find((h) => h !== null);
-    this.screen.set({ hint: near ?? cycling.hint() ?? rest.hint() ?? placeAt(at) });
+    this.screen.set({ hint: mission ?? near ?? cycling.hint() ?? rest.hint() ?? placeAt(at) });
   }
 
   /** Nobody walks through a bicycle or a friend who waits there. */

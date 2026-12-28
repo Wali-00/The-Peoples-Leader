@@ -61,6 +61,16 @@ export const LANES: Lane[] = [
     ],
     half: 1.5,
   },
+  // to the fishermen, and to the old store at the river
+  {
+    points: [
+      [21.4, -78],
+      [34, -75.5],
+      [48, -75],
+      [59, -80],
+    ],
+    half: 1.4,
+  },
   // past the temple to the landing place at the river
   {
     points: [
@@ -138,6 +148,9 @@ export const YARDS: Rect[] = [
   [-23, -28.5, 13, -5.5], // the vegetable market
   [-79, -27, -49, 4], // the health centre
   [26.5, -42, 46.5, -25], // Union Parishad
+  [45.5, -43, 53, -34.5], // the store behind it, and the way round the house
+  [22, -45.8, 47, -42.5],
+  [21.5, -44, 27, -26],
   [39.5, -69, 56.5, -47], // temple
   [3.5, 52.5, 20, 73], // mosque
   [-20.5, 37, 4.5, 60], // Shanto's home
@@ -149,7 +162,8 @@ export const YARDS: Rect[] = [
   [-72, 57, -56, 72],
   [-36, 58, -22, 74],
   [104, 14, 120, 27],
-  [40, -92, 56, -78],
+  [40, -92, 55, -78],
+  [55, -92.5, 65, -78.5], // the old store at the river
   [42, -112, 58, -98],
   [-54, 17.5, -37, 34], // Mitu's home
   [-4, 21.5, 14.5, 36.5], // the headman

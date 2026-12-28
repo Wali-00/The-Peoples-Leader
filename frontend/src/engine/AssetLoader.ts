@@ -67,6 +67,11 @@ export type CharacterId =
   // Two who come to the first meeting
   | "granny"
   | "villager"
+  // The rice of the relief: secretary, chairman, dealer and the man with the van
+  | "secretary"
+  | "chairman"
+  | "dealer"
+  | "vanman"
   | "rickshawala"
   // Its people, with fewer triangles: they stay in the background
   | `extras/${Extra}`;
