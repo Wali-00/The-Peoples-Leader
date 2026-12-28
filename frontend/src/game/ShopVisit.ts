@@ -14,10 +14,16 @@ export type NightScene = "plan" | "fetch" | "den" | "victory" | "farewell";
 export type BazaarScene =
   | "teaman" | "druggist" | "fruiterer" | "ironman" | "raju" | "unite" | "raid" | "justice" | "party";
 /** The scenes of the sixth mission. */
-export type MeetingScene = "summons" | "invite" | "late" | "meeting";
+export type MeetingScene = "summons" | "invite" | "meeting";
+/** The scenes of the seventh mission. */
+export type ReliefScene = "card" | "register" | "store" | "photo" | "gift";
 /** Places where a mission goes on. */
 export type SceneName =
-  | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene;
+  | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene
+  | ReliefScene | "retry";
+
+/** In these scenes the player clicks on something in the picture itself. */
+export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo"]);
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {
@@ -41,8 +47,20 @@ export interface VisitView {
   answers: Answer[] | null;
   /** Minutes since midnight, while something has to be done in time; null = no hurry. */
   clock: number | null;
-  /** The time is over: he can only begin once more. */
-  late: boolean;
+  /** It has gone wrong: he can only begin once more. */
+  failed: Failure | null;
+  /** Metres to those whom he follows in secret; null = he follows nobody. */
+  gap: number | null;
+  /** One of them looks round just now. */
+  watched: boolean;
+  /** One looks through Mitu's camera and has taken so many pictures; null = no camera. */
+  photos: number | null;
+}
+
+/** Why something has gone wrong, and what helps. */
+export interface Failure {
+  title: string;
+  text: string;
 }
 
 /** Something Shanto can say. used = he has tried it, and it did not help. */
@@ -93,6 +111,12 @@ export abstract class ShopVisit {
 
   /** The player has chosen what Shanto says. */
   answer?(i: number): void;
+
+  /** The mouse is here: -1..1 across and up the picture. True over something he can take. */
+  point?(x: number, y: number): boolean;
+
+  /** The player clicks here. */
+  pick?(x: number, y: number): void;
 
   /** After everybody moved: faces, hands and the camera. */
   abstract finish(dt: number): void;

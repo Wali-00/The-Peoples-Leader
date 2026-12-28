@@ -52,6 +52,16 @@ export const EVENING: Grade = {
   glow: { from: 1.3, strength: 0.24 },
 };
 
+/** Under dark clouds: cold and flat, a green shade as before heavy rain. */
+export const STORM: Grade = {
+  shadows: [0.92, 1, 1.05],
+  lights: [0.97, 1.01, 1.02],
+  contrast: 0.17,
+  colour: 0.92,
+  corners: 0.42,
+  glow: { from: 1.7, strength: 0.14 },
+};
+
 export const NIGHT: Grade = {
   shadows: [0.86, 0.97, 1.2],
   lights: [1.09, 1, 0.86],

@@ -1,4 +1,4 @@
-import type { Extra } from "../engine/AssetLoader";
+import type { ClipName, Extra } from "../engine/AssetLoader";
 import type { Point } from "../world/valopur/plan";
 import { TEA_X } from "../world/valopur/structures";
 
@@ -29,6 +29,8 @@ export interface Standing {
   called?: boolean;
   /** At night he is still up; everybody else is at home then. */
   late?: boolean;
+  /** What else he does in a film. */
+  more?: ClipName[];
 }
 
 const BAZAAR: Standing[] = [
@@ -80,7 +82,7 @@ const PUBLIC: Standing[] = [
 
 const HAMLETS: Standing[] = [
   // Mitu and her mother in front of their house
-  { who: "mitu", height: 1.6, at: [-49.9, 23.9], turn: 0.1, does: "stands", late: true },
+  { who: "mitu", height: 1.6, at: [-49.9, 23.9], turn: 0.1, does: "stands", late: true, more: ["crouch"] },
   { who: "apa1", height: 1.56, at: [-49.7, 25.2], turn: -2.95, does: "talks" },
   // the headman on his veranda, with a guest
   { who: "matbor", height: 1.7, at: [5.14, 32.65], turn: EAST, does: "sits", fine: true },

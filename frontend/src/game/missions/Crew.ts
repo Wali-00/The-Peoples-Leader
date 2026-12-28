@@ -7,8 +7,17 @@ import type { FighterOptions } from "../../entities/Fighter";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import type { Point } from "../../world/valopur/plan";
 
-/** Other clothes than somebody wears elsewhere: the name of a material, and its tint. */
+/** Other clothes than somebody wears elsewhere: the name of a piece or of its material, and its tint. */
 export type Dye = Record<string, string>;
+
+/** An old widow wears plain white cloth. */
+export const WHITE: Dye = {
+  panjabi: "#cdc8bb",
+  shirt: "#cdc8bb",
+  pants: "#c4bfb2",
+  collar: "#c4bfb2",
+  orna: "#dcd8cd",
+};
 
 /** Somebody Shanto fights in a mission. */
 export interface Rough {
@@ -129,7 +138,7 @@ function dye(who: Character, colors: Dye, plain: boolean): void {
   who.root.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-    const color = colors[mesh.material.name];
+    const color = colors[mesh.name] ?? colors[mesh.material.name];
     if (!color) return;
     mesh.material = mesh.material.clone();
     mesh.material.color.set(color);

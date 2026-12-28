@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AudioManager } from "../../audio/AudioManager";
 import { Game } from "../../engine/Game";
 import { LoadProgress } from "../../engine/LoadProgress";
-import type { VisitView } from "../../game/ShopVisit";
+import { CLICKED, type VisitView } from "../../game/ShopVisit";
 import type { VillageLife } from "../../game/VillageLife";
 import { openValopur } from "../../game/openValopur";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
@@ -10,6 +10,7 @@ import { useMissions } from "../../game/missionStore";
 import { useNoCursor } from "../useNoCursor";
 import { useUi } from "../uiStore";
 import { AnswerMenu } from "./AnswerMenu";
+import { ChaseMeter } from "./ChaseMeter";
 import { ClothMenu } from "./ClothMenu";
 import { DayClock } from "./DayClock";
 import { DeskPointer } from "./DeskPointer";
@@ -22,6 +23,7 @@ import { MissionDone } from "./MissionDone";
 import { MissionPanel } from "./MissionPanel";
 import { MoneyBadge } from "./MoneyBadge";
 import { PauseMenu } from "./PauseMenu";
+import { PhotoFinder } from "./PhotoFinder";
 import { SalonMenu } from "./SalonMenu";
 import { ShoeMenu } from "./ShoeMenu";
 import { TeaMenu } from "./TeaMenu";
@@ -175,7 +177,7 @@ export function VillageView() {
   return (
     <>
       <div ref={mountRef} className="game-canvas" />
-      {!paused && !view?.film && (
+      {!paused && !view?.film && view?.photos == null && (
         <>
           <HealthBar name="শান্ত" {...life} />
           <MoneyBadge />
@@ -188,12 +190,7 @@ export function VillageView() {
               {view.hint.split(KEY_NAME).map((part, i) => (i % 2 ? <kbd key={i}>{part}</kbd> : part))}
             </div>
           )}
-          {view.part === "menu" && view.shop === "desk" && (
-            <DeskPointer desk={village.life.papers.desk} />
-          )}
-          {view.part === "menu" && view.shop === "trunk" && (
-            <DeskPointer desk={village.life.land.trunkScene} />
-          )}
+          {view.part === "menu" && CLICKED.has(view.shop) && <DeskPointer life={village.life} aims={view.photos !== null} />}
           {view.part === "menu" && view.answers && (
             <AnswerMenu
               answers={view.answers}
@@ -224,6 +221,7 @@ export function VillageView() {
         <>
           <MiniMap {...village} open={map} onOpen={openMap} />
           {view?.clock != null && <DayClock minutes={view.clock} />}
+          {view?.gap != null && <ChaseMeter gap={view.gap} watched={view.watched} />}
           <MissionDone />
         </>
       )}
@@ -235,14 +233,15 @@ export function VillageView() {
           <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={tryAgain} />
         </div>
       )}
-      {village && view?.late && !paused && (
+      {village && view?.failed && !paused && (
         <div className="death-screen">
-          <h1>সন্ধ্যা হয়ে গেছে</h1>
-          <p>সবাইকে ডাকার আগেই সময় শেষ। কাছের জনকে আগে ডাকো, সাইকেল নিলে তাড়াতাড়ি হবে।</p>
+          <h1>{view.failed.title}</h1>
+          <p>{view.failed.text}</p>
           <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={() => village.life.answer(0)} />
         </div>
       )}
       {view?.records && <div className="video-picture">REC</div>}
+      {view?.photos != null && <PhotoFinder taken={view.photos} watched={view.watched} />}
       <div className={view?.film ? "film-bars on" : "film-bars"} />
       {view?.line && (
         <div className="cinematic-line game-line">

@@ -44,6 +44,10 @@ export const NAMES = {
   teacher: "মাস্টার মশাই",
   villager: "গ্রামের লোক",
   granny: "বৃদ্ধা দাদি",
+  secretary: "সচিব",
+  chairman: "চেয়ারম্যান",
+  dealer: "ডিলার",
+  vanman: "ভ্যানচালক",
 } as const;
 
 export const FILM_LENGTH = 56;

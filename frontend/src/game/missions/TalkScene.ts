@@ -15,8 +15,8 @@ export abstract class TalkScene extends FilmScene {
   /** The camera stays on this side of those who talk: a direction on the ground. */
   protected readonly axis = new THREE.Vector3(-1, 0, 0);
 
-  /** The face of somebody, past the one he talks to. */
-  protected portrait(who: Character, other: Character, seconds = 5, fov = 29): void {
+  /** The face of somebody, past the one he talks to. bright = below 1 for white clothes in the sun. */
+  protected portrait(who: Character, other: Character, seconds = 5, fov = 29, bright = 1): void {
     const { eyes, way, side } = this.between(who, other);
     const from = eyes.clone().addScaledVector(way, 1.2).addScaledVector(side, 0.56);
     from.y += 0.03;
@@ -25,7 +25,7 @@ export abstract class TalkScene extends FilmScene {
     look.y -= 0.045;
     const { x, z } = who.root.position;
     const shady = x > SHADE.west && x < SHADE.east && z > SHADE.front;
-    const light = shady ? SHADE.light : 1;
+    const light = shady ? SHADE.light : bright;
     this.film.shoot(from.toArray(), to.toArray(), look.toArray(), fov, seconds, light);
   }
 

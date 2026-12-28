@@ -180,6 +180,7 @@ export function createStructures(
   jetty(kit);
   poles(kit);
   streetLamps(kit, lamps);
+  reliefStore(kit);
   for (const [x, z, alongX] of GHATS) {
     ghat(kit, x, z, alongX);
     const [w, l] = [GHAT.wide / 2, GHAT.steps * GHAT.tread];
@@ -229,8 +230,35 @@ export function createStructures(
     { rect: BRIDGE, y: 0, run: 0.05 },
     { rect: BAMBOO_BRIDGE, y: 0.12, run: 0.35 },
     { rect: JETTY, y: JETTY_Y, run: 0.35 },
+    { rect: SHED, y: 0.1, run: 0.1 },
   );
   return finish(kit.build(surfaces));
+}
+
+/** The store of the Union Parishad for the rice of the relief: a shed of tin, open to the west. */
+export const SHED: Rect = [47.4, -41.4, 51.4, -36.4];
+
+function reliefStore(kit: Kit): void {
+  const [x0, z0, x1, z1] = SHED;
+  const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  const [wide, long] = [x1 - x0, z1 - z0];
+  const [front, back] = [2.75, 2.3];
+  const tin = "#a9b2a8";
+  const post = "#6b4a2c";
+  kit.box("concrete", [wide, 0.3, long], [mx, -0.05, mz], "#bdb6a8");
+  for (const x of [x0 + 0.12, x1 - 0.08])
+    for (const z of [z0 + 0.08, mz, z1 - 0.08]) {
+      const high = x < mx ? front : back;
+      if (x < mx && z === mz) continue; // the way in
+      kit.box("wood", [0.09, high, 0.09], [x, high / 2, z], post);
+    }
+  // the walls stop below the roof, so air and light come in
+  kit.box("tin", [0.03, back - 0.3, long], [x1 - 0.02, 0.1 + (back - 0.3) / 2, mz], tin);
+  for (const z of [z0 + 0.02, z1 - 0.02]) kit.box("tin", [wide - 0.1, back - 0.3, 0.03], [mx, 0.1 + (back - 0.3) / 2, z], tin);
+  kit.box("wood", [0.08, 0.1, long], [x0 + 0.12, front - 0.03, mz], post);
+  kit.box("wood", [0.08, 0.1, long], [x1 - 0.08, back - 0.03, mz], post);
+  const slope = Math.atan2(front - back, wide - 0.2);
+  kit.box("tin", [(wide + 0.9) / Math.cos(slope), 0.035, long + 0.7], [mx, (front + back) / 2 + 0.06, mz], "#b98f78", [0, 0, -slope]);
 }
 
 const GHAT = { wide: 5.2, steps: 13, tread: 0.36, rise: 0.19 };
