@@ -106,10 +106,7 @@ export abstract class ShopVisit {
   /** True while the visit runs. free = he is not in another shop. */
   update(dt: number, free: boolean): boolean {
     this.marker.update(dt);
-    if (!this.story && free && this.starts()) {
-      document.exitPointerLock?.();
-      this.story = this.visit();
-    }
+    if (!this.story && free && this.starts()) this.story = this.visit();
     if (this.story?.next(dt).done) this.story = null;
     return this.story !== null;
   }

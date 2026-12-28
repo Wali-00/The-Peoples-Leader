@@ -9,10 +9,14 @@ import {
 } from "../../cinematic/script";
 import { SettingsManager } from "../../game/SettingsManager";
 import { type Film, useUi } from "../uiStore";
+import { useNoCursor } from "../useNoCursor";
 import { LoadingCurtain } from "./LoadingCurtain";
 
 /** So many seconds of a film must be there before it starts. */
 const AHEAD = 12;
+
+/** The cursor disappears when the mouse has been still for so many ms. */
+const STILL = 1800;
 
 /** What is said in each film, its name, and what follows it. */
 const FILMS: Record<Film, { lines: Line[]; title: string; next: () => void }> = {
@@ -45,12 +49,15 @@ export function CinematicScreen() {
   const [needsClick, setNeedsClick] = useState(false);
   /** How much of its beginning is there, 0..1; from 1 on the film runs. */
   const [ready, setReady] = useState({ film, part: 0 });
+  /** The mouse has just been moved: he wants to press Skip. */
+  const [moves, setMoves] = useState(false);
+  useNoCursor(!moves && !needsClick);
   const loaded = ready.film === film ? ready.part : 0;
 
   useEffect(() => {
     const video = videoRef.current!;
     AudioManager.get().stopMusic();
-    document.exitPointerLock?.(); // after a fight: the Skip button needs the mouse
+    document.exitPointerLock?.(); // after a fight: the Skip button may need the mouse
     const settings = SettingsManager.get();
     const applyVolume = () => {
       video.volume = Math.min(1, settings.value.master);
@@ -97,6 +104,21 @@ export function CinematicScreen() {
       video.pause();
     };
   }, [film, lines, next]);
+
+  useEffect(() => {
+    let timer = 0;
+    const onMove = (e: MouseEvent) => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) < 2) return; // the table shook
+      setMoves(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setMoves(false), STILL);
+    };
+    window.addEventListener("mousemove", onMove);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("mousemove", onMove);
+    };
+  }, []);
 
   const start = () => {
     setNeedsClick(false);

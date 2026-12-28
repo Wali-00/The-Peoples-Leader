@@ -131,11 +131,6 @@ export class VillageLife implements Director {
     return this.rest.looksAt ?? this.cycling.looksAt;
   }
 
-  /** A film or a visit to a shop runs. */
-  get shows(): boolean {
-    return this.now !== null;
-  }
-
   get holdsCamera(): boolean {
     return this.now?.holdsCamera ?? false;
   }

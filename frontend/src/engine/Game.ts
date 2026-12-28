@@ -106,6 +106,7 @@ export class Game {
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener("webglcontextlost", this.graphicsLost);
     this.input = new Input(this.renderer.domElement);
+    AudioManager.get().prepareEffects();
 
     this.unsubscribe = settings.subscribe((s) => this.applySettings(s));
     this.resize();
@@ -451,13 +452,13 @@ export class Game {
       const running = c.animation === "run";
       if (c.depth(x, z) > 0.05) {
         this.place?.ripple?.(x, z, 0.25);
-        if (c === this.player) AudioManager.get().playEffect("wade.mp3", 0.4);
+        if (c === this.player) AudioManager.get().playEffect("wade.mp3", 0.4, 0.08);
         return;
       }
       if (this.place?.dusty(x, z))
         this.place.dust.puff(x, z, running ? 1.5 : quiet ? 0.35 : 0.8);
       if (c === this.player)
-        AudioManager.get().playEffect("step.mp3", running ? 0.5 : quiet ? 0.1 : 0.28);
+        AudioManager.get().playEffect("step.mp3", running ? 0.5 : quiet ? 0.1 : 0.28, 0.07);
     });
   }
 
