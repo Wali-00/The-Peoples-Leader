@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { LANDSCAPE } from "../layers";
+import { LANDSCAPE, LIVING } from "../layers";
 import { SHEET, WATER, insideBanks, landHeight } from "./plan";
 
 const STEP = 1;
 /** The mirror picture is made only for eyes this near to the water. */
 const NEAR = 95;
+/** People and animals are mirrored when the water is this near. */
+const LIFE = 42;
 /** River water beyond the painted land. */
 const FAR_OUT = 170;
 
@@ -66,10 +68,12 @@ export class Water {
     const render = this.mesh.onBeforeRender;
     this.mesh.onBeforeRender = (...args) => {
       const [, , camera] = args;
-      const near = this.picture > 0 && this.close(camera.position);
+      const near = this.picture > 0 && this.close(camera.position, NEAR);
       this.mirrored.value = near ? 1 : 0;
       if (!near) return;
-      this.mesh.getReflectionCamera(camera).layers.set(LANDSCAPE);
+      const { layers } = this.mesh.getReflectionCamera(camera);
+      layers.set(LANDSCAPE);
+      if (this.close(camera.position, LIFE)) layers.enable(LIVING);
       render.apply(this.mesh, args);
     };
   }
@@ -86,8 +90,8 @@ export class Water {
     if (size > 0) this.mesh.getRenderTarget().setSize(size, Math.round(size * 0.56));
   }
 
-  private close(eye: THREE.Vector3): boolean {
-    return this.points.some(([x, z]) => Math.hypot(x - eye.x, z - eye.z) < NEAR);
+  private close(eye: THREE.Vector3, reach: number): boolean {
+    return this.points.some(([x, z]) => Math.hypot(x - eye.x, z - eye.z) < reach);
   }
 
   /** Flat squares wherever there is water; depth = metres of water below. */
@@ -200,7 +204,12 @@ const FRAGMENT = /* glsl */ `
     vec3 sky = mix(vec3(0.60, 0.74, 0.86), vec3(0.22, 0.42, 0.74), smoothstep(0.02, 0.6, r.y));
     sky = mix(sky, mix(vec3(0.040, 0.062, 0.115), vec3(0.012, 0.022, 0.060), smoothstep(0.02, 0.6, r.y)), uNight);
     vec2 uv = vMirror.xy / vMirror.w + normal.xz * vec2(1.3, 2.2) * min(1.0, 6.0 / away + 0.35);
-    vec3 seen = mix(sky, texture2D(tDiffuse, clamp(uv, 0.002, 0.998)).rgb, uMirror * (1.0 - smoothstep(${(NEAR * 0.6).toFixed(1)}, ${NEAR.toFixed(1)}, away) * 0.6));
+    // small waves draw the mirror picture out, up and down, more so at a flat angle
+    float rough = (0.0035 + 0.011 * river) * (1.0 + 2.0 * (1.0 - facing));
+    vec3 mirror = vec3(0.0);
+    for (int i = -2; i <= 2; i++)
+      mirror += texture2D(tDiffuse, clamp(uv + vec2(0.0, rough * float(i)), 0.002, 0.998)).rgb * (i == 0 ? 0.32 : abs(i) == 1 ? 0.22 : 0.12);
+    vec3 seen = mix(sky, mirror, uMirror * (1.0 - smoothstep(${(NEAR * 0.6).toFixed(1)}, ${NEAR.toFixed(1)}, away) * 0.6));
     vec3 green = mix(vec3(0.075, 0.095, 0.035), vec3(0.030, 0.052, 0.026), smoothstep(0.2, 2.0, vDepth));
     vec3 brown = mix(vec3(0.165, 0.150, 0.092), vec3(0.085, 0.092, 0.066), smoothstep(0.3, 2.6, vDepth));
     vec3 body = mix(green, brown, river) * mix(vec3(1.35), vec3(0.060, 0.075, 0.110), uNight);

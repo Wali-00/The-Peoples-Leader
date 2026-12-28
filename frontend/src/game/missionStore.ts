@@ -13,13 +13,15 @@ export interface MissionProgress {
   shown: boolean;
   /** Which list of steps `step` belongs to; missing in old saves. */
   plan?: number;
+  /** In mission ঙ he has brought all shopkeepers together, instead of standing alone. */
+  united?: boolean;
 }
 
 /** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
 const PLAN = 2;
 
 const KEY = "tpl.missions";
-const FRESH: MissionProgress = { now: 0, done: 0, step: 0, shown: false, plan: PLAN };
+const FRESH: MissionProgress = { now: 0, done: 0, step: 0, shown: false, plan: PLAN, united: false };
 
 /** Steps that were put in later move the ones behind them. */
 function movedStep({ now = 0, step = 0, plan = 1 }: Partial<MissionProgress>): number {
@@ -36,7 +38,8 @@ function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
   const done = Math.max(saved.done ?? now, now);
   const mission: Mission | undefined = MISSIONS[now];
   if (!mission) return { ...FRESH, shown };
-  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN };
+  const united = saved.united === true;
+  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united };
 }
 
 function read(): MissionProgress {
@@ -57,6 +60,8 @@ interface MissionStore extends MissionProgress {
   advance: () => void;
   /** Once more from an earlier step of this mission. */
   back: (step: number) => void;
+  /** What he has decided about the shopkeepers. */
+  decide: (united: boolean) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -69,8 +74,8 @@ interface MissionStore extends MissionProgress {
 
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
-    const { now, done, step, shown } = get();
-    return { now, done, step, shown, plan: PLAN };
+    const { now, done, step, shown, united } = get();
+    return { now, done, step, shown, plan: PLAN, united };
   };
   const change = (part: Partial<MissionStore>) => {
     set(part);
@@ -94,6 +99,7 @@ export const useMissions = create<MissionStore>((set, get) => {
       });
     },
     back: (step) => change({ step }),
+    decide: (united) => change({ united }),
     restart: (now) => change({ now, step: 0, finished: null }),
     restore: (saved) => change({ ...complete(saved), open: false, finished: null }),
     forget: () => set({ finished: null }),

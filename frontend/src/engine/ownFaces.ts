@@ -3,6 +3,8 @@ import type { CharacterId } from "./AssetLoader";
 
 /** What makes a face different from the one that all young men were made with. */
 interface OwnFace {
+  /** He was made from the figure of this man; missing = he has a file of his own. */
+  base?: CharacterId;
   /** How much broader (or narrower, below 0) the jaw and the cheeks are. */
   jaw: number;
   cheeks: number;
@@ -14,11 +16,16 @@ interface OwnFace {
   chin: number;
   /** Hair or beard that he does not have. */
   without: string[];
-  /** The skin of another man, e.g. without the shade of a beard, and its tint. */
-  skin: { of: CharacterId; tint: string };
+  /** A tint for his skin; of = he gets the skin of another man, e.g. without the shade of a beard. */
+  skin: { of?: CharacterId; tint: string };
+  /** The colour of hair, brows and beard, if it is another one: 1 = as in the picture. */
+  hair?: readonly [r: number, g: number, b: number];
 }
 
-/** Raju is heavy, with short hair and a moustache; Jasim is thin and has shaved. Nobody takes them for Shanto. */
+/**
+ * Raju is heavy, with short hair and a moustache; Jasim is thin and has shaved. Nobody takes them
+ * for Shanto. The people of the last bazaar mission are made from the figures of others.
+ */
 export const OWN_FACES: Partial<Record<CharacterId, OwnFace>> = {
   goon6: {
     jaw: 0.22,
@@ -38,10 +45,75 @@ export const OWN_FACES: Partial<Record<CharacterId, OwnFace>> = {
     without: ["Moustache", "Beard"],
     skin: { of: "goon5", tint: "#f6e6da" },
   },
+  // the shopkeepers of the bazaar
+  druggist: {
+    base: "master_moshai",
+    jaw: -0.16,
+    cheeks: -0.06,
+    nose: -0.5,
+    brow: -0.5,
+    chin: -0.012,
+    without: ["Moustache"],
+    skin: { tint: "#f3dccb" },
+  },
+  fruiterer: {
+    base: "imam_chacha",
+    jaw: -0.2,
+    cheeks: -0.16,
+    nose: 0.9,
+    brow: 0.5,
+    chin: -0.01,
+    without: [],
+    skin: { tint: "#ead0bc" },
+  },
+  ironman: {
+    base: "sohel",
+    jaw: 0.25,
+    cheeks: 0.12,
+    nose: 1.1,
+    brow: 1,
+    chin: 0.006,
+    without: ["Beard"],
+    skin: { of: "goon5", tint: "#f0d9c8" },
+  },
+  // the men who come with Kalu
+  goon7: {
+    base: "rakib",
+    jaw: 0.16,
+    cheeks: -0.08,
+    nose: 0.8,
+    brow: 1.2,
+    chin: -0.012,
+    without: [],
+    skin: { tint: "#b9927a" },
+  },
+  goon8: {
+    base: "joynal",
+    jaw: -0.12,
+    cheeks: 0.14,
+    nose: 1.2,
+    brow: 0.4,
+    chin: 0.012,
+    without: [],
+    skin: { tint: "#d8b7a2" },
+  },
+  goon9: {
+    base: "goon4",
+    jaw: 0.26,
+    cheeks: 0.05,
+    nose: 0.3,
+    brow: 0.8,
+    chin: 0.004,
+    without: ["Beard"],
+    skin: { tint: "#c9a791" },
+  },
 };
 
 /** Everything that lies on the head or hangs together with it. */
 const HEAD = /^(Head|Body|Eyes|Teeth|Tongue|Lashes|Brows|Hair|Moustache|Beard)/;
+
+/** Materials that are made of hair. */
+const HAIR = /^(hair|beardm|browh)$/;
 
 const { smoothstep } = THREE.MathUtils;
 /** 1 at the middle, and nearly nothing farther away than twice the width. */
@@ -69,13 +141,13 @@ function reshape(p: THREE.Vector3, face: OwnFace): void {
   p.z += 0.004 * brow;
 }
 
-/** Gives a loaded man the face that is only his. skin = the man whose skin he gets. */
+/** Gives a loaded man the face that is only his. skin = the man whose skin he gets, or himself. */
 export function giveOwnFace(model: THREE.Object3D, face: OwnFace, skin: THREE.Object3D): void {
-  for (const name of face.without) model.getObjectByName(name)?.removeFromParent();
-  const p = new THREE.Vector3();
   const { map, normalMap, roughnessMap } = (
     skin.getObjectByName("Head") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
   ).material;
+  for (const name of face.without) model.getObjectByName(name)?.removeFromParent();
+  const p = new THREE.Vector3();
   model.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     if (!mesh.isMesh || !HEAD.test(mesh.name)) return;
@@ -85,6 +157,7 @@ export function giveOwnFace(model: THREE.Object3D, face: OwnFace, skin: THREE.Ob
       position.setXYZ(i, p.x, p.y, p.z);
     }
     const { material } = mesh;
+    if (face.hair && HAIR.test(material.name)) material.color.setRGB(...face.hair);
     if (material.name !== "skin") return;
     Object.assign(material, { map, normalMap, roughnessMap });
     material.color.set(face.skin.tint);

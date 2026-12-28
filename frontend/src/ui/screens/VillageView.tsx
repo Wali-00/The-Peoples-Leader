@@ -179,7 +179,7 @@ export function VillageView() {
   };
 
   const tryAgain = () => {
-    village?.life.night.tryAgain();
+    village?.life.fight?.tryAgain();
     setDead(false);
   };
 
@@ -208,7 +208,7 @@ export function VillageView() {
           {view.part === "menu" && view.answers && (
             <AnswerMenu
               answers={view.answers}
-              onSay={(i) => village.life.land.boatmanScene.answer(i)}
+              onSay={(i) => village.life.answer(i)}
             />
           )}
           {view.map && (
@@ -244,7 +244,7 @@ export function VillageView() {
       {dead && (
         <div className="death-screen">
           <h1>শান্ত হেরে গেছে</h1>
-          <p>ওরা চারজন, জোরে মারে। আগে ব্লক করো, তারপর সুযোগ বুঝে লাথি মারো।</p>
+          <p>{village?.life.fight?.advice}</p>
           <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={tryAgain} />
         </div>
       )}

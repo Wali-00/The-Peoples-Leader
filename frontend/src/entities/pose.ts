@@ -12,7 +12,7 @@ const v = Array.from({ length: 8 }, () => new THREE.Vector3());
 const q = Array.from({ length: 4 }, () => new THREE.Quaternion());
 
 /** Turns a bone by a rotation given in world space. */
-function rotateWorld(bone: THREE.Object3D, turn: THREE.Quaternion): void {
+export function rotateWorld(bone: THREE.Object3D, turn: THREE.Quaternion): void {
   const world = bone.getWorldQuaternion(q[2]);
   const parent = bone.parent!.getWorldQuaternion(q[3]);
   bone.quaternion.copy(parent.invert().multiply(turn).multiply(world));

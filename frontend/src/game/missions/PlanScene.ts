@@ -19,6 +19,8 @@ const EAST = Math.PI / 2;
 export class PlanScene extends FilmScene {
   readonly name = "plan";
   private readonly mitu: Character;
+  /** She usually stands where the film plays. */
+  private readonly mother: Character;
 
   constructor(
     game: Game,
@@ -31,6 +33,7 @@ export class PlanScene extends FilmScene {
   ) {
     super(game, hero, screen, mark, letter, folk, [{ body: mitu, seated: false }]);
     this.mitu = mitu;
+    this.mother = folk.find("apa1", this.on(MITU));
     this.stage.at.set(-51.4, 0, 25.9);
     this.stage.room = 4.6;
   }
@@ -43,10 +46,12 @@ export class PlanScene extends FilmScene {
   protected *visit(): Story {
     const { hero, mitu, film, screen } = this;
     yield* this.open();
+    this.folk.hide(this.mother);
     this.put(hero, FROM, EAST);
     this.put(mitu, MITU, -EAST);
     this.face(mitu, hero);
     this.look(hero, mitu);
+    this.fold(mitu);
     this.feel("happy", mitu);
     this.feel("calm", hero);
 
@@ -70,7 +75,7 @@ export class PlanScene extends FilmScene {
 
     // why at night?
     this.feel("surprised", mitu);
-    film.shoot([-51.35, 1.5, 24.75], [-51.25, 1.5, 24.85], [-49.97, 1.4, 25.86], 24, 4);
+    film.shoot([-51.35, 1.5, 24.75], [-51.25, 1.5, 24.85], [-49.97, 1.24, 25.86], 36, 4);
     yield* wait(0.2);
     yield* film.say(mitu, SAYS.what);
 
@@ -85,7 +90,7 @@ export class PlanScene extends FilmScene {
     film.silence();
 
     // she comes along
-    film.shoot([-51.15, 1.48, 24.95], [-51.1, 1.48, 25.05], [-49.97, 1.4, 25.86], 23, 5);
+    film.shoot([-51.15, 1.48, 24.95], [-51.1, 1.48, 25.05], [-49.97, 1.24, 25.86], 36, 5);
     yield* wait(0.5);
     this.feel("calm", mitu);
     yield* film.say(mitu, SAYS.okay);
@@ -96,7 +101,7 @@ export class PlanScene extends FilmScene {
   }
 
   protected tidy(): void {
-    // nothing was used
+    this.folk.bringHome(this.mother);
   }
 
   protected hands(): void {

@@ -166,6 +166,11 @@ export class Gestures {
     hands[other].show(body, other, this.beat * 0.8, this.time);
   }
 
+  /** This hand takes part in the present gesture. */
+  wants(side: Side): boolean {
+    return this.now !== null && (side === this.main || this.now.other !== undefined);
+  }
+
   /** True while a hand is up; then nothing else should hold it. */
   get active(): boolean {
     return this.hands.Left.weight > 0.05 || this.hands.Right.weight > 0.05;

@@ -169,6 +169,7 @@ export class HeroClothes {
       material.map = pictures[i];
     });
     for (const [name, part] of this.parts) part.visible = worn.has(name);
+    this.hero.dressed();
     if (top.thread)
       for (const name of ["Embroidery", "CollarTrim"])
         this.material(name).color.set(top.thread);

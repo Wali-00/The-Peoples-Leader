@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GROUND_HEIGHT } from "../pbr";
 import { ASPHALT_GLSL } from "../asphalt.glsl";
 import { LandPaint } from "./LandPaint";
 import { BRIDGE, ROAD_Z, WATER, landHeight } from "./plan";
@@ -164,9 +165,13 @@ function landMaterial(
           vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
         }
+        ${GROUND_HEIGHT}
         ${ASPHALT_GLSL}
         vec3 gSheet;
         float gWet;
+        float gTop;   // height of the point on its stone or blade, 0..1
+        float gRough;
+        vec2 gBump;   // slope of blades and clods
         // light of the sky that reaches the ground beside a shop that stands at x
         float gBeside(sampler2D shade, float x, float wide) {
           vec2 uv = vec2((vLand.x - x + 8.0) / 16.0, (9.0 - vLand.z) / 10.0);
@@ -184,7 +189,8 @@ function landMaterial(
         float known = within.x * within.y;
         gSheet = texture2D(uSheet, sheet).rgb * known;
         float fine = gNoise(at * 2.3), middle = gNoise(at * 0.55), wideN = gNoise(at * 0.09);
-        vec3 dirt = texture2D(map, vMapUv).rgb;
+        vec4 dirtAt = texture2D(map, vMapUv);
+        vec3 dirt = dirtAt.rgb;
         // the same picture, turned and larger, hides that it repeats
         dirt = mix(dirt, texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.37).rgb, 0.4);
         dirt *= mix(0.50, 0.94, middle * 0.6 + fine * 0.4) * vec3(0.96, 0.92, 0.88);
@@ -192,14 +198,20 @@ function landMaterial(
         // dry leaves and bits of paper
         float bit = step(0.985, gHash(floor(at * 13.0))) * step(length(fract(at * 13.0) - 0.5), 0.26 + 0.2 * gNoise(at * 60.0)) * step(away, 30.0);
         dirt = mix(dirt, mix(vec3(0.20, 0.13, 0.06), vec3(0.30, 0.26, 0.17), gHash(floor(at * 13.0) + 7.0)), bit * 0.8);
-        vec3 grass = mix(texture2D(uGrass, vMapUv * 1.3).rgb, texture2D(uGrass, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.31).rgb, 0.45);
+        vec4 grassAt = texture2D(uGrass, vMapUv * 1.3);
+        vec3 grass = mix(grassAt.rgb, texture2D(uGrass, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.31).rgb, 0.45);
         grass *= mix(vec3(0.62, 0.74, 0.50), vec3(0.98, 0.90, 0.68), wideN * 0.6 + middle * 0.4);
         // earth: the main road's sides, lanes and yards, with ragged edges
         float ragged = (gNoise(at * 0.9) - 0.5) * 0.5 + (gNoise(at * 5.0) - 0.5) * 0.35;
         float side = 1.0 - smoothstep(6.4, 9.6, off + (gNoise(at * 0.9) - 0.5) * 3.0);
         float earth = max(side, smoothstep(0.34, 0.62, gSheet.r + ragged * step(0.02, gSheet.r)));
         float tuft = smoothstep(0.60, 0.78, gNoise(at * 1.6 + 9.0) * 0.6 + gNoise(at * 9.0) * 0.4) * smoothstep(3.6, 5.6, off) * 0.6;
-        vec3 ground = mix(grass, dirt, earth * (1.0 - tuft));
+        float bare = gOver(earth * (1.0 - tuft), dirtAt.a, grassAt.a);
+        vec3 ground = mix(grass, dirt, bare);
+        gTop = gHigh(mix(grassAt.a, dirtAt.a, bare));
+        float crisp = 1.0 - smoothstep(12.0, 30.0, away);
+        gBump = vec2(0.0);
+        if (crisp > 0.0 && bare < 0.98) gBump = gSlope(uGrass, vMapUv * 1.3, grassAt.a) * (1.0 - bare) * crisp * 2.6;
         // fields: soil between the plants, the colour of the crop from far away
         vec3 crop = texture2D(uCrops, sheet).rgb;
         float field = smoothstep(0.35, 0.6, gSheet.g + ragged * 0.25);
@@ -212,7 +224,10 @@ function landMaterial(
           field = step(0.03, min(min(in1.x, 1.0 - in1.x), min(in1.y, 1.0 - in1.y)));
           field *= smoothstep(12.0, 16.0, off);
         }
-        vec3 soil = texture2D(uField, vMapUv * 1.1).rgb * 0.62;
+        vec4 soilAt = texture2D(uField, vMapUv * 1.1);
+        vec3 soil = soilAt.rgb * 0.62;
+        gTop = mix(gTop, gHigh(soilAt.a), field);
+        if (crisp > 0.0 && field > 0.02) gBump = mix(gBump, gSlope(uField, vMapUv * 1.1, soilAt.a) * crisp * 3.4, field);
         float far = smoothstep(16.0, 62.0, away);
         vec3 grown = crop * mix(0.62, 1.12, gNoise(at * 1.7) * 0.5 + wideN * 0.3 + gNoise(at * 7.0) * 0.2);
         ground = mix(ground, mix(mix(soil, crop, 0.22), grown, far), field);
@@ -228,24 +243,28 @@ function landMaterial(
         if (off < 5.0 && down < 0.03) {
           vec3 paved = asphalt(vec2(at.y - ${road}, at.x), vec2(at.x, -at.y) / 4.5, dirt, 1.2);
           diffuseColor.rgb = mix(ground, paved, gRoad);
-        }`,
+          gTop = mix(gTop, gHigh(texture2D(uRoad, vec2(at.x, -at.y) / 4.5).a), gRoad);
+          gBump *= 1.0 - gRoad;
+        }
+        // stones are smoother than the dust between them; mud at the water shines
+        gRough = mix(mix(0.99 - gTop * 0.16 * (1.0 - field), 0.34, gWet), 0.90 - gTop * 0.30 - gPaint * 0.12, gRoad);`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
-        "float roughnessFactor = mix(mix(roughness, 0.45, gWet), 0.82 - gPaint * 0.1, gRoad);",
+        "float roughnessFactor = gRough;",
       )
       .replace(
         "#include <normal_fragment_maps>",
         /* glsl */ `
         vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(uRoadN, vec2(vLand.x, -vLand.z) / 4.5).xyz, gRoad) * 2.0 - 1.0;
-        mapN.xy *= normalScale;
+        mapN.xy = mapN.xy * normalScale + gBump * 3.0;
         normal = normalize(tbn * mapN);`,
       )
       .replace(
         "#include <lights_fragment_maps>",
         /* glsl */ `#include <lights_fragment_maps>
         {
-          float open = (1.0 - gSheet.b) * ${beside};
+          float open = (1.0 - gSheet.b) * ${beside} * mix(0.58, 1.14, gTop);
           irradiance *= open; iblIrradiance *= open; radiance *= open;
         }`,
       );

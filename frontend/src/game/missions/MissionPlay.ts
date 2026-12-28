@@ -27,6 +27,21 @@ export abstract class MissionPlay {
     return this.parts.filter((scene) => scene !== null);
   }
 
+  /** He fights: meanwhile he cannot sit down or ride away. */
+  get fights(): boolean {
+    return false;
+  }
+
+  /** After he has lost: the fight once more, from its beginning. */
+  tryAgain(): void {
+    // most missions have no fight
+  }
+
+  /** What helps somebody who has lost. */
+  get advice(): string {
+    return "আগে ব্লক করো, তারপর সুযোগ বুঝে লাথি মারো।";
+  }
+
   /** Every frame, before any mission goes on: one that is over tidies up. */
   close(): void {
     if (this.step === null || useMissions.getState().now === this.index) return;

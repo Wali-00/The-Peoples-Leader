@@ -13,7 +13,6 @@ import type { VillageSound } from "./VillageSound";
 import { useMissions } from "./missionStore";
 import type { LandMission } from "./missions/LandMission";
 import type { MissionPlay } from "./missions/MissionPlay";
-import type { NightMission } from "./missions/NightMission";
 import type { PapersMission } from "./missions/PapersMission";
 import type { Director } from "./story";
 
@@ -74,11 +73,11 @@ export class VillageLife implements Director {
   /** In these missions the player clicks on things. */
   readonly papers: PapersMission;
   readonly land: LandMission;
-  /** In this one he fights. */
-  readonly night: NightMission;
   private readonly missions: MissionPlay[];
   private readonly sound: VillageSound;
   private readonly visits: ShopVisit[];
+  /** The shops: they are always there, whatever the mission is. */
+  private readonly shops: ShopVisit[];
   private readonly hero: Player;
   private readonly folk: Townsfolk;
   private readonly screen: Screen;
@@ -91,7 +90,7 @@ export class VillageLife implements Director {
     rest: Resting,
     cycling: Cycling,
     sound: VillageSound,
-    missions: { papers: PapersMission; fresh: MissionPlay; land: LandMission; night: NightMission },
+    missions: { papers: PapersMission; land: LandMission } & Record<string, MissionPlay>,
     shops: { salon: SalonVisit; cloth: ClothVisit; shoes: ShoeVisit; tea: TeaVisit },
   ) {
     this.hero = hero;
@@ -102,14 +101,24 @@ export class VillageLife implements Director {
     this.sound = sound;
     this.papers = missions.papers;
     this.land = missions.land;
-    this.night = missions.night;
     this.missions = Object.values(missions);
     this.salon = shops.salon;
     this.cloth = shops.cloth;
     this.shoes = shops.shoes;
     this.tea = shops.tea;
     const scenes = this.missions.flatMap((mission) => mission.scenes);
-    this.visits = [...scenes, shops.salon, shops.cloth, shops.shoes, shops.tea];
+    this.shops = [shops.salon, shops.cloth, shops.shoes, shops.tea];
+    this.visits = [...scenes, ...this.shops];
+  }
+
+  /** The mission in which he fights just now. */
+  get fight(): MissionPlay | null {
+    return this.missions.find((mission) => mission.fights) ?? null;
+  }
+
+  /** The player has chosen what Shanto says. */
+  answer(i: number): void {
+    this.now?.answer?.(i);
   }
 
   get holdsHero(): boolean {
@@ -138,6 +147,9 @@ export class VillageLife implements Director {
     this.folk.update(dt, this.now || rest.busy ? FAR_AWAY : at);
     for (const mission of this.missions) mission.close();
     for (const mission of this.missions) mission.update();
+    // in a film or a fight the shops do not call him
+    const hush = this.holdsCamera || this.fight !== null;
+    for (const { marker } of this.shops) marker.hushed = hush;
     for (const visit of this.visits) {
       const rides = cycling.busy && !visit.ridesIn;
       const runs = visit.update(dt, this.now === null && !rest.busy && !rides);
@@ -149,7 +161,7 @@ export class VillageLife implements Director {
       else if (this.now === visit) this.now = null;
     }
     // in a fight he neither sits down nor rides away
-    const free = this.now === null && !this.night.fights;
+    const free = this.now === null && this.fight === null;
     rest.update(dt, free && !cycling.busy);
     cycling.update(dt, free && !rest.busy);
     if (this.now) return;

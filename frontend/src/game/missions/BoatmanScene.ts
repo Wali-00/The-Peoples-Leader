@@ -48,8 +48,7 @@ export class BoatmanScene extends FilmScene {
     return near && this.marker.shown ? "মাঝি চাচা ঘাটে দাঁড়িয়ে আছেন। লাল চিহ্নে দাঁড়াও" : null;
   }
 
-  /** The player has chosen what Shanto says. */
-  answer(i: number): void {
+  override answer(i: number): void {
     const { view } = this.screen;
     if (view.part === "menu" && !view.answers?.[i].used) this.answered = i;
   }

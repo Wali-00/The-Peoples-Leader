@@ -14,18 +14,23 @@ import { type Lamp, LampLight } from "./bazaar/LampLight";
 import { buildShops } from "./bazaar/shops";
 import { motorbike } from "./bazaar/vehicles";
 import { noise, seededRandom, smoothstep } from "./layout";
+import { GROUND_HEIGHT, isColour, wear } from "./pbr";
 
 const NAMES = [
   "bazaar/tin",
   "bazaar/tin_n",
+  "bazaar/tin_m",
   "bazaar/asphalt",
   "bazaar/asphalt_n",
   "bazaar/wood",
   "bazaar/wood_n",
+  "bazaar/wood_m",
   "bazaar/concrete",
   "bazaar/concrete_n",
+  "bazaar/concrete_m",
   "bazaar/jute",
   "bazaar/jute_n",
+  "bazaar/jute_m",
   "bazaar/signs",
   "bazaar/leaves",
   "village/dirt",
@@ -90,7 +95,7 @@ export class BazaarWorld {
     const maps = {} as Maps;
     NAMES.forEach((n, i) => {
       const t = loaded[i];
-      if (!n.endsWith("_n")) t.colorSpace = THREE.SRGBColorSpace;
+      if (isColour(n)) t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       maps[n] = t;
@@ -191,20 +196,20 @@ export class BazaarWorld {
   private static surfaces(maps: Maps): Record<Look, THREE.Material> {
     const picture = (
       name: "tin" | "wood" | "concrete" | "jute",
-      roughness: number,
-      metalness = 0,
-    ) =>
-      new THREE.MeshStandardMaterial({
+      metal = 0,
+    ) => {
+      const material = new THREE.MeshStandardMaterial({
         map: maps[`bazaar/${name}`],
         normalMap: maps[`bazaar/${name}_n`],
         vertexColors: true,
-        roughness,
-        metalness,
         side:
           name === "tin" || name === "jute"
             ? THREE.DoubleSide
             : THREE.FrontSide,
       });
+      wear(material, maps[`bazaar/${name}_m`], metal);
+      return material;
+    };
     const plain = (roughness: number, metalness = 0) =>
       new THREE.MeshStandardMaterial({
         vertexColors: true,
@@ -213,10 +218,10 @@ export class BazaarWorld {
         side: THREE.DoubleSide,
       });
     return {
-      tin: picture("tin", 0.72, 0.15),
-      wood: picture("wood", 0.8),
-      concrete: picture("concrete", 0.9),
-      jute: picture("jute", 0.95),
+      tin: picture("tin", 0.8),
+      wood: picture("wood"),
+      concrete: picture("concrete"),
+      jute: picture("jute"),
       paint: plain(0.85),
       shiny: plain(0.32),
       metal: plain(0.36, 0.75),
@@ -297,13 +302,17 @@ export class BazaarWorld {
             vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
           }
+          ${GROUND_HEIGHT}
+          float gTop;
           ${ASPHALT_GLSL}`,
         )
         .replace(
           "#include <map_fragment>",
           /* glsl */ `
           float ax = abs(vGround.x);
-          vec3 cDirt = texture2D(map, vMapUv).rgb * mix(0.62, 1.0, gNoise(vGround.xz * 0.6)) * vec3(0.50, 0.475, 0.46);
+          vec4 dirtAt = texture2D(map, vMapUv);
+          gTop = mix(gHigh(dirtAt.a), gHigh(texture2D(uRoad, vGround.xz / 4.5).a), step(ax, 3.6));
+          vec3 cDirt = dirtAt.rgb * mix(0.62, 1.0, gNoise(vGround.xz * 0.6)) * vec3(0.50, 0.475, 0.46);
           vec3 cGrass = texture2D(uGrass, vMapUv).rgb * 0.75;
           vec3 road = asphalt(vGround.xz, vGround.xz / 4.5, cDirt, 1.75);
           float grass = smoothstep(12.0, 14.0, ax + gNoise(vGround.xz * 0.8) * 2.0);
@@ -315,7 +324,7 @@ export class BazaarWorld {
         )
         .replace(
           "#include <roughnessmap_fragment>",
-          "float roughnessFactor = mix(roughness, 0.66 - gPaint * 0.1, gRoad);",
+          "float roughnessFactor = mix(roughness - gTop * 0.12, 0.82 - gTop * 0.34 - gPaint * 0.1, gRoad);",
         )
         .replace(
           "#include <normal_fragment_maps>",

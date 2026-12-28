@@ -27,6 +27,7 @@ interface Shot {
   look: THREE.Vector3;
   fov: number;
   length: number;
+  light: number;
 }
 
 /** Tools for a short film that plays in the village itself: camera, voices and faces. */
@@ -45,10 +46,10 @@ export class Film {
     for (const who of actors) this.faces.set(who, new Face(who));
   }
 
-  /** A new picture; the camera glides from one point to the other. */
-  shoot(from: Vec, to: Vec, look: Vec, fov: number, length: number): void {
+  /** A new picture; the camera glides from one point to the other. light: brighter for the shade. */
+  shoot(from: Vec, to: Vec, look: Vec, fov: number, length: number, light = 1): void {
     const [a, b, c] = [from, to, look].map((p) => new THREE.Vector3(...p));
-    this.shot = { from: a, to: b, look: c, fov, length };
+    this.shot = { from: a, to: b, look: c, fov, length, light };
     this.shotTime = 0;
   }
 
@@ -109,12 +110,14 @@ export class Film {
     game.camera.position.y += drift(23);
     game.camera.lookAt(shot.look);
     game.setLens(shot.fov);
+    game.filmLight = shot.light;
     game.focusPicture(shot.look);
   }
 
   /** The film is over: everybody has his usual face again. */
   end(): void {
     this.shot = null;
+    this.game.filmLight = 1;
     this.silence();
     for (const face of this.faces.values()) face.clear();
   }

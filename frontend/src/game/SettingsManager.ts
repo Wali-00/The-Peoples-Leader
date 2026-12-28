@@ -28,9 +28,11 @@ export interface GraphicsProfile {
   sight: number;
   /** Width of the mirror picture on the water; 0 = only the sky is mirrored. */
   mirror: number;
-  /** Shade in corners, and light that shines into its surroundings. */
+  /** Shade in corners, light that shines into its surroundings, and the colours of a film. */
   shade: boolean;
   glow: boolean;
+  /** Steps of the sunbeams and the lamp light through the air; 0 = clear air. */
+  air: number;
 }
 
 export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
@@ -45,6 +47,7 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     mirror: 0,
     shade: false,
     glow: false,
+    air: 0,
   },
   standard: {
     pixelRatio: 1,
@@ -56,7 +59,8 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     sight: 1,
     mirror: 512,
     shade: false,
-    glow: false,
+    glow: true,
+    air: 10,
   },
   ultra: {
     pixelRatio: 1.15,
@@ -69,6 +73,7 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     mirror: 768,
     shade: true,
     glow: true,
+    air: 16,
   },
   max: {
     pixelRatio: 1.5,
@@ -81,6 +86,7 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     mirror: 1280,
     shade: true,
     glow: true,
+    air: 24,
   },
 };
 

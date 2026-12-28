@@ -1,18 +1,22 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "../../engine/Collision";
+import { DAY, EVENING, INDOORS, NIGHT, blendGrades, type Air, type Mood } from "../../engine/Mood";
 import type { GraphicsProfile } from "../../game/SettingsManager";
 import { DustSystem } from "../DustSystem";
 import { plantReach, thinOut, wind } from "../Foliage";
 import type { Place } from "../Place";
 import { type RestPlace, bench } from "../RestPlace";
 import { createTreeLine } from "../Scenery";
-import { Sky } from "../Sky";
+import { type Hour, Sky } from "../Sky";
 import { SunLight } from "../SunLight";
 import { ASPHALT } from "../asphalt.glsl";
 import type { Look } from "../bazaar/Kit";
 import { Halos } from "../bazaar/Halos";
 import { type LampGrid, LampLight } from "../bazaar/LampLight";
-import { LANDSCAPE } from "../layers";
+import { LANDSCAPE, LIVING } from "../layers";
+import { Litter } from "../Litter";
+import { Fireflies } from "./Fireflies";
+import { WaterPlants } from "./WaterPlants";
 import { ClothShop } from "../rooms/ClothShop";
 import { ShoeShop } from "../rooms/ShoeShop";
 import { LitRoom } from "../rooms/LitRoom";
@@ -44,7 +48,10 @@ import {
   type Rect,
   SHEET,
   WATER,
+  insideBanks,
+  landHeight,
 } from "./plan";
+import { isColour, wear } from "../pbr";
 import { solidify } from "./solidify";
 import {
   POLES,
@@ -100,7 +107,19 @@ const DAYLIGHT = {
   haze: ["#bcd3e2", 45, 380],
   around: 0.8,
   dust: "#ffffff",
+  shafts: ["#ffe2b0", 0.02],
+  lamps: 0,
   trees: 1,
+} as const;
+const LATE_LIGHT = {
+  sun: ["#ffb56e", 3.5],
+  sky: ["#dccbc4", "#a88250", 0.95],
+  haze: ["#dcae86", 40, 340],
+  around: 0.74,
+  dust: "#ffdcb0",
+  shafts: ["#ffb868", 0.034],
+  lamps: 0,
+  trees: 0.86,
 } as const;
 const MOONLIGHT = {
   sun: ["#83a6ff", 1.2],
@@ -108,8 +127,15 @@ const MOONLIGHT = {
   haze: ["#0a111f", 30, 300],
   around: 3,
   dust: "#141a26",
+  shafts: ["#7d9cff", 0.009],
+  lamps: 0.0016,
   trees: 0.05,
 } as const;
+
+const LIGHTS = { day: DAYLIGHT, evening: LATE_LIGHT, night: MOONLIGHT };
+const GRADES = { day: DAY, evening: EVENING, night: NIGHT };
+/** How strongly the glass of the lamps shines. */
+const LAMPS_ON = { day: 0, evening: 0.55, night: 1 };
 
 const MOON_BLUE = new THREE.Color(0.7, 0.9, 1.5);
 
@@ -130,16 +156,21 @@ const PICTURES = [
   "bazaar/leaves",
   "bazaar/tin",
   "bazaar/tin_n",
+  "bazaar/tin_m",
   "bazaar/wood",
   "bazaar/wood_n",
+  "bazaar/wood_m",
   "bazaar/concrete",
   "bazaar/concrete_n",
+  "bazaar/concrete_m",
   "bazaar/jute",
   "bazaar/jute_n",
+  "bazaar/jute_m",
   "bazaar/signs",
   "valopur/gate",
   "valopur/bark",
   "valopur/bark_n",
+  "valopur/bark_m",
   "valopur/straw",
 ] as const;
 type Maps = Record<(typeof PICTURES)[number], THREE.Texture>;
@@ -172,6 +203,9 @@ export class ValopurWorld implements Place {
   private readonly light: SunLight;
   private readonly sight = new Sight();
   private readonly greenery: Greenery;
+  /** Stones, fallen leaves and wild flowers. */
+  private readonly litter: Litter;
+  private readonly fireflies: Fireflies;
   private readonly textures: THREE.Texture[];
   private readonly kit: BuildingKit;
   private readonly sky = new Sky(SUN);
@@ -184,13 +218,15 @@ export class ValopurWorld implements Place {
   private readonly forest: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly forestColor: THREE.Color;
   private readonly lampLight: LampLight;
+  /** Dust and mist, in which sunbeams and lamp light can be seen. */
+  private readonly haze: Air & { lamps: NonNullable<Air["lamps"]> };
   private readonly halos = new Halos();
   private readonly shine: THREE.Group;
   /** How strongly the glass of the lamps shines. */
   private readonly glowing = { value: 0 };
   private readonly renderer: THREE.WebGLRenderer;
   private scene?: THREE.Scene;
-  private dark = false;
+  private hour: Hour = "day";
   private readonly walls: ((world: CollisionWorld) => void)[] = [];
   private time = 0;
   /** Where Shanto is. */
@@ -216,7 +252,7 @@ export class ValopurWorld implements Place {
     const maps = {} as Maps;
     PICTURES.forEach((n, i) => {
       const t = loaded[i];
-      if (!n.endsWith("_n")) t.colorSpace = THREE.SRGBColorSpace;
+      if (isColour(n)) t.colorSpace = THREE.SRGBColorSpace;
       if (!/frond|banana|tuft|leaves|puff|rice|mustard/.test(n))
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = anisotropy;
@@ -292,7 +328,7 @@ export class ValopurWorld implements Place {
     ]);
     const surfaces = this.createSurfaces(maps);
     this.surfaces = surfaces;
-    this.bark = { map: maps["valopur/bark"], normalMap: maps["valopur/bark_n"] };
+    this.bark = { map: maps["valopur/bark"], normalMap: maps["valopur/bark_n"], light: maps["valopur/bark_m"] };
     const gate = createGate(surfaces, maps["valopur/gate"]);
     gate.position.set(GATE_X, 0, ROAD_Z);
     const land = createLand(
@@ -322,12 +358,19 @@ export class ValopurWorld implements Place {
         leaves: maps["bazaar/leaves"],
         bark: maps["valopur/bark"],
         barkN: maps["valopur/bark_n"],
+        barkM: maps["valopur/bark_m"],
       },
       this.paint,
       this.sight,
     );
     // the trees above were planted as if there were still a field
     this.paint.trample(DEN);
+    this.litter = this.createLitter();
+    const waterPlants = new WaterPlants(CROSSINGS);
+    this.fireflies = new Fireflies(LIMIT, (x, z) => {
+      const { earth, field, roof } = this.paint.at(x, z);
+      return Math.abs(z - ROAD_Z) < 14 || roof > 0.01 ? 0 : (1 - earth) * (1 - field * 0.7);
+    });
     const { rows, seats, lamps } = createShops(surfaces);
     this.rests = [
       ...seats,
@@ -342,6 +385,12 @@ export class ValopurWorld implements Place {
     const structures = createStructures(surfaces, this.floors, this.walls, lamps);
     lightHouses(buildings, surfaces, lamps);
     this.lampLight = new LampLight(lamps.rows, LAMP_AIR);
+    this.haze = {
+      sun: this.light.far,
+      way: SUN,
+      shafts: new THREE.Color(),
+      lamps: { grid: this.lampLight.uniforms, strength: 0 },
+    };
     this.shine = this.halos.around(lamps.bulbs);
     this.shine.visible = false;
     const yard = createSchoolyard(
@@ -376,6 +425,9 @@ export class ValopurWorld implements Place {
       gate,
       land,
       this.greenery.root,
+      this.litter.root,
+      waterPlants.root,
+      this.fireflies.points,
       this.water.mesh,
       this.boats.root,
       this.animals.root,
@@ -383,7 +435,7 @@ export class ValopurWorld implements Place {
       this.dust.points,
       this.shine,
     );
-    this.setNight(false);
+    this.setHour("day");
     this.root.updateMatrixWorld(true);
     for (const row of rows)
       for (const mesh of row.children)
@@ -411,6 +463,8 @@ export class ValopurWorld implements Place {
       seen.traverse((o) => {
         if (!o.userData.small) o.layers.enable(LANDSCAPE);
       });
+    for (const seen of [this.animals.root, waterPlants.reeds])
+      seen.traverse((o) => o.layers.enable(LIVING));
     this.walls.push((world) => {
       const solid = ([x0, z0, x1, z1]: readonly number[], top: number) =>
         world.addBox(
@@ -436,6 +490,7 @@ export class ValopurWorld implements Place {
     this.light.setShadows(shadowSize);
     thinOut(this.greenery.root, plants);
     this.greenery.meadow.setReach(grass);
+    this.litter.setReach(grass);
     plantReach.value = sight;
     this.sight.setScale(sight);
     this.water.setPicture(mirror);
@@ -460,20 +515,25 @@ export class ValopurWorld implements Place {
     scene.background = null;
     scene.fog = this.fog;
     this.scene = scene;
-    this.setNight(this.dark);
+    this.setHour(this.hour);
   }
 
   get night(): boolean {
-    return this.dark;
+    return this.hour === "night";
+  }
+
+  get evening(): boolean {
+    return this.hour === "evening";
   }
 
   /**
-   * Day or a moonlit night. The first night takes a moment,
+   * Day, late afternoon or a moonlit night. The first night takes a moment,
    * so the picture should be black meanwhile.
    */
-  setNight(on: boolean): void {
-    this.dark = on;
-    const { sun, sky, haze, around, dust, trees } = on ? MOONLIGHT : DAYLIGHT;
+  setHour(hour: Hour): void {
+    this.hour = hour;
+    const on = hour === "night";
+    const { sun, sky, haze, around, dust, trees } = LIGHTS[hour];
     this.light.shine(sun[0], sun[1]);
     this.heaven.color.set(sky[0]);
     this.heaven.groundColor.set(sky[1]);
@@ -484,14 +544,15 @@ export class ValopurWorld implements Place {
     this.dust.lightBy(dust);
     this.forest.material.color.copy(this.forestColor).multiplyScalar(trees);
     if (on) this.forest.material.color.multiply(MOON_BLUE);
-    this.sky.setNight(on);
+    this.sky.setHour(hour);
     this.water.setNight(on, this.fog);
     this.greenery.setNight(on);
     if (on) this.darkness ??= this.sky.bakeLight(this.renderer, "#0a0e14");
     this.animals.night = on;
     this.lampLight.switch(on);
     this.shine.visible = on;
-    this.glowing.value = on ? 1 : 0;
+    this.fireflies.points.visible = on;
+    this.glowing.value = LAMPS_ON[hour];
     this.buildings.forEach((b, i) => b.setNight(on, SITES[i].awake === true));
     for (const shop of [this.salon, this.cloth, this.shoes]) shop.setNight(on);
     if (!this.scene) return;
@@ -515,6 +576,7 @@ export class ValopurWorld implements Place {
   prepare(eye: THREE.Vector3): void {
     this.sight.showAll();
     this.greenery.meadow.update(eye, Infinity);
+    this.litter.update(eye, Infinity);
     this.light.refresh();
   }
 
@@ -581,6 +643,18 @@ export class ValopurWorld implements Place {
     return most;
   }
 
+  mood(eye: THREE.Vector3): Mood {
+    // rooms are the places where the picture has to be made brighter
+    const inside = THREE.MathUtils.clamp((this.exposure(eye) - 1) * 2, 0, 1);
+    const { shafts, lamps } = LIGHTS[this.hour];
+    this.haze.shafts.set(shafts[0]).multiplyScalar(shafts[1] * (1 + inside * 1.5));
+    this.haze.lamps.strength = lamps * (1 - inside);
+    return {
+      grade: blendGrades(GRADES[this.hour], INDOORS, inside * (this.night ? 0.6 : 1)),
+      air: this.haze,
+    };
+  }
+
   dusty(x: number, z: number): boolean {
     if (Math.abs(z - ROAD_Z) < ASPHALT || this.floors.built(x, z)) return false;
     if (x > SHOES_X - 4.4 && x < 14 && z < 3 && z > -6) return false; // the shops
@@ -622,6 +696,7 @@ export class ValopurWorld implements Place {
     this.dust.update(dt);
     this.sight.update(dt, camera.position);
     this.greenery.meadow.update(camera.position);
+    this.litter.update(camera.position);
   }
 
   dispose(): void {
@@ -630,6 +705,7 @@ export class ValopurWorld implements Place {
     this.shoes.dispose();
     this.dust.dispose();
     this.water.dispose();
+    this.litter.dispose();
     this.paint.dispose();
     this.kit.dispose();
     this.light.dispose();
@@ -644,6 +720,19 @@ export class ValopurWorld implements Place {
     this.darkness?.dispose();
     this.lampLight.dispose();
     this.halos.dispose();
+  }
+
+  /** Says for every point of the village what may lie there. */
+  private createLitter(): Litter {
+    const canopy = this.greenery.canopy();
+    return new Litter((x, z) => {
+      const road = Math.abs(z - ROAD_Z);
+      const { earth, field, roof } = this.paint.at(x, z);
+      if (road < ASPHALT || roof > 0.01 || field > 0.2 || insideBanks(x, z) > -0.6) return null;
+      if (this.floors.built(x, z)) return null;
+      const bare = Math.max(earth, THREE.MathUtils.smoothstep(10, 7.4, road));
+      return { height: landHeight(x, z), earth: bare, grass: 1 - Math.min(1, bare * 3), leaves: canopy(x, z) };
+    });
   }
 
   private createSurfaces(maps: Maps): Record<Look, THREE.Material> {
@@ -675,19 +764,17 @@ export class ValopurWorld implements Place {
     };
     const picture = (
       name: "tin" | "wood" | "concrete" | "jute",
-      roughness: number,
-      metalness = 0,
-    ) =>
-      inShade(
-        new THREE.MeshStandardMaterial({
-          map: maps[`bazaar/${name}`],
-          normalMap: maps[`bazaar/${name}_n`],
-          vertexColors: true,
-          roughness,
-          metalness,
-          side: THREE.DoubleSide,
-        }),
-      );
+      metal = 0,
+    ) => {
+      const material = new THREE.MeshStandardMaterial({
+        map: maps[`bazaar/${name}`],
+        normalMap: maps[`bazaar/${name}_n`],
+        vertexColors: true,
+        side: THREE.DoubleSide,
+      });
+      wear(material, maps[`bazaar/${name}_m`], metal);
+      return inShade(material);
+    };
     const plain = (roughness: number, metalness = 0) =>
       inShade(
         new THREE.MeshStandardMaterial({
@@ -712,10 +799,10 @@ export class ValopurWorld implements Place {
     };
     glow.customProgramCacheKey = () => "glow";
     return {
-      tin: picture("tin", 0.72, 0.15),
-      wood: picture("wood", 0.8),
-      concrete: picture("concrete", 0.9),
-      jute: picture("jute", 0.95),
+      tin: picture("tin", 0.8),
+      wood: picture("wood"),
+      concrete: picture("concrete"),
+      jute: picture("jute"),
       paint: plain(0.85),
       shiny: plain(0.32),
       metal: plain(0.36, 0.75),

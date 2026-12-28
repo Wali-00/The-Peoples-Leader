@@ -12,6 +12,7 @@ import { useMissions } from "../missionStore";
 import { turn, walk, wayTo } from "../steer";
 import { type Story, wait } from "../story";
 import { Film, type Line } from "./Film";
+import { QuietHands } from "./QuietHands";
 import { axes, eyesOf } from "./body";
 
 const SAYS = {
@@ -73,6 +74,7 @@ export class MituScene extends ShopVisit {
   private readonly folk: Townsfolk;
   private readonly bag: ClothBag;
   private readonly film: Film;
+  private readonly quiet: QuietHands;
   /** The points she still has to walk to. */
   private way: THREE.Vector3[] = [];
   /** 0..1: he calls with a hand beside his mouth. */
@@ -103,6 +105,7 @@ export class MituScene extends ShopVisit {
     this.stage.at.set(-51.6, 0, 25.9); // the lane where he walks and the yard
     this.stage.room = 4.6;
     this.film = new Film(game, screen, [hero, mitu]);
+    this.quiet = new QuietHands(mitu);
   }
 
   hint(at: THREE.Vector3): string | null {
@@ -149,7 +152,7 @@ export class MituScene extends ShopVisit {
 
     // she cannot believe it
     film.feel(mitu, "surprised");
-    film.shoot([-51.25, 1.5, 24.75], [-51.15, 1.5, 24.85], [-49.95, 1.4, 25.86], 24, 4);
+    film.shoot([-51.25, 1.5, 24.75], [-51.15, 1.5, 24.85], [-49.95, 1.24, 25.86], 36, 4);
     yield* wait(0.25);
     film.speak(mitu, SAYS.when);
     yield* wait(1.55);
@@ -177,7 +180,7 @@ export class MituScene extends ShopVisit {
 
     // she keeps it
     this.takes = false;
-    film.shoot([-51.3, 1.45, 24.45], [-51.2, 1.45, 24.55], [-49.95, 1.22, 25.88], 34, 4);
+    film.shoot([-51.3, 1.45, 24.45], [-51.2, 1.45, 24.55], [-49.95, 1.16, 25.88], 37, 4);
     yield* wait(0.3);
     yield* film.say(mitu, SAYS.read);
 
@@ -268,6 +271,9 @@ export class MituScene extends ShopVisit {
     if (near && this.way.length === 0)
       mitu.pose.lookAt(his.lerp(this.bag.root.position, this.take * 0.45), mitu.root.rotation.y, 0.8);
     this.call();
+    // while she waits for his answer; later she has the bag
+    this.quiet.on = near && this.way.length === 0 && !this.takes && this.given < 0.1;
+    this.quiet.update(dt, null);
     this.hands(dt);
     film.finish(dt);
   }

@@ -683,6 +683,8 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  /* the same warm, clear colours as in the game */
+  filter: contrast(1.06) saturate(1.04) sepia(0.04);
 }
 .cinematic-line {
   position: absolute;

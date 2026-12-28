@@ -17,9 +17,10 @@ import { explain } from "../learned";
 import { useMissions } from "../missionStore";
 import { loudness, turn, wayTo } from "../steer";
 import { BedScene } from "./BedScene";
+import type { Danger } from "./Brawl";
 import { Calls } from "./Calls";
 import { DenCrew } from "./DenCrew";
-import { type Danger, DenFight } from "./DenFight";
+import { DenFight } from "./DenFight";
 import { DenScene } from "./DenScene";
 import type { Family } from "./Family";
 import { FarewellScene } from "./FarewellScene";
@@ -68,6 +69,8 @@ export class NightMission extends MissionPlay {
   private readonly filming: Filming;
   private readonly calls: Calls;
   private readonly host: Game;
+  /** While he sleeps after this mission: the people of the next one come. */
+  morning: () => Promise<void> = () => Promise.resolve();
   private greeted = false;
   /** Seconds until she may call out again. */
   private readonly silent: Record<Danger, number> = { careful: 0, behind: 0 };
@@ -137,14 +140,16 @@ export class NightMission extends MissionPlay {
     if (now === this.index && step >= WAITING && step < HOME) await this.nightFalls();
   }
 
-  /** He fights: meanwhile he cannot sit down or ride away. */
-  get fights(): boolean {
+  override get fights(): boolean {
     return this.fight.active;
   }
 
-  /** After he has lost: the fight once more, from its beginning. */
-  tryAgain(): void {
+  override tryAgain(): void {
     this.fight.begin();
+  }
+
+  override get advice(): string {
+    return `ওরা চারজন, জোরে মারে। ${super.advice}`;
   }
 
   // ---- the steps ----
@@ -160,7 +165,7 @@ export class NightMission extends MissionPlay {
     }
     rest.night = null;
     if (step === WAITING) rest.night = { card: "রাত হয়েছে", pass: () => this.nightFalls().then(missions.advance) };
-    if (step === SLEEP) rest.night = { card: "পরদিন সকালে", pass: () => missions.advance() };
+    if (step === SLEEP) rest.night = { card: "পরদিন সকালে", pass: () => this.morning().then(missions.advance) };
     this.setNight(step >= FETCH);
     this.led = null;
     if (step < FETCH) this.release();
@@ -194,7 +199,7 @@ export class NightMission extends MissionPlay {
 
   private setNight(on: boolean): void {
     if (on === this.world.night) return;
-    this.world.setNight(on);
+    this.world.setHour(on ? "night" : "day");
     this.folk.setNight(on);
     this.things.fire.here = this.things.fire.burning = on;
     this.crew.show(on);

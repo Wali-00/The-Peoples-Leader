@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { CollisionWorld } from "../../engine/Collision";
 import { AirRoom, type AirGrid, OPEN } from "../rooms/RoomAir";
+import { isColour, wear } from "../pbr";
 import { BULB_IN, DARK_IN, DAY, NIGHT_OUT } from "../nightTones";
 import { ROOM_HEAD } from "../salon/RoomLight.glsl";
 import type { Floor } from "./Ground";
@@ -29,20 +30,31 @@ interface BuildingData extends AirGrid {
   beds: [number, number, number, number, number, number][];
 }
 
-/** The looks of all buildings: picture, whether it has bumps, roughness. */
-const LOOKS: Record<string, [bumps: boolean, roughness: number, metalness?: number]> = {
-  plaster: [true, 0.9],
-  concrete: [true, 0.85],
-  brick: [true, 0.92],
-  wood: [true, 0.5],
-  plank: [true, 0.6],
-  tin: [false, 0.55, 0.3],
-  mosaic: [false, 0.28],
-  tile: [true, 0.22],
-  bamboo: [false, 0.65],
-  straw: [true, 0.95],
-  bera: [true, 0.75],
-  art: [false, 0.7],
+/** What a part of a house is made of; its colour is in the picture of the same name. */
+interface Surface {
+  /** There is a picture of its bumps. */
+  bumps: boolean;
+  /** Painted by hand: everywhere as rough as this, without a picture of its own for that. */
+  plain?: number;
+  /** How much its bare metal shines like metal. */
+  metal?: number;
+}
+
+/** The looks of all buildings. */
+const LOOKS: Record<string, Surface> = {
+  plaster: { bumps: true },
+  concrete: { bumps: true },
+  brick: { bumps: true },
+  wood: { bumps: true },
+  plank: { bumps: true },
+  // most roofs are painted
+  tin: { bumps: false, metal: 0.4 },
+  mosaic: { bumps: false },
+  tile: { bumps: true },
+  bamboo: { bumps: false },
+  straw: { bumps: true },
+  bera: { bumps: true },
+  art: { bumps: false, plain: 0.7 },
 };
 
 /** Rooms are this much brighter than worked out: eyes get used to them. */
@@ -103,8 +115,8 @@ export class BuildingKit {
 
   static async load(anisotropy: number): Promise<BuildingKit> {
     const loader = new THREE.TextureLoader();
-    const names = Object.entries(LOOKS).flatMap(([n, [bumps]]) =>
-      bumps ? [n, `${n}_n`] : [n],
+    const names = Object.entries(LOOKS).flatMap(([n, { bumps, plain }]) =>
+      [n, ...(bumps ? [`${n}_n`] : []), ...(plain ? [] : [`${n}_m`])],
     );
     const pictures: Record<string, THREE.Texture> = {};
     await Promise.all(
@@ -115,7 +127,7 @@ export class BuildingKit {
         t.flipY = false;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = anisotropy;
-        if (!n.endsWith("_n")) t.colorSpace = THREE.SRGBColorSpace;
+        if (isColour(n)) t.colorSpace = THREE.SRGBColorSpace;
         pictures[n] = t;
       }),
     );
@@ -124,15 +136,16 @@ export class BuildingKit {
 
   material(name: string): THREE.MeshStandardMaterial {
     if (name in LOOKS) {
-      const [bumps, roughness, metalness = 0] = LOOKS[name];
-      return new THREE.MeshStandardMaterial({
+      const { bumps, plain, metal } = LOOKS[name];
+      const material = new THREE.MeshStandardMaterial({
         map: this.pictures[name],
         normalMap: bumps ? this.pictures[`${name}_n`] : null,
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        roughness,
-        metalness,
+        normalScale: new THREE.Vector2(0.7, 0.7),
         vertexColors: true,
       });
+      if (plain) material.roughness = plain;
+      else wear(material, this.pictures[`${name}_m`], metal);
+      return material;
     }
     const [roughness, metalness] =
       name === "metal" ? [0.38, 0.7] : name === "gloss" ? [0.3, 0] : [0.85, 0];

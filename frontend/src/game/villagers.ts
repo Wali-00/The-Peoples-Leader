@@ -40,7 +40,7 @@ const BAZAAR: Standing[] = [
   { who: "neta", height: 1.72, at: [-14.5, 4.5], turn: 1.5, does: "talks", late: true },
   { who: "matbor", height: 1.7, at: [-13.4, 4.45], turn: -1.5, does: "stands", late: true },
   // the tea stall: its owner behind the counter, guests on the bench
-  { who: "dokandar", height: 1.68, at: [TEA_X + 2.3, -0.2], turn: SOUTH, does: "stands", works: true, late: true },
+  { who: "dokandar", height: 1.68, at: [TEA_X + 2.3, -0.2], turn: SOUTH, does: "stands", fine: true, called: true, late: true },
   { who: "henna_dada", height: 1.66, at: [TEA_X - 1, 1.52], turn: SOUTH, does: "sits", late: true },
   { who: "rickshawala", height: 1.65, at: [TEA_X - 0.2, 1.52], turn: SOUTH, does: "sits", late: true },
   // the vegetable market

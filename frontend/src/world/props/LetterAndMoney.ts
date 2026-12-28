@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { HeldSheet, flat, foldedPage, picture } from "./HeldSheet";
+import { HeldSheet, HeldThing, flat, foldedPage, picture } from "./HeldSheet";
 import { HAND, INK } from "./paper";
 
 const PAPER = "#efe4c8";
@@ -26,13 +26,7 @@ export class LetterAndMoney extends HeldSheet {
     super(LONG, foldedPage(PAGE, page()));
     this.envelope = flat([LONG, WIDE], THICK, envelope());
     this.envelope.position.set(LONG / 2, THICK / 2, 0);
-    const money = note();
-    for (let i = 0; i < 5; i++) {
-      const one = flat([0.145, 0.062], NOTE * 0.8, money);
-      one.position.set(LONG / 2 + (i - 2) * 0.004, THICK + (i + 0.5) * NOTE, (i - 2) * 0.006);
-      one.rotation.y = (i - 2) * 0.07;
-      this.notes.add(one);
-    }
+    fanOut(this.notes, 5, LONG / 2, THICK);
     this.root.add(this.envelope, this.notes);
     for (const part of [this.envelope, ...this.notes.children]) part.castShadow = true;
     this.hide();
@@ -48,6 +42,41 @@ export class LetterAndMoney extends HeldSheet {
   /** How high the thumb lies over the lower side of the letter. */
   get thick(): number {
     return this.notes.visible ? THICK + 5 * NOTE : THICK;
+  }
+}
+
+/** Notes that lie on each other, but not quite straight. */
+function fanOut(notes: THREE.Group, count: number, middle: number, from: number): void {
+  const money = note();
+  const half = (count - 1) / 2;
+  for (let i = 0; i < count; i++) {
+    const one = flat([0.145, 0.062], NOTE * 0.8, money);
+    one.position.set(middle + (i - half) * 0.004, from + (i + 0.5) * NOTE, (i - half) * 0.006);
+    one.rotation.y = (i - half) * 0.07;
+    notes.add(one);
+  }
+}
+
+/** The money that a shopkeeper has earned in a week. */
+export class Money extends HeldThing {
+  static async print(): Promise<Money> {
+    await document.fonts.load('700 40px "Hind Siliguri"', "ক১");
+    return new Money();
+  }
+
+  private constructor() {
+    super(0.15);
+    fanOut(this.root, 6, 0.075, 0);
+    for (const one of this.root.children) one.castShadow = true;
+    this.hide();
+  }
+
+  show(): void {
+    this.root.visible = true;
+  }
+
+  get thick(): number {
+    return 6 * NOTE;
   }
 }
 
