@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { freeMemory } from "../../engine/freeMemory";
 import { Halos } from "../bazaar/Halos";
 import type { Look } from "../bazaar/Kit";
+import { Drips } from "./Drips";
 import { clayStove } from "./clayStove";
+import { tinSheet } from "./tinSheet";
 
 /** The clay stove at the front of the class room; its floor is this high. */
 export const STOVE = new THREE.Vector3(-25.05, 0.4, -50.95);
@@ -16,8 +18,6 @@ const LEAKS: [x: number, z: number][] = [
 ];
 const CEILING = 3.42;
 const FLOOR = 0.4;
-/** Drops of each leak. */
-const DROPS = 14;
 /** The tin sheet that the wind tears off: where it lies, and how steep the roof is. */
 const SHEET = { at: new THREE.Vector3(-21.75, 3.62, -54.6), slope: -0.32, wide: 0.86, long: 2.3 };
 
@@ -32,21 +32,17 @@ export class ShelterGround {
   readonly root = new THREE.Group();
   /** The plate that granny gives to Shanto. */
   readonly plate: THREE.Group;
-  /** How many leaks there are: 0 = none, 1 = all; the first one comes at once. */
-  leaking = 0;
   /** Seconds since the wind has got hold of the sheet; null = it still lies on the roof. */
   flying: number | null = null;
   private readonly plates: THREE.Group[];
   private readonly flames: THREE.Mesh[] = [];
   private readonly glow: THREE.Points;
   private readonly halos = new Halos();
-  private readonly drops: THREE.InstancedMesh;
-  private readonly rings: THREE.InstancedMesh;
+  private readonly drips = new Drips(LEAKS, () => CEILING, FLOOR);
   private readonly sheet: THREE.Mesh;
   private readonly hole: THREE.Mesh;
   private readonly steam: THREE.Points;
   private time = 0;
-  private readonly matrix = new THREE.Matrix4();
 
   /** guests = where plates stand on the desks. */
   constructor(surfaces: Record<Look, THREE.Material>, guests: THREE.Vector3[]) {
@@ -81,21 +77,16 @@ export class ShelterGround {
       return plate;
     });
 
-    const water = new THREE.MeshStandardMaterial({ color: "#b9cbd8", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.75 });
-    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0065, 8, 6).scale(1, 2.6, 1), water, LEAKS.length * DROPS);
-    this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.06, 0.0035, 5, 22).rotateX(Math.PI / 2), water, LEAKS.length);
-    for (const mesh of [this.drops, this.rings]) mesh.frustumCulled = false;
-
     this.steam = steam(this.halos);
     this.steam.position.copy(STOVE).y += 0.42;
 
-    this.sheet = new THREE.Mesh(corrugated(SHEET.wide, SHEET.long), surfaces.tin);
+    this.sheet = new THREE.Mesh(tinSheet(SHEET.wide, SHEET.long), surfaces.tin);
     this.sheet.castShadow = true;
     this.hole = new THREE.Mesh(new THREE.PlaneGeometry(SHEET.wide * 0.96, SHEET.long * 0.92).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#06070a" }));
     this.hole.position.copy(SHEET.at).y -= 0.03;
     this.hole.rotation.set(0, Math.PI / 2, 0);
     this.hole.rotateX(-SHEET.slope);
-    this.root.add(stove, this.plate, ...this.plates, this.drops, this.rings, this.steam, this.sheet, this.hole);
+    this.root.add(stove, this.plate, ...this.plates, ...this.drips.parts, this.steam, this.sheet, this.hole);
     this.root.visible = false;
     this.root.userData.moves = true;
     this.update(0);
@@ -103,9 +94,14 @@ export class ShelterGround {
 
   set here(on: boolean) {
     this.root.visible = on;
-    this.leaking = 0;
+    this.drips.strong = 0;
     this.flying = null;
     this.update(0);
+  }
+
+  /** How many leaks there are: 0 = none, 1 = all. */
+  set leaking(part: number) {
+    this.drips.strong = part;
   }
 
   /** Somewhere below the first leak, where one looks up from. */
@@ -115,29 +111,12 @@ export class ShelterGround {
 
   update(dt: number): void {
     this.time += dt;
-    const { time, matrix } = this;
+    const { time } = this;
     this.flames.forEach((flame, i) => {
       flame.scale.y = 0.75 + 0.45 * Math.abs(Math.sin(time * (7 + i) + i * 2));
       flame.rotation.z = Math.sin(time * 5 + i * 1.7) * 0.16;
     });
-    LEAKS.forEach(([x, z], i) => {
-      const strong = THREE.MathUtils.clamp(this.leaking * LEAKS.length - i + (i === 0 && this.leaking > 0 ? 1 : 0), 0, 1);
-      for (let k = 0; k < DROPS; k++) {
-        // each drop falls quicker and quicker, then the next one follows
-        const t = (time * (0.55 + 0.03 * i) + k / DROPS + i * 0.37) % 1;
-        const fall = Math.min(1, t * t * 2.4);
-        const on = strong > 0 && fall < 1 && k < 2 + strong * DROPS * this.leaking;
-        const y = CEILING - fall * (CEILING - FLOOR);
-        matrix.makeScale(on ? 1 : 0, on ? 1 + fall * 1.4 : 0, on ? 1 : 0);
-        matrix.setPosition(x + Math.sin(k * 5.1) * 0.03 * this.leaking, y, z + Math.cos(k * 3.7) * 0.03 * this.leaking);
-        this.drops.setMatrixAt(i * DROPS + k, matrix);
-      }
-      const spread = (time * 1.7 + i * 0.4) % 1;
-      const wide = strong > 0 ? 0.3 + spread * 1.7 : 0;
-      matrix.makeScale(wide, strong > 0 ? 1 - spread : 0, wide).setPosition(x, FLOOR + 0.012, z);
-      this.rings.setMatrixAt(i, matrix);
-    });
-    this.drops.instanceMatrix.needsUpdate = this.rings.instanceMatrix.needsUpdate = true;
+    this.drips.update(dt);
     const { position } = this.steam.geometry.attributes;
     for (let i = 0; i < position.count; i++) {
       const t = (time * 0.35 + i / position.count) % 1;
@@ -182,17 +161,6 @@ function plateOf(tin: THREE.Material, rice: THREE.Material): THREE.Group {
   heap.geometry.computeVertexNormals();
   group.add(plate, heap);
   return group;
-}
-
-/** A sheet of corrugated iron, flat on the ground, its waves along z. */
-function corrugated(wide: number, long: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(wide, long, 60, 6).rotateX(-Math.PI / 2);
-  const { position } = g.attributes;
-  for (let i = 0; i < position.count; i++) position.setY(i, Math.sin((position.getX(i) / 0.076) * Math.PI * 2) * 0.011);
-  g.computeVertexNormals();
-  // the material of the bazaar takes a tint from every corner
-  g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(position.count * 3).fill(0.85), 3));
-  return g;
 }
 
 /** Warm steam over the pot. */

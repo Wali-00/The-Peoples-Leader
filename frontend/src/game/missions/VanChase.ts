@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { AudioManager } from "../../audio/AudioManager";
 import type { Character } from "../../entities/Character";
-import type { Side } from "../../entities/pose";
 import { Tricycle } from "../../world/bazaar/vehicles";
 import { FRONT_SEAT, type RiceVan } from "../../world/props/RiceVan";
 import { smoothLine } from "../../world/valopur/plan";
 import { CHASE } from "../chase";
 import { loudness } from "../steer";
 import { eyesOf } from "./body";
+import { pedalVan } from "./onVan";
 
 /** From the Union Parishad to the old house at the river. */
 const WAY = smoothLine(
@@ -206,7 +206,7 @@ export class VanChase {
     const loud = this.runs ? loudness(ear, root.position, 26) * Math.min(1, this.speed / 2) * 0.5 : 0;
     AudioManager.get().playNearby("van.mp3", loud);
     if (!root.visible || dt === 0) return;
-    if (driver.root.visible && this.afoot.has(driver)) this.pedals(driver);
+    if (driver.root.visible && this.afoot.has(driver)) pedalVan(driver, van.body);
     if (!guard.root.visible || !this.afoot.has(guard)) return;
     this.turned = THREE.MathUtils.damp(this.turned, this.watches ? 1 : 0, 6, dt);
     this.seatGuard();
@@ -215,23 +215,5 @@ export class VanChase {
     const road = root.localToWorld(new THREE.Vector3(-5, 1.1, 4));
     const face = this.sees ? eyesOf(this.sees) : this.watches ? hero.clone().setY(hero.y + 1.5) : road;
     guard.pose.lookAt(face, guard.root.rotation.y, this.watches ? 0.95 : 0.8);
-  }
-
-  private pedals(driver: Character): void {
-    const { root } = this.van;
-    driver.root.updateMatrixWorld(true);
-    const forward = new THREE.Vector3(0, 0.35, 1).applyQuaternion(root.quaternion);
-    for (const side of ["Left", "Right"] as Side[]) {
-      const s = side === "Left" ? 1 : -1;
-      const pedal = root.localToWorld(this.van.body.pedal(side, new THREE.Vector3()));
-      pedal.y += 0.1;
-      pedal.addScaledVector(forward, -0.1);
-      driver.pose.step(side, pedal, forward, 1);
-      const grip = root.localToWorld(new THREE.Vector3(Tricycle.GRIPS.x * s, Tricycle.GRIPS.y, Tricycle.GRIPS.z));
-      grip.y += 0.05;
-      grip.addScaledVector(forward, -0.07);
-      driver.pose.reach(side, grip, new THREE.Vector3(s * 0.8, -0.6, -0.2).applyQuaternion(root.quaternion), 1);
-      driver.pose.curlFingers(side, 0.6);
-    }
   }
 }

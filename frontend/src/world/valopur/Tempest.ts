@@ -22,6 +22,8 @@ export class Tempest {
   directed = false;
   private readonly rain: Rain;
   private raging = false;
+  /** Rain by day, without storm and flood, 0..1. */
+  private falls = 0;
 
   constructor(fog: THREE.Fog, roofs: THREE.Texture) {
     this.flood = new Flood(fog, this.lightning.flash, this.lamp);
@@ -37,6 +39,7 @@ export class Tempest {
   }
 
   set on(on: boolean) {
+    this.falls = 0;
     this.raging = on;
     this.rain.root.visible = on;
     this.flood.on = on;
@@ -49,13 +52,27 @@ export class Tempest {
     if (!on) this.sound(0, 0);
   }
 
+  /** A shower on a grey day: 0 = it is dry, 1 = heavy rain. */
+  set shower(amount: number) {
+    if (this.raging || amount === this.falls) return;
+    this.falls = amount;
+    this.rain.root.visible = amount > 0;
+    this.sheltered = 0;
+    if (amount === 0) this.sound(0, 0);
+  }
+
   /** Seconds that the wind goes on by. */
   windTime(dt: number): number {
     return this.raging ? dt * GALE.quick : dt;
   }
 
   update(dt: number, eye: THREE.Vector3): void {
-    if (!this.raging) return;
+    if (!this.raging) {
+      if (this.falls === 0) return;
+      this.rain.update(dt, eye, this.falls, true);
+      if (dt > 0) this.sound(this.falls * (0.55 - this.sheltered * 0.2), 0);
+      return;
+    }
     this.lightning.update(dt, this.directed);
     this.rain.update(dt, eye, 1);
     this.flood.update(dt, SIGHT.far);

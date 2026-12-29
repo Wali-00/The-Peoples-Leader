@@ -13,6 +13,7 @@ import type { TeaVisit } from "./TeaVisit";
 import type { VillageSound } from "./VillageSound";
 import { useMissions } from "./missionStore";
 import type { MissionPlay } from "./missions/MissionPlay";
+import type { Purchase } from "./missions/roofWork";
 import type { Director } from "./story";
 
 /** While he is served, nobody pushes him aside. */
@@ -50,6 +51,10 @@ export class VillageScreen implements Screen {
     watched: false,
     photos: null,
     rescue: null,
+    fund: null,
+    budget: null,
+    load: null,
+    nailing: null,
   };
   private readonly show: (view: VisitView) => void;
 
@@ -122,6 +127,11 @@ export class VillageLife implements Director {
     this.now?.answer?.(i);
   }
 
+  /** What he buys for the roof of the school. */
+  spend(bought: Purchase): void {
+    this.now?.spend?.(bought);
+  }
+
   /** The mouse is over the picture in a scene where he takes things. */
   point(x: number, y: number): boolean {
     return this.now?.point?.(x, y) ?? false;
@@ -129,6 +139,11 @@ export class VillageLife implements Director {
 
   pick(x: number, y: number): void {
     this.now?.pick?.(x, y);
+  }
+
+  /** A scene of a mission is played just now, though he may move in it. */
+  get played(): boolean {
+    return this.now?.holdsHero ?? false;
   }
 
   get holdsHero(): boolean {

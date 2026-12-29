@@ -85,7 +85,7 @@ const HAMLETS: Standing[] = [
   { who: "mitu", height: 1.6, at: [-49.9, 23.9], turn: 0.1, does: "stands", late: true, more: ["crouch"] },
   { who: "apa1", height: 1.56, at: [-49.7, 25.2], turn: -2.95, does: "talks" },
   // the headman on his veranda, with a guest
-  { who: "matbor", height: 1.7, at: [5.14, 32.65], turn: EAST, does: "sits", fine: true },
+  { who: "matbor", height: 1.7, at: [5.14, 32.65], turn: EAST, does: "sits", fine: true, more: ["walk"] },
   { who: "henna_dada", height: 1.66, at: [5.14, 31.95], turn: EAST, does: "sits", fine: true },
   // Rahim rests in front of his cottage; his neighbour has come over
   { who: "farmer", height: 1.62, at: [36.2, -127], turn: WEST, does: "sits", called: true },
@@ -104,7 +104,7 @@ const HAMLETS: Standing[] = [
   { who: "chele1", height: 1.36, at: [49.2, 25.7], turn: -1.8, does: "stands" },
   { who: "majhi", height: 1.66, at: [81.4, -48.6], turn: 1.2, does: "stands", fine: true, called: true },
   // he comes only when the story needs him
-  { who: "goon2", height: 1.74, at: [12.5, 34.5], turn: WEST, does: "stands", called: true },
+  { who: "goon2", height: 1.74, at: [12.5, 34.5], turn: WEST, does: "stands", called: true, more: ["run"] },
 ];
 
 export const STANDING: Standing[] = [...BAZAAR, ...PUBLIC, ...HAMLETS];
