@@ -20,8 +20,12 @@ export class MissionMarker {
   /** After use one has to step out before it works again. */
   private armed = true;
   private on = true;
+  /** Words over the arrow instead of a letter are smaller, so that they fit. */
+  private wide = 1;
   /** So near one has to come, in metres; on a bicycle one does not meet the middle. */
   reach = RADIUS;
+  /** Its arrow hangs so high; a bigger signal has it lower, so that one still sees it. */
+  high = 1.95;
 
   constructor(at: THREE.Vector3, letter?: string) {
     this.root.position.copy(at);
@@ -72,17 +76,19 @@ export class MissionMarker {
     this.sign?.removeFromParent();
     this.sign?.material.map?.dispose();
     this.sign?.material.dispose();
-    this.sign = letter ? MissionMarker.badge(letter) : null;
+    this.wide = letter && letter.length > 3 ? 3.4 : 1;
+    this.sign = letter ? MissionMarker.badge(letter, this.wide) : null;
     if (this.sign) this.root.add(this.sign);
   }
 
-  /** A red disc with a letter that always looks at the camera. */
-  private static badge(letter: string): THREE.Sprite {
+  /** A red disc with a letter, or a red sign with a word, that always looks at the camera. */
+  private static badge(letter: string, wide: number): THREE.Sprite {
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
+    canvas.height = 128;
+    canvas.width = 128 * wide;
     const c = canvas.getContext("2d")!;
     c.beginPath();
-    c.arc(64, 64, 57, 0, 7);
+    c.roundRect(7, 7, 128 * wide - 14, 114, 57);
     c.fillStyle = "#c2170d";
     c.fill();
     c.lineWidth = 7;
@@ -92,7 +98,7 @@ export class MissionMarker {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.font = '700 74px "Hind Siliguri", sans-serif';
-    c.fillText(letter, 64, 71);
+    c.fillText(letter, 64 * wide, 71);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.SpriteMaterial({ map, toneMapped: false });
@@ -163,9 +169,9 @@ export class MissionMarker {
     );
     this.root.visible = this.strength.value > 0.02;
     this.arrow.scale.setScalar(this.strength.value);
-    this.arrow.position.y = 1.95 + Math.sin(this.time.value * 3) * 0.07;
+    this.arrow.position.y = this.high + Math.sin(this.time.value * 3) * 0.07;
     this.arrow.rotation.y += dt * 1.8;
-    this.sign?.scale.setScalar(this.strength.value * 0.3);
+    this.sign?.scale.set(this.wide, 1, 1).multiplyScalar(this.strength.value * 0.3);
     this.sign?.position.set(0, this.arrow.position.y + 0.36, 0);
   }
 

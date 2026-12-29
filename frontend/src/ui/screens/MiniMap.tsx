@@ -3,7 +3,7 @@ import type { Game } from "../../engine/Game";
 import type { Cycling } from "../../game/Cycling";
 import type { VillageLife } from "../../game/VillageLife";
 import { WayFinder, lengthOf } from "../../game/WayFinder";
-import { useGuide } from "../../game/guideStore";
+import { type Sign, useGuide } from "../../game/guideStore";
 import { stepOf, useMissions } from "../../game/missionStore";
 import { GUESTS } from "../../game/missions/guests";
 import { MISSIONS } from "../../game/missions/missions";
@@ -21,12 +21,9 @@ const ZOOM = 1.75;
 const ARRIVED = 5;
 const CYCLE = { name: "শান্তর সাইকেল", icon: "🚲" };
 /** Where the mission goes on, with its letter. */
-interface Sign {
-  letter: string;
-  at: Point;
-  place: string;
-}
 const signsNow = (): Sign[] => {
+  const { signs } = useGuide.getState();
+  if (signs) return signs;
   const state = useMissions.getState();
   const step = stepOf(state);
   if (!step) return [];

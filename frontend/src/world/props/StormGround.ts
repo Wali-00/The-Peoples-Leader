@@ -73,7 +73,7 @@ export class StormGround implements Obstacle {
   }
 
   pushOut(position: THREE.Vector3, radius: number): void {
-    if (!this.root.visible || position.y > 1.4) return;
+    if (!this.root.visible || position.y > 2.4) return;
     for (const [x, z, wide] of this.circles) away(position, x, z, wide + radius);
   }
 }

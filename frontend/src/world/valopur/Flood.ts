@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { SHEET, current, insidePond, landHeight } from "./plan";
 
 /** The water that has come over the banks is drawn here, in metres. */
-const AREA = [22, SHEET[1] - 36, SHEET[2] + 14, 34] as const;
+const AREA = [17.5, SHEET[1] - 36, SHEET[2] + 14, 34] as const;
 const STEP = 1.5;
 /** Where the flood does not reach, its surface runs on below the flat land. */
 const REST = -0.12;
@@ -13,7 +13,7 @@ const ease = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep((v 
 
 /** How much of the flood arrives here: 1 at the river, 0 at the road to the school and in the bazaar. */
 function share(x: number, z: number): number {
-  return ease(24, 38, x) * (1 - ease(-49, -33, z));
+  return ease(18.5, 39.5, x) * (1 - ease(-52, -28, z));
 }
 
 /** Small waves run over the deep water: the same numbers are in the shader. */

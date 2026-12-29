@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { AudioManager } from "../../audio/AudioManager";
+import { away } from "../../engine/Collision";
 import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
 import type { Player } from "../../entities/Player";
@@ -15,17 +16,32 @@ import { useGuide } from "../guideStore";
 import { explain } from "../learned";
 import { TURNS, type Turn, useMissions } from "../missionStore";
 import { type Story, until, wait } from "../story";
+import { bangla } from "../styles";
+import { Ashore } from "./Ashore";
 import { Film, type Line } from "./Film";
 import { BERTH } from "./JettyScene";
 import type { StormCrew } from "./StormCrew";
 import { NIGHT, type StormLight } from "./StormFilm";
 import { axes, eyesOf } from "./body";
 import { carryBefore } from "./gestures";
+import { sitOnRoof } from "./onRoof";
 import { HITS, LANDING, LATE, LEVEL, ROOM, type Rescuable, SAFE, SUNK, TEACHER_AT, TIME, TRAPPED, type Trapped } from "./rescues";
 import { SAYS } from "./stormLines";
 
 /** The boat has to come so near, and must not be quicker, before somebody can get in or out. */
 const STOPS = { near: 3.1, pace: 1.35 };
+/** At the bank they get out as soon as he is so near, however quick he is. */
+const BANK = 6.5;
+/** The signal there is so much bigger than others: one sees it from far away. */
+const BIG = 2.8;
+/** From here on he is told to slow down, if somebody wants to get in. */
+const SLOW = 9;
+/** The hull keeps so far away from people in the water, in metres. */
+const APART = 0.8;
+/** Roofs hang over so far, in metres. */
+const EAVES = 0.3;
+/** So long one sees the last of them go to the school. */
+const FAREWELL = 6;
 /** Seconds after two have come aboard until one hears Kalu. */
 const HEARD = 2.6;
 /** The lantern of the boat: its light, and what it does to rain and water. */
@@ -40,6 +56,8 @@ const EACH = 70;
 const HANGS = 0.8;
 /** No floating trunk comes so near to him, in metres. */
 const CLEAR = 5;
+
+const BANK_NAME = "এখানে নামাও";
 
 interface Party extends Rescuable {
   bodies: Character[];
@@ -78,6 +96,7 @@ export class RescueScene extends ShopVisit {
   private readonly letter: string;
   private readonly film: Film;
   private readonly rowing: Rowing;
+  private readonly ashore: Ashore;
   private readonly parties: Party[];
   private readonly landing: MissionMarker;
   /** Who sits where; see PLACES. */
@@ -134,8 +153,8 @@ export class RescueScene extends ShopVisit {
       roof: [crew.villager, wife],
       kalu: [kalu],
     };
-    const marker = ([x, z]: readonly [number, number]) => {
-      const sign = new MissionMarker(new THREE.Vector3(x, 0, z), letter);
+    const marker = ([x, z]: readonly [number, number], word = letter) => {
+      const sign = new MissionMarker(new THREE.Vector3(x, 0, z), word);
       sign.visible = false;
       game.scene.add(sign.root);
       return sign;
@@ -147,12 +166,23 @@ export class RescueScene extends ShopVisit {
       state: "waiting",
       called: false,
     }));
-    this.landing = marker(LANDING);
+    this.landing = marker(LANDING, "এখানে নামাও");
+    this.landing.root.scale.setScalar(BIG);
+    this.landing.high = 0.55;
     this.film = new Film(game, screen, [hero, people.teacher, ...this.parties.flatMap((party) => party.bodies)]);
     this.rowing = new Rowing(boat, hero, game.world, wood, {
       depth: (x, z) => world.depth(x, z),
       ripple: (x, z, strength) => world.ripple(x, z, strength),
+      houses: (position, radius) => this.houses(position, radius),
+      keepOff: (position, radius) => this.keepOff(position, radius),
     });
+    this.ashore = new Ashore(
+      (x, z) => hero.ground(x, z),
+      (body) => {
+        if (body === crew.villager) crew.show();
+        else folk.hide(body);
+      },
+    );
   }
 
   /** Its own signals are on the water. */
@@ -201,6 +231,7 @@ export class RescueScene extends ShopVisit {
     useMissions.getState().advance();
     yield* wait(0.1);
     this.holdsHero = false;
+    screen.set({ part: "walk", shop: null, black: false });
   }
 
   /** Everybody waits at his place, and Shanto sits in the boat. */
@@ -217,6 +248,7 @@ export class RescueScene extends ShopVisit {
     this.leads = "";
     this.refused = null;
     this.seats.fill(null);
+    this.ashore.clear();
     world.tempest.flood.level = this.level;
     world.tempest.directed = false;
     boat.root.visible = wood.root.visible = storm.here = true;
@@ -234,9 +266,9 @@ export class RescueScene extends ShopVisit {
       party.state = "waiting";
       party.called = false;
       for (const body of party.bodies) {
-        this.borrow(body, party.sit === true);
+        this.borrow(body, party.sit !== undefined);
         // the ground does not carry those who sit on a roof or hang in the river
-        body.lying = party.sit === true || party.id === "kalu";
+        body.lying = true;
       }
     }
     this.borrow(people.teacher, false);
@@ -266,10 +298,13 @@ export class RescueScene extends ShopVisit {
 
   /** He rows until everybody is saved (null), or until it goes wrong. */
   private *row(): Generator<void, Failure | null, number> {
-    const { rowing, boat, game, world } = this;
-    for (;;) {
+    const { rowing, game, world, ashore } = this;
+    for (let done = 0; ; ) {
       const dt = yield;
-      this.left -= dt;
+      const over = this.parties.every(({ state }) => state === "saved");
+      if (over && ((done += dt) > FAREWELL || !ashore.busy)) return null;
+      if (!over) this.left -= dt;
+      ashore.update(dt);
       this.talks -= dt;
       if (this.note && (this.note.left -= dt) <= 0) this.note = null;
       if (this.talks <= 0) this.film.silence();
@@ -283,16 +318,15 @@ export class RescueScene extends ShopVisit {
         this.note = { text: "ধাক্কায় নৌকায় পানি ঢুকছে, সাবধান!", left: 3 };
       }
       this.show();
+      if (over) continue;
       if (this.whole <= 0) return SUNK;
       if (this.left <= 0) return LATE;
       this.call();
-      const { x, z } = boat.root.position;
-      const here = (at: THREE.Vector3) => Math.hypot(at.x - x, at.z - z) < STOPS.near && Math.abs(rowing.speed) < STOPS.pace;
-      const party = this.parties.find((one) => this.wants(one) && here(one.marker.root.position));
+      const slow = Math.abs(rowing.speed) < STOPS.pace;
+      const party = slow && this.parties.find((one) => this.wants(one) && this.far(one.marker) < STOPS.near);
       if (party) yield* this.fetch(party);
       else this.refused = null;
-      if (this.aboard > 0 && here(this.landing.root.position)) yield* this.land();
-      if (this.parties.every(({ state }) => state === "saved")) return null;
+      if (this.lands && this.far(this.landing) < BANK) yield* this.land();
       this.together = this.aboard > 1 ? this.together + dt : 0;
       if (this.turn === null && this.together > HEARD && this.talks <= 0) yield* this.hear();
     }
@@ -310,6 +344,39 @@ export class RescueScene extends ShopVisit {
   /** They wait, and the boat may come to them now. */
   private wants({ id, state }: Party): boolean {
     return state === "waiting" && (id !== "kalu" || this.open);
+  }
+
+  private far({ root }: MissionMarker): number {
+    const { x, z } = this.boat.root.position;
+    return Math.hypot(root.position.x - x, root.position.z - z);
+  }
+
+  /** They may get out at the bank now. */
+  private get lands(): boolean {
+    return this.aboard > 0;
+  }
+
+  /** The water stands so high that heads would touch the roofs: the boat stays beside them. */
+  private houses(position: THREE.Vector3, radius: number): void {
+    const { x, z } = position;
+    for (const { rect } of this.world.buildings) {
+      const room = EAVES + radius;
+      const [west, north, east, south] = [x - rect[0] + room, z - rect[1] + room, rect[2] + room - x, rect[3] + room - z];
+      const least = Math.min(west, north, east, south);
+      if (least <= 0) continue;
+      if (least === west) position.x -= west;
+      else if (least === east) position.x += east;
+      else if (least === north) position.z -= north;
+      else position.z += south;
+      return;
+    }
+  }
+
+  /** The boat does not run over people who stand or swim in the water. */
+  private keepOff(position: THREE.Vector3, radius: number): void {
+    const waiting = this.parties.filter(({ state, sit }) => state === "waiting" && !sit);
+    for (const { root } of [this.people.teacher, ...waiting.flatMap(({ bodies }) => bodies)])
+      away(position, root.position.x, root.position.z, APART + radius);
   }
 
   /** They call when they see his lantern. */
@@ -339,9 +406,15 @@ export class RescueScene extends ShopVisit {
       this.refused = id;
       return;
     }
+    if (id === "kalu") {
+      rowing.halt();
+      this.speak(hero, SAYS.give);
+      yield* wait(SAYS.give.length + 0.1);
+    }
     screen.set({ black: true });
     yield* wait(0.45);
     rowing.halt();
+    this.leads = "";
     for (const body of bodies) {
       seats[seats.indexOf(null)] = body;
       body.lying = true;
@@ -359,32 +432,37 @@ export class RescueScene extends ShopVisit {
       film.feel(people.kalu, "surprised");
       this.speak(people.kalu, this.turn === "first" ? SAYS.saved : SAYS.waited);
     } else if (says) this.speak(bodies[0], says);
+    const free = ROOM - this.aboard;
+    const more = this.parties.some((one) => this.wants(one) && one.bodies.length <= free);
+    const bank = "স্কুলের কাছে বড় লাল চিহ্নে গেলেই সবাই নেমে যাবে";
+    this.note = { text: more ? `আরও ${bangla(free)} জন নেওয়া যাবে। ${bank}` : `নৌকা ভরে গেছে। ${bank}`, left: 7 };
   }
 
   /** At the landing they get out, and the teacher shows them the way. */
   private *land(): Story {
-    const { screen, rowing, seats, folk, people } = this;
-    if (this.turn === "first" && this.open) {
-      this.note = { text: "আগে কালুকে তোলো, সে আর ধরে রাখতে পারছে না", left: 3 };
-      return;
-    }
+    const { screen, rowing, seats, people } = this;
     screen.set({ black: true });
     yield* wait(0.45);
     rowing.halt();
+    const out: Character[] = [];
     for (const party of this.parties) {
       if (party.state !== "aboard") continue;
       party.state = "saved";
-      for (const body of party.bodies) {
-        body.lying = false;
-        if (body !== people.crew.villager) folk.hide(body);
-      }
-      if (party.id === "roof") people.crew.show();
+      out.push(...party.bodies);
     }
+    for (const body of out) this.film.feel(body, "calm");
+    this.ashore.step(out);
     seats.fill(null);
     this.boat.guests = 0;
+    // whatever he has said: he did not fetch Kalu first
+    if (this.turn === "first" && this.open) this.turn = "later";
     if (this.turn === "later") this.open = true;
+    this.leads = "";
     const saved = this.parties.filter(({ state }) => state === "saved").map(({ id }) => id);
     this.kept = { left: this.left, turn: this.turn, saved };
+    const left = this.parties.filter(({ state }) => state === "waiting").reduce((sum, { bodies }) => sum + bodies.length, 0);
+    const landed = `${bangla(out.length)} জন নেমে স্কুলে যাচ্ছে`;
+    this.note = { text: left > 0 ? `${landed}। এবার বাকি ${bangla(left)} জনকে আনো` : `${landed}। সবাই নিরাপদ!`, left: 6 };
     this.guide();
     this.show();
     yield* wait(0.3);
@@ -454,6 +532,8 @@ export class RescueScene extends ShopVisit {
   }
 
   private leaveBoat(): void {
+    this.ashore.clear();
+    useGuide.getState().setSigns(null);
     const { boat, hero, film, wood, storm } = this;
     film.end();
     boat.root.visible = wood.root.visible = storm.here = false;
@@ -474,14 +554,17 @@ export class RescueScene extends ShopVisit {
     hero.play("idle", 0);
   }
 
-  /** The map shows whom he can reach next. */
+  /** The map shows whom he can reach next, and where they get out. */
   private guide(): void {
     const { x, z } = this.boat.root.position;
     const room = ROOM - this.aboard;
     const waiting = this.parties.filter((party) => this.wants(party) && (party.id === "kalu" || party.bodies.length <= room));
     const far = ({ at }: Rescuable) => Math.hypot(at[0] - x, at[1] - z);
     const first = waiting.find(({ id }) => id === "kalu" && this.turn === "first") ?? waiting.sort((a, b) => far(a) - far(b))[0];
-    const goal = first ? { name: first.name, at: first.at } : { name: "স্কুলের কাছের পাড়", at: LANDING };
+    const signs = this.parties.filter((party) => this.wants(party)).map(({ name, at }) => ({ letter: this.letter, at, place: name }));
+    if (this.lands) signs.push({ letter: "🏫", at: LANDING, place: BANK_NAME });
+    useGuide.getState().setSigns(signs);
+    const goal = first ? { name: first.name, at: first.at } : { name: BANK_NAME, at: LANDING };
     if (goal.name === this.leads) return;
     this.leads = goal.name;
     useGuide.getState().lead({ ...goal, icon: this.letter });
@@ -495,7 +578,15 @@ export class RescueScene extends ShopVisit {
     const old = screen.view.rescue;
     if (!old || old.left !== left || old.aboard !== aboard || old.saved !== saved || old.whole !== whole)
       screen.set({ rescue: { left, aboard, saved, whole } });
-    screen.set({ hint: note?.text ?? (aboard > ROOM ? "নৌকা বেশি ভারী, আস্তে আর সাবধানে চালাও" : explain("row", "W চেপে বৈঠা মারো, A আর D চেপে নৌকা ঘোরাও")) });
+    screen.set({ hint: note?.text ?? (aboard > ROOM ? "নৌকা বেশি ভারী, আস্তে আর সাবধানে চালাও" : this.slowly() ?? explain("row", "W চেপে বৈঠা মারো, A আর D চেপে নৌকা ঘোরাও")) });
+  }
+
+  /** He is almost there, but too quick for anybody to get in or out. */
+  private slowly(): string | null {
+    const pace = Math.abs(this.rowing.speed);
+    const free = ROOM - this.aboard;
+    const near = this.parties.some((one) => this.wants(one) && (one.id === "kalu" || one.bodies.length <= free) && this.far(one.marker) < SLOW);
+    return near && pace > STOPS.pace ? "W ছেড়ে দাও, নৌকা আস্তে হলে তারা উঠতে পারবে" : null;
   }
 
   // ---- every frame ----
@@ -506,7 +597,7 @@ export class RescueScene extends ShopVisit {
     this.float(dt);
     this.time += dt;
     for (const party of this.parties) this.signal(party.marker, this.wants(party), dt);
-    this.signal(this.landing, this.aboard > 0 && !(this.turn === "first" && this.open), dt);
+    this.signal(this.landing, this.lands, dt);
     return runs;
   }
 
@@ -561,17 +652,14 @@ export class RescueScene extends ShopVisit {
   }
 
   /** They look for the boat and wave. */
-  private waits({ id, bodies, spots }: Party): void {
+  private waits({ id, bodies, spots, sit }: Party): void {
     const { hero, boat } = this;
-    if (id === "kalu") return this.hangs();
+    if (id === "kalu" || !sit) return this.hangs();
     const eyes = eyesOf(hero);
     bodies.forEach((body, i) => {
-      const [x, y, z, turned] = spots[i];
-      body.root.position.set(x, y, z);
-      body.root.rotation.set(0, turned, 0);
-      body.root.updateMatrixWorld(true);
+      sitOnRoof(body, spots[i], sit);
       if (body.resting || boat.root.position.distanceTo(body.root.position) > 45) return;
-      body.pose.lookAt(eyes, turned, 0.8);
+      body.pose.lookAt(eyes, spots[i][3], 0.8);
       if (i === 0) wave(body, this.time);
     });
   }
@@ -608,6 +696,7 @@ export class RescueScene extends ShopVisit {
 
   override dispose(): void {
     super.dispose();
+    useGuide.getState().setSigns(null);
     this.landing.dispose();
     for (const { marker } of this.parties) marker.dispose();
   }
