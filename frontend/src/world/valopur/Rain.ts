@@ -11,9 +11,10 @@ const NEAR = 11;
 const LIGHT = /* glsl */ `
   uniform float uFlash;
   uniform vec4 uLamp;
+  uniform float uDay;
   vec3 lightOf(vec3 at) {
     vec3 to = uLamp.xyz - at;
-    return vec3(0.13, 0.15, 0.185) + vec3(0.5, 0.56, 0.7) * uFlash + vec3(1.0, 0.6, 0.28) * uLamp.w * 2.4 / (1.0 + dot(to, to) * 0.5);
+    return vec3(0.13, 0.15, 0.185) + vec3(0.36, 0.38, 0.4) * uDay + vec3(0.5, 0.56, 0.7) * uFlash + vec3(1.0, 0.6, 0.28) * uLamp.w * 2.4 / (1.0 + dot(to, to) * 0.5);
   }`;
 
 /** Falling streaks and small splashes on the ground. Under roofs it is dry. */
@@ -33,6 +34,7 @@ export class Rain {
       uFlash: flash,
       uLamp: lamp,
       uAmount: { value: 1 },
+      uDay: { value: 0 },
     };
     const material = (vertexShader: string, fragmentShader: string) =>
       new THREE.ShaderMaterial({
@@ -50,9 +52,10 @@ export class Rain {
     this.root.visible = false;
   }
 
-  /** amount = 0..1. */
-  update(dt: number, eye: THREE.Vector3, amount: number): void {
-    const { uTime, uEye, uAmount } = this.uniforms;
+  /** amount = 0..1; day: the grey light of the sky is on the drops. */
+  update(dt: number, eye: THREE.Vector3, amount: number, day = false): void {
+    const { uTime, uEye, uAmount, uDay } = this.uniforms;
+    uDay.value = Number(day);
     uTime.value += dt;
     uEye.value.copy(eye);
     uAmount.value = amount;

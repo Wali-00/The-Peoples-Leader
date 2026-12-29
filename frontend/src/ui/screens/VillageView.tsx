@@ -10,11 +10,14 @@ import { useMissions } from "../../game/missionStore";
 import { useNoCursor } from "../useNoCursor";
 import { useUi } from "../uiStore";
 import { AnswerMenu } from "./AnswerMenu";
+import { BudgetMenu } from "./BudgetMenu";
 import { ChaseMeter } from "./ChaseMeter";
 import { ClothMenu } from "./ClothMenu";
 import { DayClock } from "./DayClock";
 import { DeskPointer } from "./DeskPointer";
+import { FundPanel } from "./FundPanel";
 import { HealthBar } from "./HealthBar";
+import { LoadMeter } from "./LoadMeter";
 import { MenuButton } from "./MenuButton";
 import { LoadingCurtain } from "./LoadingCurtain";
 import { MiniMap } from "./MiniMap";
@@ -22,6 +25,7 @@ import { MissionBadge } from "./MissionBadge";
 import { MissionDone } from "./MissionDone";
 import { MissionPanel } from "./MissionPanel";
 import { MoneyBadge } from "./MoneyBadge";
+import { NailMeter } from "./NailMeter";
 import { PauseMenu } from "./PauseMenu";
 import { PhotoFinder } from "./PhotoFinder";
 import { RescuePanel } from "./RescuePanel";
@@ -76,7 +80,7 @@ export function VillageView() {
         .then((opened) => {
           loading.stop();
           if (gameRef.current !== game) return opened.life.dispose();
-          life = opened.life;
+          life = lifeRef.current = opened.life;
           game.hero!.health.subscribe((value, max) => setLife({ value, max }));
           game.start();
           setVillage({ game, ...opened });
@@ -100,6 +104,7 @@ export function VillageView() {
     if (paused) AudioManager.get().hushPlaces();
   }, [paused, map, list]);
 
+  const lifeRef = useRef<VillageLife | null>(null);
   const busyRef = useRef(busy);
   const mapRef = useRef(map);
   useEffect(() => {
@@ -123,7 +128,8 @@ export function VillageView() {
 
   /** The list of missions: the game waits meanwhile, as with the map. */
   const openList = (open: boolean) => {
-    if (open && !mayOpen()) return;
+    // while he rows, drives the van or works on the roof he cannot choose another mission
+    if (open && (!mayOpen() || lifeRef.current?.played)) return;
     useMissions.getState().setOpen(open);
   };
 
@@ -198,6 +204,9 @@ export function VillageView() {
               onSay={(i) => village.life.answer(i)}
             />
           )}
+          {view.part === "menu" && view.budget !== null && (
+            <BudgetMenu money={view.budget} onBuy={(bought) => village.life.spend(bought)} />
+          )}
           {view.map && (
             <figure className="deed-map">
               <img src={view.map} alt="দলিলের নকশা" />
@@ -224,6 +233,9 @@ export function VillageView() {
           {view?.clock != null && <DayClock minutes={view.clock} />}
           {view?.gap != null && <ChaseMeter gap={view.gap} watched={view.watched} />}
           {view?.rescue && <RescuePanel {...view.rescue} />}
+          {view?.fund && <FundPanel {...view.fund} />}
+          {view?.load && <LoadMeter {...view.load} />}
+          {view?.nailing && <NailMeter {...view.nailing} />}
           <MissionDone />
         </>
       )}

@@ -1767,3 +1767,210 @@ body.no-cursor button {
     opacity: 0.9;
   }
 }
+
+/* ---------- Mission ঝ: money for the roof, the shop, the van and the nails ---------- */
+.day-clock.fund {
+  width: 214px;
+}
+.day-clock.fund small {
+  display: block;
+  color: var(--gold);
+  font-size: 14px;
+}
+.day-clock.fund li {
+  display: flex;
+  gap: 5px;
+}
+.day-clock.fund li span {
+  margin-left: auto;
+}
+.budget {
+  position: fixed;
+  top: 50%;
+  right: 3vw;
+  z-index: 7;
+  width: min(560px, 60vw);
+  max-height: 94vh;
+  overflow: auto;
+  padding: 14px 20px 16px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(232, 196, 106, 0.4);
+  border-radius: 10px;
+  background: rgba(10, 9, 7, 0.86);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  animation: fade-in 0.4s;
+}
+.budget header,
+.budget footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 18px;
+}
+.budget h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 22px;
+}
+.budget h3 {
+  margin: 9px 0 5px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.budget p {
+  margin: 0;
+  font-size: 16px;
+}
+.budget section > div {
+  display: flex;
+  gap: 8px;
+}
+.budget section button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 7px 11px;
+  border: 1px solid rgba(232, 196, 106, 0.28);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.budget section button small {
+  font-size: 13.5px;
+  opacity: 0.8;
+}
+.budget section button span {
+  color: var(--gold);
+}
+.budget section button:hover:not(:disabled),
+.budget button:focus-visible {
+  border-color: var(--gold);
+}
+.budget section button.chosen {
+  border-color: var(--gold);
+  background: rgba(150, 108, 30, 0.42);
+}
+.budget section button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.budget footer {
+  margin-top: 12px;
+}
+.budget .strong {
+  margin-left: 9px;
+}
+.budget .strong i {
+  display: inline-block;
+  width: 22px;
+  height: 9px;
+  margin-right: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.budget .strong i.on {
+  background: #6fb871;
+}
+.budget .buy {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: rgba(132, 92, 20, 0.7);
+  color: #fff6df;
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.budget .buy:hover {
+  background: rgba(168, 118, 28, 0.85);
+}
+.load-bar {
+  height: 9px;
+  margin: 5px 0 4px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.load-bar i {
+  display: block;
+  height: 100%;
+  background: #5fae69;
+  transition: width 0.15s linear;
+}
+.chase-meter.danger .load-bar i {
+  background: #d33a2c;
+}
+.nail-meter {
+  position: fixed;
+  left: 50%;
+  bottom: 13vh;
+  z-index: 11;
+  width: min(460px, 80vw);
+  padding: 9px 18px 10px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(243, 212, 138, 0.5);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+.nail-meter b {
+  font-size: 18px;
+}
+.nail-bar {
+  position: relative;
+  height: 18px;
+  margin: 6px 0 7px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #a8321f, #c9772c 50%, #a8321f);
+}
+.nail-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: #4fae5c;
+  box-shadow: 0 0 8px rgba(110, 230, 130, 0.5);
+}
+.nail-bar u {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 0 6px #000;
+}
+.nail-meter p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+}
+.nail-meter p .danger {
+  color: #ff8a76;
+}
+.nail-meter .nails i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin: 0 4px;
+  border: 1.5px solid #cfd4d8;
+  border-radius: 50%;
+}
+.nail-meter .nails i.in {
+  background: #cfd4d8;
+}

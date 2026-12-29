@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Game } from "../engine/Game";
 import type { Player } from "../entities/Player";
 import { MissionMarker } from "../world/MissionMarker";
+import type { Purchase } from "./missions/roofWork";
 import type { Story } from "./story";
 
 /** Shops with a menu. */
@@ -19,10 +20,12 @@ export type MeetingScene = "summons" | "invite" | "meeting";
 export type ReliefScene = "card" | "register" | "store" | "photo" | "gift";
 /** The scenes of the eighth mission. */
 export type StormScene = "storm" | "jetty" | "rescue" | "shelter";
+/** The scenes of the ninth mission. */
+export type RoofScene = "ruin" | "give" | "budget" | "haul" | "nailing" | "opening";
 /** Places where a mission goes on. */
 export type SceneName =
   | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene
-  | ReliefScene | StormScene | "retry";
+  | ReliefScene | StormScene | RoofScene | "retry";
 
 /** In these scenes the player clicks on something in the picture itself. */
 export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo"]);
@@ -59,6 +62,39 @@ export interface VisitView {
   photos: number | null;
   /** He fetches people with the boat; null = he does something else. */
   rescue: Rescue | null;
+  /** He collects money for the roof; null = he does not. */
+  fund: Fund | null;
+  /** He buys what the roof needs, with so much money; null = he is not in that shop. */
+  budget: number | null;
+  /** He drives the van with the tin; null = he does something else. */
+  load: Load | null;
+  /** He works on the roof; null = he does not. */
+  nailing: Nailing | null;
+}
+
+/** Who has given money for the roof; given = null: he has not asked there yet. */
+export interface Fund {
+  money: number;
+  givers: { name: string; given: number | null }[];
+}
+
+/** How restless the tin on the van is, 0..10, and how many sheets have fallen. */
+export interface Load {
+  loose: number;
+  fallen: number;
+}
+
+/** A blow with the hammer, or a sheet that has to be put into its place. */
+export interface Nailing {
+  part: "sheet" | "nail";
+  /** Where the needle is, 0..1. It moves all the time: read it for every picture. */
+  needle: { at: number };
+  /** The green part: its middle and half its width, 0..1. */
+  green: { at: number; half: number };
+  /** Sheets that are fixed, nails that are in this one, and nails that were bent. */
+  sheets: number;
+  nails: number;
+  bent: number;
 }
 
 /** How the rescue with the boat goes; a new object whenever something changes. */
@@ -130,6 +166,9 @@ export abstract class ShopVisit {
 
   /** The player has chosen what Shanto says. */
   answer?(i: number): void;
+
+  /** The player has decided what he buys for the roof. */
+  spend?(bought: Purchase): void;
 
   /** The mouse is here: -1..1 across and up the picture. True over something he can take. */
   point?(x: number, y: number): boolean;

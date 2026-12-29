@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "../engine/Collision";
-import { type Bicycle, WHEELBASE } from "../world/valopur/Bicycle";
+import { WHEELBASE } from "../world/valopur/Bicycle";
 
 /** What the player wants the bicycle to do. */
 export interface Steering {
@@ -25,10 +25,39 @@ export interface Land {
   rolls(x: number, z: number): number;
 }
 
-/** Metres per second. */
-const PACE = { ride: 5.4, quick: 8.6, back: 1 };
-/** Faster by so much in one second; slower by itself, and with the brakes. */
-const PULL = 2.6;
+/** Something with wheels. Its hind wheels touch the ground at its origin, and it rolls towards +Z. */
+export interface Rolling {
+  readonly root: THREE.Object3D;
+  roll(metres: number): void;
+  steer(angle: number): void;
+}
+
+/** What one kind of cycle can do. */
+export interface Build {
+  /** Metres from the hind wheel to the front wheel. */
+  base: number;
+  /** Metres per second. */
+  pace: { ride: number; quick: number; back: number };
+  /** Faster by so much in one second. */
+  pull: number;
+  /** Slow on two wheels nobody goes quite straight; 0 = it has three. */
+  shaky: number;
+  /** Round these points it and its rider take up room: metres before the hind wheel. */
+  room: [along: number, radius: number][];
+}
+
+const BICYCLE: Build = {
+  base: WHEELBASE,
+  pace: { ride: 5.4, quick: 8.6, back: 1 },
+  pull: 2.6,
+  shaky: 1,
+  room: [
+    [WHEELBASE + 0.12, 0.2],
+    [0.72, 0.3],
+    [0.05, 0.24],
+  ],
+};
+/** Slower by so much in one second by itself, and with the brakes. */
 const COAST = 0.55;
 const BRAKE = 6;
 /** The handlebar does not turn further, and in a bend nobody is pressed harder to the side. */
@@ -37,12 +66,6 @@ const MOST_PRESS = 3.4;
 /** He leans a little less than physics wants. */
 const LEAN = 0.85;
 
-/** Round these points the bicycle and its rider take up room: metres before the hind wheel. */
-const ROOM: [along: number, radius: number][] = [
-  [WHEELBASE + 0.12, 0.2],
-  [0.72, 0.3],
-  [0.05, 0.24],
-];
 /** It may touch things on both sides by so much. */
 const SQUEEZE = 0.1;
 /** So steep a bank it goes down; up again it always comes. Metres within `look` metres. */
@@ -66,7 +89,8 @@ export class CycleDrive {
   turned = 0;
   /** How far it leans to the left in a bend. */
   lean = 0;
-  private readonly bike: Bicycle;
+  private readonly bike: Rolling;
+  private readonly build: Build;
   private readonly world: CollisionWorld;
   private readonly land: Land;
   /** Pushes a point out of people and vehicles. */
@@ -76,11 +100,13 @@ export class CycleDrive {
   private time = 0;
 
   constructor(
-    bike: Bicycle,
+    bike: Rolling,
     world: CollisionWorld,
     land: Land,
     others: (at: THREE.Vector3, radius: number) => void,
+    build: Build = BICYCLE,
   ) {
+    this.build = build;
     this.bike = bike;
     this.world = world;
     this.land = land;
@@ -103,14 +129,13 @@ export class CycleDrive {
     this.push(dt, want);
     // faster means wider bends
     const v = Math.abs(this.speed);
-    const most = Math.min(MOST_TURN, Math.atan((MOST_PRESS * WHEELBASE) / Math.max(0.5, v * v)));
+    const most = Math.min(MOST_TURN, Math.atan((MOST_PRESS * this.build.base) / Math.max(0.5, v * v)));
     this.time += dt;
-    // slow on two wheels nobody goes quite straight
-    const shaky = v > 0.2 && this.speed > 0 ? Math.max(0, 1 - v / 2.6) : 0;
+    const shaky = v > 0.2 && this.speed > 0 ? this.build.shaky * Math.max(0, 1 - v / 2.6) : 0;
     const sway = Math.sin(this.time * 4.1) * 0.05 * shaky;
     const quick = want.turn === 0 ? 5 : 3.6;
     this.turned = THREE.MathUtils.damp(this.turned, want.turn * most + sway, quick, dt);
-    const turning = (this.speed * Math.tan(this.turned)) / WHEELBASE;
+    const turning = (this.speed * Math.tan(this.turned)) / this.build.base;
     rotation.y += turning * dt;
     const metres = this.speed * dt;
     position.x += Math.sin(rotation.y) * metres;
@@ -141,14 +166,14 @@ export class CycleDrive {
     const slope = -this.bike.root.rotation.x;
     const ease = this.land.rolls(x, z) * THREE.MathUtils.clamp(1 - slope * 2.2, 0.45, 1.25);
     if (ahead && this.speed > -0.05) {
-      const top = (quick ? PACE.quick : PACE.ride) * ease;
+      const top = (quick ? this.build.pace.quick : this.build.pace.ride) * ease;
       // it takes a moment to get going, and the last bit of speed takes longest
-      const pull = PULL * Math.min(1, (top - this.speed) / 1.2);
+      const pull = this.build.pull * Math.min(1, (top - this.speed) / 1.2);
       this.speed += (pull > 0 ? pull : -COAST) * dt;
       return;
     }
     if (back && this.speed < 0.12) {
-      this.speed = THREE.MathUtils.damp(this.speed, -PACE.back * ease, 4, dt);
+      this.speed = THREE.MathUtils.damp(this.speed, -this.build.pace.back * ease, 4, dt);
       return;
     }
     const slower = (back || (ahead && this.speed < 0) ? BRAKE : COAST + (1 - ease) * 2) * dt;
@@ -175,7 +200,7 @@ export class CycleDrive {
 
   private deepest(): number {
     return Math.max(
-      ...ROOM.map(([along, radius]) => this.world.depth(this.along(along, this.at), radius)),
+      ...this.build.room.map(([along, radius]) => this.world.depth(this.along(along, this.at), radius)),
     );
   }
 
@@ -185,7 +210,7 @@ export class CycleDrive {
     const { at, out } = this;
     let held = 0;
     let grazed = 0;
-    for (const [along, radius] of ROOM) {
+    for (const [along, radius] of this.build.room) {
       this.along(along, at);
       out.copy(at);
       this.world.resolve(out, radius);
@@ -206,7 +231,7 @@ export class CycleDrive {
       }
       position.x += cos * left;
       position.z -= sin * left;
-      rotation.y -= THREE.MathUtils.clamp(left / WHEELBASE, -0.06, 0.06);
+      rotation.y -= THREE.MathUtils.clamp(left / this.build.base, -0.06, 0.06);
     }
     if (metres < 1e-5) return;
     this.speed *= 1 - Math.min(1, held / metres) * 0.7;
@@ -218,7 +243,7 @@ export class CycleDrive {
     if (this.speed === 0) return true;
     const bank = this.speed > 0 && this.waterAhead();
     const way = Math.sign(this.speed);
-    const wheel = this.speed > 0 ? WHEELBASE : 0;
+    const wheel = this.speed > 0 ? this.build.base : 0;
     const { land } = this;
     const { y } = this.bike.root.position;
     const here = this.along(wheel, this.at);
@@ -234,7 +259,7 @@ export class CycleDrive {
 
   private waterAhead(): boolean {
     for (let far = 0; far <= SHORE; far += 0.5) {
-      const { x, z } = this.along(WHEELBASE + far, this.at);
+      const { x, z } = this.along(this.build.base + far, this.at);
       if (this.land.depth(x, z) > 0) return true;
     }
     return false;
@@ -242,7 +267,7 @@ export class CycleDrive {
 
   /** How deep the front wheel is in the water, in metres. */
   get wet(): number {
-    const { x, z } = this.along(WHEELBASE, this.at);
+    const { x, z } = this.along(this.build.base, this.at);
     const { land } = this;
     // on a bridge the wheel is above it
     const dry = land.ground(x, z, this.bike.root.position.y + 0.3) >= land.surface;
@@ -254,9 +279,9 @@ export class CycleDrive {
     const { position, rotation } = this.bike.root;
     const { x, y, z } = position;
     const hind = this.land.ground(x, z, y + 0.3);
-    const tip = this.along(WHEELBASE, this.at);
+    const tip = this.along(this.build.base, this.at);
     const front = this.land.ground(tip.x, tip.z, y + 0.3);
     position.y = THREE.MathUtils.damp(y, hind, 16, dt);
-    rotation.x = THREE.MathUtils.damp(rotation.x, -Math.atan2(front - hind, WHEELBASE), 12, dt);
+    rotation.x = THREE.MathUtils.damp(rotation.x, -Math.atan2(front - hind, this.build.base), 12, dt);
   }
 }

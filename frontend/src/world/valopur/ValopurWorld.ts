@@ -814,10 +814,8 @@ export class ValopurWorld implements Place {
     this.time += dt;
     wind.uTime.value += this.tempest.windTime(dt);
     this.sky.update(this.time);
-    if (this.tempest.on) {
-      this.tempest.update(dt, camera.position);
-      this.rage();
-    }
+    this.tempest.update(dt, camera.position);
+    if (this.tempest.on) this.rage();
     this.sky.mesh.position.copy(camera.position);
     this.salon.update(dt, camera);
     this.cloth.update(dt, camera);

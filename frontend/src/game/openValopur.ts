@@ -30,6 +30,7 @@ import { MeetingMission } from "./missions/MeetingMission";
 import { NightMission } from "./missions/NightMission";
 import { PapersMission } from "./missions/PapersMission";
 import { ReliefMission } from "./missions/ReliefMission";
+import { RoofMission } from "./missions/RoofMission";
 import { StormMission } from "./missions/StormMission";
 
 /**
@@ -67,7 +68,7 @@ export async function openValopur(
     game.addCharacter(barber.body),
     game.addCharacter(hasem.body),
     game.addCharacter(joynal.body),
-    game.addPlayer(hero, ["sit", "swim", "tread", "pickup"]),
+    game.addPlayer(hero, ["sit", "swim", "tread", "pickup", "crouch"]),
   ]);
   world.animals.people = folk.people;
   const bike = new Bicycle(world.surfaces);
@@ -104,6 +105,7 @@ export async function openValopur(
     ReliefMission.prepare(game, world, hero),
   ]);
   const stormThings = StormMission.prepare(game, world, nightThings.fire);
+  const roofThings = await RoofMission.prepare(game, world, bazaarThings.money);
   // everybody can also be lit by the lamps of the night
   world.lightBy(game.scene);
   await game.warmUp(progress);
@@ -134,7 +136,7 @@ export async function openValopur(
     },
   };
   const cycling = new Cycling(game, hero, bike, land, folk, screen);
-  folk.parked = [cycling.middle, reliefThings.van.root.position];
+  folk.parked = [cycling.middle, reliefThings.van.root.position, roofThings.van.root.position];
   const sound = new VillageSound(world.animals, (x, z) => world.indoors(x, z), () => world.tempest.on);
   const family = new Family(folk);
   const shops = {
@@ -155,11 +157,12 @@ export async function openValopur(
     game, hero, folk, family, world, reliefThings, nightThings.camera, screen, rest, cycling,
   );
   const storm = new StormMission(game, hero, folk, family, world, stormThings, screen, cycling);
+  const roof = new RoofMission(game, hero, folk, family, world, roofThings, screen, cycling, land);
   night.morning = () => bazaar.load();
   meeting.morning = () => relief.load();
-  await Promise.all([night.load(), bazaar.resume(), relief.resume()]);
+  await Promise.all([night.load(), bazaar.resume(), relief.resume(), roof.resume()]);
   const awake = await storm.resume();
-  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm];
+  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof];
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);
