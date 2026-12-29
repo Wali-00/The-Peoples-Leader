@@ -4,6 +4,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import type { CollisionWorld } from "../../engine/Collision";
 import { GRIME, ROOM_HEAD, ROOM_LIGHT } from "../salon/RoomLight.glsl";
+import { SHINE } from "../../engine/post/Reflections";
 import { REFLECTED } from "../layers";
 import { DAY, NIGHT_OUT, TUBE_IN } from "../nightTones";
 import { AirRoom, type AirGrid, OPEN } from "./RoomAir";
@@ -188,8 +189,13 @@ export abstract class LitRoom extends AirRoom {
           "#include <color_fragment>",
           GRIME,
         );
+      if (name === "floor")
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <dithering_fragment>",
+          `#include <dithering_fragment>\n${SHINE("0.42 * inside * step(0.9, flatN.y)")}`,
+        );
     };
-    material.customProgramCacheKey = () => (plain ? "room|grime" : "room");
+    material.customProgramCacheKey = () => (plain ? "room|grime" : name === "floor" ? "room|floor" : "room");
   }
 
   /** All mirrors of a shop hang in one plane, so one reflection serves them. */

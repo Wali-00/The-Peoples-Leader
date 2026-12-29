@@ -13,6 +13,21 @@ export interface Grade {
   corners: number;
   /** Lamps, fire and bright glass shine from this brightness on, this strongly. */
   glow: { from: number; strength: number };
+  /** Grains of the film in dark parts: 0.03 can just be seen. */
+  grain: number;
+}
+
+/** Banks of mist that lie low over fields and water and drift with the wind. */
+export interface Mist {
+  /** Its colour, as bright as the sky makes it. */
+  colour: THREE.Color;
+  /** What a metre of it hides at the ground, and how high it lies, in metres. */
+  thick: number;
+  high: number;
+  drift: THREE.Vector2;
+  /** Where there is bare earth (red) or a roof (blue) it is thin; and where that picture lies: x, z, 1 / size. */
+  ground: THREE.Texture;
+  sheet: THREE.Vector4;
 }
 
 /** Dust and mist in the air: light on its way through them can be seen. */
@@ -25,12 +40,15 @@ export interface Air {
   shafts: THREE.Color;
   /** The light of all lamps in the air, see LampLight, and how much of it is seen. */
   lamps?: { grid: Record<string, THREE.IUniform>; strength: number };
+  mist?: Mist;
 }
 
 /** How a place looks through the camera at this moment. */
 export interface Mood {
   grade: Grade;
   air?: Air;
+  /** Some floor here shines: a wet road or polished tiles. */
+  shining?: boolean;
 }
 
 export const DAY: Grade = {
@@ -40,6 +58,7 @@ export const DAY: Grade = {
   colour: 1.12,
   corners: 0.3,
   glow: { from: 1.7, strength: 0.16 },
+  grain: 0.004,
 };
 
 /** An hour before the sun goes down: everything is golden, and the shade is blue. */
@@ -50,6 +69,7 @@ export const EVENING: Grade = {
   colour: 1.14,
   corners: 0.36,
   glow: { from: 1.3, strength: 0.24 },
+  grain: 0.008,
 };
 
 /** Under dark clouds: cold and flat, a green shade as before heavy rain. */
@@ -60,6 +80,7 @@ export const STORM: Grade = {
   colour: 0.92,
   corners: 0.42,
   glow: { from: 1.7, strength: 0.14 },
+  grain: 0.012,
 };
 
 /** The night of the storm: nearly without colour, only a lantern is warm. */
@@ -70,6 +91,7 @@ export const STORM_NIGHT: Grade = {
   colour: 0.62,
   corners: 0.5,
   glow: { from: 0.85, strength: 0.28 },
+  grain: 0.03,
 };
 
 export const NIGHT: Grade = {
@@ -79,6 +101,7 @@ export const NIGHT: Grade = {
   colour: 1.06,
   corners: 0.42,
   glow: { from: 0.75, strength: 0.3 },
+  grain: 0.022,
 };
 
 export const INDOORS: Grade = {
@@ -88,6 +111,7 @@ export const INDOORS: Grade = {
   colour: 1.08,
   corners: 0.36,
   glow: { from: 1.4, strength: 0.2 },
+  grain: 0.01,
 };
 
 /** Without any change, for a place that has no mood of its own. */
@@ -98,6 +122,7 @@ export const PLAIN: Grade = {
   colour: 1.07,
   corners: 0.28,
   glow: { from: 2, strength: 0.13 },
+  grain: 0.004,
 };
 
 type Three = readonly [number, number, number];
@@ -118,5 +143,6 @@ export function blendGrades(a: Grade, b: Grade, part: number): Grade {
       from: mix(a.glow.from, b.glow.from),
       strength: mix(a.glow.strength, b.glow.strength),
     },
+    grain: mix(a.grain, b.grain),
   };
 }

@@ -18,6 +18,8 @@ export interface GraphicsProfile {
   least: number;
   /** Size of the sharp shadow picture round the hero; 0 = people throw no shadow. */
   shadowSize: number;
+  /** Size of the wider picture round it, for people and trees farther away; 0 = only what never moves. */
+  wideShadow: number;
   /** Smooth edges. */
   antialias: boolean;
   /** Amount of rice and grass: 1 = as thick as in the opening film. */
@@ -33,6 +35,12 @@ export interface GraphicsProfile {
   glow: boolean;
   /** Steps of the sunbeams and the lamp light through the air; 0 = clear air. */
   air: number;
+  /** Steps of a ray from a wet road or a polished floor to what it reflects; 0 = only the sky. */
+  floors: number;
+  /** The road runs past a rider in a blur. */
+  blur: boolean;
+  /** So many petals and leaves are in the air at most. */
+  petals: number;
 }
 
 export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
@@ -40,6 +48,7 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     pixelRatio: 0.7,
     least: 0.7,
     shadowSize: 0,
+    wideShadow: 0,
     antialias: false,
     plants: 0.25,
     grass: 0,
@@ -48,11 +57,15 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     shade: false,
     glow: false,
     air: 0,
+    floors: 0,
+    blur: false,
+    petals: 40,
   },
   standard: {
     pixelRatio: 1,
     least: 0.7,
-    shadowSize: 2048,
+    shadowSize: 1536,
+    wideShadow: 1536,
     antialias: true,
     plants: 0.65,
     grass: 11,
@@ -61,11 +74,15 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     shade: false,
     glow: true,
     air: 10,
+    floors: 16,
+    blur: true,
+    petals: 110,
   },
   ultra: {
     pixelRatio: 1.15,
     least: 0.8,
     shadowSize: 2048,
+    wideShadow: 2048,
     antialias: true,
     plants: 1,
     grass: 21,
@@ -74,11 +91,15 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     shade: true,
     glow: true,
     air: 16,
+    floors: 24,
+    blur: true,
+    petals: 180,
   },
   max: {
     pixelRatio: 1.5,
     least: 1,
-    shadowSize: 4096,
+    shadowSize: 3072,
+    wideShadow: 4096,
     antialias: true,
     plants: 1,
     grass: 32,
@@ -87,6 +108,9 @@ export const GRAPHICS: Record<GraphicsLevel, GraphicsProfile> = {
     shade: true,
     glow: true,
     air: 24,
+    floors: 36,
+    blur: true,
+    petals: 260,
   },
 };
 

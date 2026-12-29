@@ -152,6 +152,9 @@ export class LandPaint {
   }
 
   /** For shaders: `sheetAt(xz)` gives the place in these pictures. */
+  /** Where the pictures lie, for programs that have no use for sheetAt: x, z, 1 / size. */
+  static readonly PLACE = new THREE.Vector4(SHEET[0], SHEET[1], 1 / WIDE, 1 / LONG);
+
   static readonly GLSL = /* glsl */ `
     uniform sampler2D uSheet, uCrops;
     vec2 sheetAt(vec2 p) { return (p - vec2(${SHEET[0].toFixed(1)}, ${SHEET[1].toFixed(1)})) / vec2(${WIDE.toFixed(1)}, ${LONG.toFixed(1)}); }

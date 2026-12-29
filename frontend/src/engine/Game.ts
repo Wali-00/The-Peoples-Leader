@@ -12,6 +12,7 @@ import { createRenderer } from "./createRenderer";
 import { PostEffects } from "./PostEffects";
 import { drawEverything, nextPicture, uploadPictures } from "./warmUp";
 import { LIVING } from "../world/layers";
+import { Treading } from "../world/tread";
 import type { Place } from "../world/Place";
 import {
   GRAPHICS,
@@ -27,6 +28,8 @@ import { fallFacing } from "../combat/falling";
 const BODY_ROOM = 0.45;
 /** More points than this for one point of the screen cannot be seen. */
 const MOST_POINTS = 2.4;
+/** One sees the grass give way to others who are this near, in metres. */
+const TREADS = 8;
 /** The browser is still busy in the first seconds; that says nothing about the computer. */
 const SETTLING = 5;
 /**
@@ -56,6 +59,7 @@ export class Game {
   private place: Place | null = null;
   private disposed = false;
   private readonly characters: Character[] = [];
+  private readonly treading = new Treading();
   private player: Player | null = null;
   private readonly enemies: Enemy[] = [];
   /** Nobody falls onto these points, e.g. into a fire. */
@@ -180,6 +184,9 @@ export class Game {
   }
 
   private draw(): void {
+    // a rider stays sharp, and in a film the one it shows
+    const seen = this.player?.root.position;
+    if (seen) this.effects.sharp = this.camera.position.distanceTo(seen) + 0.9;
     if (this.canvas)
       this.effects.render(
         this.renderer,
@@ -442,7 +449,18 @@ export class Game {
       // in a flood the water is not everywhere at the same height
       player.surface = this.place?.surface ?? 0;
     }
+    if (player) this.treadGrass(dt, player.root.position);
     this.place?.update(dt, this.camera);
+  }
+
+  /** Grass and crops give way to the hero and to those near him. */
+  private treadGrass(dt: number, at: THREE.Vector3): void {
+    const others = this.characters
+      .filter((c) => c !== this.player && !c.resting && c.root.position.distanceToSquared(at) < TREADS * TREADS)
+      .map(({ root }) => root.position);
+    others.sort((a, b) => a.distanceToSquared(at) - b.distanceToSquared(at));
+    this.treading.update(dt, at, others);
+    this.place?.passBy?.([at, ...others]);
   }
 
   /** Moves the body and raises dust where feet or a falling man hit the ground. */
@@ -601,6 +619,7 @@ export class Game {
   dispose(): void {
     this.disposed = true;
     this.place?.dispose();
+    this.treading.dispose();
     this.effects.dispose();
     this.renderer.setAnimationLoop(null);
     this.renderer.domElement.removeEventListener("webglcontextlost", this.graphicsLost);

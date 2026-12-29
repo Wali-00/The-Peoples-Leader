@@ -1909,6 +1909,12 @@ body.no-cursor button {
 .chase-meter.danger .load-bar i {
   background: #d33a2c;
 }
+.sneak .load-bar.notices i {
+  background: #e0a03a;
+}
+.sneak.danger .load-bar:not(.notices) i {
+  background: #5fae69;
+}
 .nail-meter {
   position: fixed;
   left: 50%;

@@ -26,6 +26,8 @@ export interface Place {
   /** How deep the water is, 0 on land, and the height of its surface. */
   depth?(x: number, z: number): number;
   readonly surface?: number;
+  /** Who is near the hero, he first: cloth on a line gives way to them. */
+  passBy?(people: readonly THREE.Vector3[]): void;
   /** Somebody moves in the water. */
   ripple?(x: number, z: number, strength: number): void;
   /** How bright the picture must be for an eye at this point. */

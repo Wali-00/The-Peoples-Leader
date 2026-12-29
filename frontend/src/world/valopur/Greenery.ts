@@ -17,8 +17,9 @@ import type { LandPaint } from "./LandPaint";
 import { Meadow } from "./Meadow";
 import type { Sight } from "./Sight";
 import { BANYAN, BANYAN_PILLARS, BANYAN_ROOM, BANYAN_THICK, createBanyan } from "./Banyan";
-import { type TreeMaps, createTrees } from "./Trees";
-import { sunThrough } from "./sunThrough";
+import { type Crown, type TreeMaps, createTrees } from "./Trees";
+import { sunThrough } from "../sunThrough";
+import { swaying } from "../wind";
 import {
   type Crop,
   DEN,
@@ -97,6 +98,8 @@ export class Greenery {
   /** Everything large: it throws far shadows and is mirrored by the water. */
   readonly trees = new THREE.Group();
   readonly meadow: Meadow;
+  /** Leaves and petals fall from here. */
+  readonly sources: Crown[];
   /** The flowers of the mustard, which are too bright for a night. */
   private readonly mustard: THREE.MeshStandardMaterial;
   private readonly trunks: [x: number, z: number, radius: number][] = [];
@@ -105,8 +108,10 @@ export class Greenery {
     const spots = this.plan(paint);
     const palms = createPalms(maps.frond, spots.palms, landHeight);
     giveBark(palms, maps);
+    const { trees, crowns } = createTrees(maps, spots.trees, sight, inTheOpen);
+    this.sources = crowns;
     this.trees.add(
-      createTrees(maps, spots.trees, sight, inTheOpen),
+      trees,
       palms,
       createBananas(maps.banana, spots.bananas, landHeight),
       createBamboos(maps.leaves, spots.bamboos),
@@ -223,7 +228,7 @@ export class Greenery {
 
   /** The moon takes the colour out of the yellow fields. */
   setNight(on: boolean): void {
-    this.mustard.color.set(on ? "#4d6a9c" : "#ffffff");
+    this.mustard.color.set(on ? "#4d6a9c" : "#d6cdb4");
   }
 
   private static crops(maps: PlantMaps, mustard: THREE.MeshStandardMaterial): THREE.Group {
@@ -382,6 +387,7 @@ function createBamboos(map: THREE.Texture, spots: Spot[]): THREE.Group {
     sunThrough(shader, 1.3);
   };
   leaf.customProgramCacheKey = () => "bamboo";
+  swaying(leaf, 0.13);
   const stem = new THREE.MeshStandardMaterial({
     color: "#7d8f45",
     roughness: 0.6,

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { wind } from "../Foliage";
+import { wind } from "../wind";
 import { seededRandom } from "../layout";
 import { insideBanks, landHeight, type Rect } from "./plan";
 

@@ -12,13 +12,10 @@ import {
   seededRandom,
   yardMask,
 } from "./layout";
+import { TREAD, treading } from "./tread";
+import { sunThrough } from "./sunThrough";
+import { WIND, feelWind } from "./wind";
 
-/** Shared by every plant, so the wind moves over the fields as one wave. */
-export const wind = {
-  uTime: { value: 0 },
-  /** How hard it blows: 1 = a quiet day, about 4 = a storm. */
-  uForce: { value: 1 },
-};
 /** Plants can be seen this much further than usual. */
 export const plantReach = { value: 1 };
 /** Plants are this much wider than usual: where only a few stand, each must hide more ground. */
@@ -87,8 +84,8 @@ export function plantMaterial(
   material.alphaToCoverage = true;
   material.customProgramCacheKey = () => `plant|${reach}`;
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = wind.uTime;
-    shader.uniforms.uForce = wind.uForce;
+    feelWind(shader);
+    treading(shader);
     shader.uniforms.uReach = plantReach;
     shader.uniforms.uWidth = plantWidth;
     shader.uniforms.uSway = { value: sway };
@@ -97,7 +94,7 @@ export function plantMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uTime, uForce, uSway, uReach, uWidth;\nvarying float vTall;",
+        `#include <common>\n${WIND}\n${TREAD}\nuniform float uSway, uReach, uWidth;\nvarying float vTall, vBent;`,
       )
       .replace(
         "#include <project_vertex>",
@@ -107,25 +104,30 @@ export function plantMaterial(
         float farOff = distance(instanceMatrix[3].xz, cameraPosition.xz) / (${reach.toFixed(1)} * uReach);
         transformed.y *= 1.0 - smoothstep(0.7, 1.0, farOff);
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
-        float gust = sin(mvPosition.x * 0.22 + mvPosition.z * 0.13 - uTime * 1.5);
-        float flutter = sin(mvPosition.x * 2.1 + mvPosition.z * 1.7 + uTime * 3.3);
-        float sway = uSway * uForce;
-        float bend = (0.55 + 0.45 * gust) * sway * vTall * vTall;
-        mvPosition.x += bend + flutter * 0.16 * sway * vTall;
-        mvPosition.z += bend * 0.35 + flutter * 0.08 * sway * vTall;
+        vec2 push = windAt(mvPosition.xz);
+        float strong = length(push);
+        // every stalk nods in its own time
+        float nod = sin(uTime * 2.6 + instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3);
+        float flutter = sin(mvPosition.x * 2.1 + mvPosition.z * 1.7 + uTime * 3.7);
+        vec2 bend = push * uSway * (1.0 + 0.22 * nod) * vTall * vTall;
+        mvPosition.xz += bend + vec2(0.16, 0.08) * flutter * uSway * strong * vTall;
+        mvPosition.y -= dot(bend, bend) * 0.9;
+        vBent = strong / (1.0 + uForce) * vTall;
+        if (farOff < 0.4) mvPosition.xyz = tread(mvPosition.xyz, instanceMatrix[3].xyz, vTall);
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying float vTall;\nuniform float uBaseShade;",
+        "#include <common>\nvarying float vTall, vBent;\nuniform float uBaseShade;",
       )
       // The foot of the plant stays in shade.
       .replace(
         "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb *= mix(uBaseShade, 1.12, smoothstep(0.0, 0.85, vTall));",
+        "#include <color_fragment>\ndiffuseColor.rgb *= mix(uBaseShade, 1.12, smoothstep(0.0, 0.85, vTall));\n// bent ears turn their bright side up: one sees the gust run over the field\ndiffuseColor.rgb *= 0.90 + 0.34 * vBent;",
       );
+    sunThrough(shader, 0.45);
   };
   return material;
 }

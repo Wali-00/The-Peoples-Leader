@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { wind } from "./Foliage";
+import { WIND, feelWind } from "./wind";
 import { noise, seededRandom } from "./layout";
 
 /** What the ground is like at a point; every part from 0 to 1. */
@@ -259,10 +259,10 @@ function smallMaterial(reach: { value: number }, sways: boolean): THREE.MeshLamb
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   material.customProgramCacheKey = () => `litter|${sways}`;
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = wind.uTime;
+    feelWind(shader);
     shader.uniforms.uReach = reach;
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float own;\nuniform float uTime, uReach;")
+      .replace("#include <common>", `#include <common>\n${WIND}\nattribute float own;\nuniform float uReach;`)
       .replace(
         "#include <color_vertex>",
         /* glsl */ `#include <color_vertex>
@@ -275,7 +275,7 @@ function smallMaterial(reach: { value: number }, sways: boolean): THREE.MeshLamb
         vec3 root = instanceMatrix[3].xyz;
         transformed *= 1.0 - smoothstep(0.7, 1.0, distance(root.xz, cameraPosition.xz) / uReach);
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
-        ${sways ? "mvPosition.xz += vec2(0.03, 0.012) * (sin(root.x * 0.5 + root.z * 0.3 - uTime * 1.7) + 0.4) * position.y * position.y;" : ""}
+        ${sways ? "mvPosition.xz += windAt(root.xz) * 0.05 * position.y * position.y;" : ""}
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`,
       );

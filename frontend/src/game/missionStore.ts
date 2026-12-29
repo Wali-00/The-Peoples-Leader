@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Guest } from "./missions/guests";
 import { MISSIONS, type Mission, type Step } from "./missions/missions";
 import { type RoofWork, readWork } from "./missions/roofWork";
+import { SENTENCES, SUSPECTS, type Sentence, type Suspect, TRAITOR, type Trap, readTrap } from "./missions/trap";
 
 /** What Shanto can promise at his first meeting, and has to keep later. */
 export const PROMISES = ["rice", "roof", "road"] as const;
@@ -43,6 +44,12 @@ export interface MissionProgress {
   roof?: RoofWork;
   /** His decision about Babu in mission ঞ; missing = he has not decided yet. */
   mercy?: Mercy;
+  /** Who was told which place in mission ট; missing = nobody yet. */
+  trap?: Trap;
+  /** Whom he has blamed there though he had done nothing; missing = nobody. He does not forget it. */
+  wronged?: Suspect;
+  /** What happened to the ironmonger there; missing = he has not decided yet. */
+  sentence?: Sentence;
 }
 
 /** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
@@ -80,7 +87,11 @@ function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
   const kalu = TURNS.find((one) => one === saved.kalu);
   const mercy = MERCIES.find((one) => one === saved.mercy);
   const roof = readWork(saved.roof);
-  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united, promise, relief, kalu, roof, mercy };
+  const trap = readTrap(saved.trap);
+  const wronged = SUSPECTS.find((one) => one === saved.wronged && one !== TRAITOR);
+  const sentence = SENTENCES.find((one) => one === saved.sentence);
+  const choices = { united, promise, relief, kalu, roof, mercy, trap, wronged, sentence };
+  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, ...choices };
 }
 
 function read(): MissionProgress {
@@ -118,6 +129,12 @@ interface MissionStore extends MissionProgress {
   build: (roof: RoofWork) => void;
   /** What happens to Babu. */
   judge: (mercy: Mercy) => void;
+  /** Whom he tells which place. */
+  setTrap: (trap: Trap) => void;
+  /** Whom he has blamed; undefined = only the right one. */
+  blame: (wronged?: Suspect) => void;
+  /** What happens to the traitor. */
+  sentenceTo: (sentence: Sentence) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -130,8 +147,9 @@ interface MissionStore extends MissionProgress {
 
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
-    const { now, done, step, shown, united, promise, relief, kalu, roof, mercy } = get();
-    return { now, done, step, shown, plan: PLAN, united, promise, relief, kalu, roof, mercy };
+    const { now, done, step, shown, united, promise, relief, kalu, roof, mercy, trap, wronged, sentence } = get();
+    const choices = { united, promise, relief, kalu, roof, mercy, trap, wronged, sentence };
+    return { now, done, step, shown, plan: PLAN, ...choices };
   };
   const change = (part: Partial<MissionStore>) => {
     set(part);
@@ -165,6 +183,9 @@ export const useMissions = create<MissionStore>((set, get) => {
     rescue: (kalu) => change({ kalu }),
     build: (roof) => change({ roof }),
     judge: (mercy) => change({ mercy }),
+    setTrap: (trap) => change({ trap }),
+    blame: (wronged) => change({ wronged }),
+    sentenceTo: (sentence) => change({ sentence }),
     restart: (now) => change({ now, step: 0, finished: null, invited: [] }),
     restore: (saved) => change({ ...complete(saved), open: false, finished: null, invited: [] }),
     forget: () => set({ finished: null }),

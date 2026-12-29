@@ -5,6 +5,7 @@ import {
   type ClipName,
 } from "../engine/AssetLoader";
 import { groom, isHair } from "../engine/hair";
+import { rimLit } from "../engine/rim";
 import { groundHeight } from "../world/layout";
 import { ArmRoom } from "./ArmRoom";
 import { longerLegs } from "./longerLegs";
@@ -65,6 +66,8 @@ const AIRBORNE = new Set<ClipName>(["run"]);
 
 /** Inside the mouth or thinner than a hair: seen only from nearby. */
 const TINY = /^(Teeth|Tongue|Lashes)$/;
+/** Parts of a face that no light from behind reaches. */
+const FACE = /^(Teeth|Tongue|Lashes|Eye|Cornea)/;
 
 /** These do not end as they began: they are played forwards, then backwards. */
 const THERE_AND_BACK = new Set<ClipName>(["typing", "pickup"]);
@@ -198,6 +201,7 @@ export class Character {
     if (this.options.hairColor && /hair/i.test(mesh.name))
       this.paint(mesh, this.options.hairColor);
     groom(mesh);
+    if (!FACE.test(mesh.name)) rimLit(mesh.material as THREE.Material);
   }
 
   /** Cloth that hangs over both legs: a lungi falls down from the knees when he sits. */
