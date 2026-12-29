@@ -162,7 +162,11 @@ export class VillageLife implements Director {
         // behind the black picture, so nobody sees it move
         if (visit.holdsCamera || this.screen.view.black) this.makeRoom(visit.stage);
       }
-      else if (this.now === visit) this.now = null;
+      else if (this.now === visit) {
+        this.now = null;
+        // whatever has happened there: he never stays in the dark
+        if (this.screen.view.black) this.screen.set({ black: false, film: false, part: "walk", shop: null });
+      }
     }
     // in a fight he neither sits down nor rides away
     const free = this.now === null && this.fight === null;

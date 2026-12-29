@@ -12,8 +12,9 @@ import { SAYS } from "./stormLines";
 
 const HERO: Point = [10.3, -55.9];
 const TEACHER: Point = [10.9, -57.7];
-/** Mitu comes running from the river. */
-const FROM: Point = [19.5, -52.6];
+/** Mitu comes running from the river: through the middle of the gate, and round its open wing. */
+const FROM: Point = [20.6, -52.1];
+const ROUND: Point = [13.2, -52.7];
 const MITU: Point = [11.75, -56.3];
 /** From here he goes to the landing place. */
 export const LEAVES: Point = [13.6, -53.4];
@@ -81,7 +82,7 @@ export class GateScene extends StormFilm {
     light.tempest.directed = true;
     this.put(hero, HERO, EAST);
     this.put(teacher, TEACHER, 1.2);
-    this.put(mitu, FROM, -1.9);
+    this.put(mitu, FROM, -Math.PI / 2);
     this.feel("worried", hero, mitu, teacher);
     const river = new THREE.Vector3(70, 3, -60);
     this.look(hero, river);
@@ -97,12 +98,17 @@ export class GateScene extends StormFilm {
     lightning.strike(1.62, 0.7);
     yield* wait(2.2);
     // she comes running through the rain
-    this.send(mitu, MITU, 3.7);
-    film.shoot([12.1, 1.45, -54.6], [12, 1.45, -54.7], [18, 1.1, -53], 40, 3);
+    this.send(mitu, ROUND, 3.7);
+    film.shoot([10.9, 1.5, -52.6], [10.8, 1.5, -52.8], [17, 1.15, -52.9], 42, 3);
     this.look(hero, mitu);
     this.look(teacher, mitu);
     yield* wait(0.5);
     lightning.strike(1.9, 1.4);
+    yield* until(() => mitu.root.position.x < ROUND[0] + 1.4);
+    this.send(mitu, MITU, 3.7);
+    yield* wait(0.45);
+    // she reaches the two of them
+    film.shoot([8.2, 1.7, -57.9], [8.35, 1.7, -57.8], [12.4, 1.2, -55.3], 46, 3);
     yield* until(() => !this.walks(mitu));
     this.face(mitu, hero);
     this.face(hero, mitu);

@@ -38,6 +38,10 @@ const ANKLE = 0.09;
 export interface FloodLand {
   depth(x: number, z: number): number;
   ripple(x: number, z: number, strength: number): void;
+  /** Pushes a part of the hull out of the houses, with what hangs over from their roofs. */
+  houses(position: THREE.Vector3, radius: number): void;
+  /** Pushes a part of the hull away from people in the water. */
+  keepOff(position: THREE.Vector3, radius: number): void;
 }
 
 /** Somebody sits on a bench of the boat, his feet on its floor. ahead: 1 = he looks to the bow, -1 = to the stern. */
@@ -169,7 +173,11 @@ export class Rowing {
       const z = position.z + cos * along;
       tmp.set(x, position.y + 0.05, z);
       world.resolve(tmp, radius);
+      this.land.houses(tmp, radius);
       if (this.pushed(along, tmp.x - x, tmp.z - z, HARD.wall)) continue;
+      tmp.set(x, position.y, z);
+      this.land.keepOff(tmp, radius);
+      if (this.pushed(along, tmp.x - x, tmp.z - z, Infinity)) continue;
       tmp.set(x, position.y, z);
       const push = wood.hit(tmp, radius);
       if (push) this.pushed(along, push.x, push.y, HARD.trunk);

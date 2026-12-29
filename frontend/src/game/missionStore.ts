@@ -42,6 +42,9 @@ const PLAN = 2;
 const KEY = "tpl.missions";
 const FRESH: MissionProgress = { now: 0, done: 0, step: 0, shown: false, plan: PLAN, united: false };
 
+/** There is something that a new game would wipe out. */
+export const hasBegun = ({ shown, done, step }: MissionProgress): boolean => shown || done > 0 || step > 0;
+
 /** Steps that were put in later move the ones behind them. */
 function movedStep({ now = 0, step = 0, plan = 1 }: Partial<MissionProgress>): number {
   if (plan >= PLAN) return step;

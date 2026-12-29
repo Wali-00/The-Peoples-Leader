@@ -13,7 +13,7 @@ export function ExitConfirm() {
   };
   return (
     <Panel title="বের হবেন? · Exit?">
-      <p className="hint">খেলা বন্ধ করতে চান? মিশনের অগ্রগতি নিজে থেকেই সেভ থাকে। পরে "চালিয়ে যাও" চাপুন।</p>
+      <p className="hint">খেলা বন্ধ করতে চান? মিশনের অগ্রগতি নিজে থেকেই সেভ থাকে। পরে "ভালোপুর গ্রাম" চাপুন।</p>
       <div className="choice-row">
         <button className="on" onClick={exit}>
           হ্যাঁ, বের হও

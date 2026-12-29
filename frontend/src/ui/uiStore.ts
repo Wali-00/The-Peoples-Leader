@@ -3,7 +3,6 @@ import type { SaveData } from "../game/SaveManager";
 import { useHero } from "../game/heroStore";
 import { forgetAll } from "../game/learned";
 import { useMissions } from "../game/missionStore";
-import { forgetStage, reach, stageNow } from "../game/storyStage";
 
 export type Screen = "loading" | "menu" | "cinematic"
   | "game"
@@ -38,9 +37,7 @@ interface UiState {
   openPanel: (panel: Panel) => void;
   setPaused: (paused: boolean) => void;
   startNewGame: () => void;
-  /** Goes on where the player was last. The missions save themselves. */
-  resumeStory: () => void;
-  /** Straight into ভালোপুর, without the films. */
+  /** Straight into ভালোপুর, without the films. The missions have saved themselves and go on there. */
   enterVillage: () => void;
   loadGame: (save: SaveData) => void;
   /** Builds the present place again. In the village money and missions stay as they are. */
@@ -49,7 +46,7 @@ interface UiState {
 }
 
 /** Shared UI state for all React screens (Zustand store). */
-export const useUi = create<UiState>((set, get) => ({
+export const useUi = create<UiState>((set) => ({
   screen: "loading",
   film: "opening",
   panel: null,
@@ -65,22 +62,11 @@ export const useUi = create<UiState>((set, get) => ({
   // A new story starts with the film; the first fight follows it.
   startNewGame: () => {
     forgetAll();
-    forgetStage();
     useHero.getState().restore();
     useMissions.getState().restore();
     set({
       screen: "cinematic",
       film: "opening",
-      panel: null,
-      paused: false,
-      pendingSave: null,
-    });
-  },
-  resumeStory: () => {
-    const stage = stageNow();
-    if (stage === "arrest" || stage === "release") return get().playFilm(stage);
-    set({
-      screen: stage === "fight" ? "game" : "village",
       panel: null,
       paused: false,
       pendingSave: null,
@@ -113,10 +99,3 @@ export const useUi = create<UiState>((set, get) => ({
     );
   },
 }));
-
-// whichever way he has come there: from now on the story goes on from this part
-useUi.subscribe(({ screen, film }) => {
-  if (screen === "game") reach("fight");
-  else if (screen === "village") reach("village");
-  else if (screen === "cinematic" && film !== "opening") reach(film);
-});

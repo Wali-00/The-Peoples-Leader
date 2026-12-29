@@ -109,8 +109,16 @@ export const SAYS = {
     file: "storm-now.mp3",
     shapes: "stormNow",
     name: NAMES.shanto,
-    text: "মানুষ আগে। কালু, হাত দাও!",
-    length: 2.69,
+    text: "মানুষ আগে। একটু ধরে থাকো কালু!",
+    length: 2.8,
+  },
+  // when the boat is beside him
+  give: {
+    file: "storm-give.mp3",
+    shapes: "stormGive",
+    name: NAMES.shanto,
+    text: "কালু, হাত দাও!",
+    length: 1.38,
   },
   later: {
     file: "storm-later.mp3",
