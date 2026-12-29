@@ -101,6 +101,8 @@ export abstract class ShopVisit {
   holdsCamera = false;
   /** It begins also when he comes on his bicycle. */
   readonly ridesIn: boolean = false;
+  /** Its mission is not on, or at another step: nothing begins here, wherever he walks. */
+  asleep = false;
   /** While it holds Shanto, but not the camera: the player may look round this point. */
   looksAt: THREE.Vector3 | null = null;
   protected readonly game: Game;
@@ -153,7 +155,7 @@ export abstract class ShopVisit {
   /** True while the visit runs. free = he is not in another shop. */
   update(dt: number, free: boolean): boolean {
     this.marker.update(dt);
-    if (!this.story && free && this.starts()) this.story = this.visit();
+    if (!this.story && free && this.starts() && !this.asleep) this.story = this.visit();
     if (this.story?.next(dt).done) this.story = null;
     return this.story !== null;
   }

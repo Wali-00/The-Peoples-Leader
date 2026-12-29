@@ -126,6 +126,9 @@ export async function openValopur(
     rolls: (x: number, z: number) => world.rolls(x, z),
     closed: (x: number, z: number) => world.indoors(x, z),
     onRoad: (z: number) => world.onRoad(z),
+    get flooded() {
+      return world.tempest.on;
+    },
     dust: (x: number, z: number, strength: number) => {
       if (world.dusty(x, z)) world.dust.puff(x, z, strength);
     },

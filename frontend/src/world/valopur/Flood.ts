@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SHEET, current, insidePond, landHeight } from "./plan";
+import { type Point, SHEET, course, current, insidePond, landHeight } from "./plan";
 
 /** The water that has come over the banks is drawn here, in metres. */
 const AREA = [17.5, SHEET[1] - 36, SHEET[2] + 14, 34] as const;
@@ -14,6 +14,21 @@ const ease = (a: number, b: number, v: number) => THREE.MathUtils.smoothstep((v 
 /** How much of the flood arrives here: 1 at the river, 0 at the road to the school and in the bazaar. */
 function share(x: number, z: number): number {
   return ease(18.5, 39.5, x) * (1 - ease(-52, -28, z));
+}
+
+/** What the water between the houses mostly does: it runs beside the river. */
+const ALONG = [0.29, 0.957] as const;
+/** There it runs at most this hard; in the middle of the river it is 1. */
+const LANES = 0.55;
+
+/** Where the flood runs, as long as it is strong there (0..1): along the river, and winding between the houses. */
+export function stream(x: number, z: number): Point {
+  const [rx, rz] = current(x, z);
+  const { way } = course(x, z);
+  const winds = 0.75 * Math.sin(x * 0.16 + z * 0.07) + 0.5 * Math.sin(z * 0.19 - x * 0.05);
+  const strong = LANES * share(x, z) * (0.72 + 0.28 * Math.sin(x * 0.11 - z * 0.13)) * (1 - Math.hypot(rx, rz));
+  const [c, s] = [Math.cos(winds) * strong, Math.sin(winds) * strong];
+  return [rx + way[0] * c - way[1] * s, rz + way[0] * s + way[1] * c];
 }
 
 /** Small waves run over the deep water: the same numbers are in the shader. */
@@ -143,7 +158,7 @@ const VERTEX = /* glsl */ `
   attribute float land, part;
   attribute vec2 flow;
   varying vec3 vAt;
-  varying float vDepth;
+  varying float vDepth, vLane;
   varying vec2 vFlow;
   void main() {
     vAt = position;
@@ -153,6 +168,7 @@ const VERTEX = /* glsl */ `
     float wave = 0.055 * sin(vAt.x * 0.5 + vAt.z * 0.35 + t * 1.3) + 0.035 * sin(vAt.z * 0.8 - vAt.x * 0.9 + t * 2.1);
     vAt.y += wave * smoothstep(0.1, 1.2, vDepth);
     vFlow = flow;
+    vLane = ${LANES} * part * (1.0 - length(flow));
     gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
   }`;
 
@@ -161,8 +177,9 @@ const FRAGMENT = /* glsl */ `
   uniform vec3 uHaze;
   uniform vec4 uRings[${RINGS}], uLamp;
   varying vec3 vAt;
-  varying float vDepth;
+  varying float vDepth, vLane;
   varying vec2 vFlow;
+  const vec2 LANE = vec2(${ALONG});
   float hash1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   vec2 hash(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453) * 2.0 - 1.0; }
   vec2 slope(vec2 p) {
@@ -199,9 +216,9 @@ const FRAGMENT = /* glsl */ `
     float away = length(eye);
     eye /= away;
     vec2 p = vAt.xz;
-    float strong = length(vFlow);
+    float strong = length(vFlow) + vLane;
     // the picture moves with the current; two of them, so that none is ever torn apart
-    vec2 drift = vFlow * 1.7;
+    vec2 drift = (vFlow + LANE * vLane) * 1.7;
     float a = fract(uTime * 0.25), b = fract(uTime * 0.25 + 0.5);
     float turn = abs(a * 2.0 - 1.0);
     vec2 pa = p - drift * (a - 0.5) * 4.0, pb = p - drift * (b - 0.5) * 4.0 + 13.7;
@@ -224,7 +241,12 @@ const FRAGMENT = /* glsl */ `
     vec3 sky = mix(uHaze * 1.25, uHaze * 0.6 + vec3(0.006, 0.008, 0.012), smoothstep(0.0, 0.5, r.y));
     vec3 mud = mix(vec3(0.036, 0.032, 0.024), vec3(0.017, 0.018, 0.017), smoothstep(0.2, 2.2, vDepth));
     vec3 body = mud * (0.75 + uFlash * 3.0) * max(0.25, 1.0 + dot(n, vec2(0.75, 0.55)) * 4.0);
-    float foam = strong * mix(streaks(pa, normalize(vFlow + 1e-4)), streaks(pb, normalize(vFlow + 1e-4)), turn);
+    float foam = length(vFlow) * mix(streaks(pa, normalize(vFlow + 1e-4)), streaks(pb, normalize(vFlow + 1e-4)), turn);
+    if (vLane > 0.02) {
+      // round houses and trees it winds
+      vec2 winds = vec2(sin(p.y * 0.31 + p.x * 0.1), sin(p.x * 0.27)) * 0.9;
+      foam += vLane * 1.3 * mix(streaks(pa + winds, LANE), streaks(pb + winds, LANE), turn);
+    }
     foam = max(foam * 0.42, (1.0 - smoothstep(0.0, 0.09, vDepth)) * 0.25 * soft(p * 5.0 + uTime * 0.4));
     body = mix(body, vec3(0.075, 0.083, 0.096) * (1.0 + uFlash * 3.0), foam);
     vec3 color = mix(body, sky, fresnel * (1.0 - foam * 0.5));

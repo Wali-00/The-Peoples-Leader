@@ -65,8 +65,12 @@ export abstract class MissionPlay {
       }
       this.during(step);
     }
+    for (const scene of this.scenes) scene.asleep = this.step === null;
     this.parts.forEach((scene, i) => {
-      if (scene) scene.marker.visible = i === this.step && !scene.running && scene.called;
+      if (!scene) return;
+      const wanted = i === this.step;
+      scene.asleep = !wanted;
+      scene.marker.visible = wanted && !scene.running && scene.called;
     });
   }
 

@@ -16,6 +16,7 @@ import { noise, seededRandom } from "../layout";
 import type { LandPaint } from "./LandPaint";
 import { Meadow } from "./Meadow";
 import type { Sight } from "./Sight";
+import { BANYAN, BANYAN_PILLARS, BANYAN_ROOM, BANYAN_THICK, createBanyan } from "./Banyan";
 import { type TreeMaps, createTrees } from "./Trees";
 import { sunThrough } from "./sunThrough";
 import {
@@ -87,6 +88,9 @@ export interface PlantMaps extends TreeMaps {
   banana: THREE.Texture;
 }
 
+/** Not in the shade of the great banyan. */
+const inTheOpen = (x: number, z: number) => Math.hypot(x - BANYAN[0], z - BANYAN[1]) > BANYAN_ROOM;
+
 /** Trees, bamboo, crops and grass of the whole village. */
 export class Greenery {
   readonly root = new THREE.Group();
@@ -102,10 +106,11 @@ export class Greenery {
     const palms = createPalms(maps.frond, spots.palms, landHeight);
     giveBark(palms, maps);
     this.trees.add(
-      createTrees(maps, spots.trees, sight),
+      createTrees(maps, spots.trees, sight, inTheOpen),
       palms,
       createBananas(maps.banana, spots.bananas, landHeight),
       createBamboos(maps.leaves, spots.bamboos),
+      createBanyan(maps),
     );
     this.mustard = plantMaterial(maps.mustard, 0.15, 0.32, REACH);
     const small = [
@@ -192,15 +197,24 @@ export class Greenery {
       all.bananas.push(...grow(rect, bananas, 0.7, 1));
     }
     const add = (list: Spot[], radius: number) =>
-      list.forEach(([x, z, size]) => this.trunks.push([x, z, radius * size]));
+      list.forEach(([x, z, size]) => {
+        if (inTheOpen(x, z)) this.trunks.push([x, z, radius * size]);
+      });
     add(all.trees, 0.36);
     add(all.palms, 0.2);
     add(all.bananas, 0.14);
     add(all.bamboos, 0.7);
+    // its box has corners, the trunk has none
+    this.trunks.push([...BANYAN, BANYAN_THICK * 0.86], ...BANYAN_PILLARS);
+    for (const list of [all.palms, all.bananas, all.bamboos])
+      list.splice(0, Infinity, ...list.filter(([x, z]) => inTheOpen(x, z)));
     return all;
   }
 
   addWalls(world: CollisionWorld): void {
+    // the banyan is so thick that it hides the view, too
+    const [bx, bz] = BANYAN;
+    world.addBox(new THREE.Box3(new THREE.Vector3(bx - 0.9, 0, bz - 0.9), new THREE.Vector3(bx + 0.9, 4, bz + 0.9)));
     for (const [x, z, radius] of this.trunks) {
       if (x < LIMIT[0] || x > LIMIT[2] || z < LIMIT[1] || z > LIMIT[3]) continue;
       world.addPost(x, z, radius, 6);

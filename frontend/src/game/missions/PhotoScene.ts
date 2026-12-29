@@ -17,19 +17,19 @@ import { TalkScene } from "./TalkScene";
 import type { VanChase } from "./VanChase";
 import { SAYS } from "./reliefLines";
 
-/** Far from the old house, on the other side of the path, they hide behind a big tree. */
+/** Far from the old house, on the other side of the path, they hide behind the trunk of the old banyan. */
 const HERO: Point = [50.0, -71.15];
 const MITU: Point = [50.95, -70.62];
 /** Facing the old house from there; and half to each other when they talk. */
 const FACING = 2.58;
 const TALK = { hero: 0.72, mitu: -1.75 };
 /** The camera looks past the tree, and draws the picture near: how wide it sees before and after. */
-const LENS = new THREE.Vector3(51.75, 1.25, -71.1);
+const LENS = new THREE.Vector3(52.95, 1.25, -70.97);
 const FOV = { wide: 38, near: 10.8 };
 /** Seconds until the picture is near. */
 const ZOOMS = 1.5;
 /** The middle of the picture with the mouse in the middle, and how far the mouse turns it; radians. */
-const AIM = { across: 0.48, up: -0.045, mouseX: 0.25, mouseY: 0.11 };
+const AIM = { across: 0.4, up: -0.045, mouseX: 0.25, mouseY: 0.11 };
 /** So near to the middle of the picture the proof has to be, in radians. */
 const NEAR = 0.041;
 /** From the camera to the rice, in metres. */
@@ -115,7 +115,7 @@ export class PhotoScene extends TalkScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 24;
-    return near && this.marker.shown ? "বড় গাছটার আড়ালে লাল চিহ্নে লুকাও" : null;
+    return near && this.marker.shown ? "বড় বটগাছটার আড়ালে লাল চিহ্নে লুকাও" : null;
   }
 
   protected override starts(): boolean {
@@ -133,7 +133,8 @@ export class PhotoScene extends TalkScene {
   }
 
   protected override settle(): void {
-    this.cycling.parkAt(48.3, -69.2, 1.4);
+    // Kalu must not see it either, and it is out of the picture
+    this.cycling.parkAt(45.95, -66.15, 2.31);
   }
 
   protected *visit(): Story {
@@ -208,7 +209,7 @@ export class PhotoScene extends TalkScene {
     const { film, screen, hero, mitu, crew, kalu } = this;
     const { dealer } = crew;
     // past them and the tree to the old house
-    film.shoot([49.9, 1.75, -67.4], [50.05, 1.7, -67.7], [54.4, 0.95, -77], 40, 5);
+    film.shoot([49.75, 1.85, -66.6], [49.95, 1.8, -66.9], [55.4, 0.95, -76.1], 46, 5);
     yield* wait(0.3);
     screen.set({ black: false });
     yield* wait(1.8);
@@ -244,7 +245,7 @@ export class PhotoScene extends TalkScene {
     filming.carried = false;
     // they would be in the picture
     folk.hide(mitu);
-    hero.root.position.copy(this.on([51, -69]));
+    hero.root.position.copy(this.on([50.5, -70.8]));
     this.aims = true;
     screen.set({ black: false, film: false, part: "menu", photos: 0, watched: false });
     let words: string | null = null;

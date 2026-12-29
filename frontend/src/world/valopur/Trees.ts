@@ -7,8 +7,15 @@ import type { Sight } from "./Sight";
 import { seededRandom } from "../layout";
 import { sunThrough } from "./sunThrough";
 
-/** Three kinds of trees: how wide and tall the crown is, and how high its middle. */
-const KINDS = [
+/** How wide and tall a crown is, and how high its middle. */
+export interface Shape {
+  wide: number;
+  tall: number;
+  middle: number;
+}
+
+/** Three kinds of trees. */
+const KINDS: Shape[] = [
   { wide: 4.6, tall: 3.0, middle: 6.6 },
   { wide: 3.6, tall: 3.4, middle: 6.0 },
   { wide: 5.4, tall: 2.2, middle: 7.4 },
@@ -34,7 +41,7 @@ export interface TreeMaps {
 type Random = () => number;
 
 /** Leaves with sunlight behind them, and bark. */
-function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE.Material } {
+export function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE.Material } {
   const leaves = new THREE.MeshLambertMaterial({
     map: maps.leaves,
     color: "#fff6d2",
@@ -61,14 +68,15 @@ function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE.Materi
   return { leaves, bark };
 }
 
-/** Rain trees and mango trees: a trunk that divides into branches, and clouds of leaves. */
-export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE.Group {
+/** Rain trees and mango trees: a trunk that divides into branches, and clouds of leaves. stays = no other thing is there. */
+export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight, stays: (x: number, z: number) => boolean): THREE.Group {
   const { leaves, bark } = materials(maps);
   const random = seededRandom(12);
   const group = new THREE.Group();
-  KINDS.forEach((_, kind) => {
+  KINDS.forEach((shape, kind) => {
     const spots = places
       .filter((_, i) => i % KINDS.length === kind)
+      .filter(([x, z]) => stays(x, z))
       .map(([x, z, size, turn]) =>
         new THREE.Matrix4().compose(
           new THREE.Vector3(x, -0.05, z),
@@ -76,14 +84,14 @@ export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE
           new THREE.Vector3().setScalar(size),
         ),
       );
-    const clouds = crown(kind, random);
+    const clouds = crown(shape, random);
     const seed = 100 + kind;
     for (const [make, material] of [
       [foliage, leaves],
       [timber, bark],
     ] as const) {
-      const near = inPatches(make(kind, clouds, seededRandom(seed), true), material, spots, PATCH);
-      const far = inPatches(make(kind, clouds, seededRandom(seed), false), material, spots, PATCH);
+      const near = inPatches(make(shape, clouds, seededRandom(seed), true), material, spots, PATCH);
+      const far = inPatches(make(shape, clouds, seededRandom(seed), false), material, spots, PATCH);
       near.forEach((patch, i) => sight.add(patch, NEAR, far[i]));
       group.add(...near, ...far);
     }
@@ -95,11 +103,11 @@ export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE
 export type Timber = { wood: THREE.BufferGeometry; crown: THREE.BufferGeometry; leaves: THREE.Material; bark: THREE.Material };
 
 export function createTimber(maps: TreeMaps): Timber {
-  const clouds = crown(1, seededRandom(31));
+  const clouds = crown(KINDS[1], seededRandom(31));
   return {
     ...materials(maps),
-    wood: timber(1, clouds, seededRandom(44), true),
-    crown: foliage(1, clouds, seededRandom(45), true),
+    wood: timber(KINDS[1], clouds, seededRandom(44), true),
+    crown: foliage(KINDS[1], clouds, seededRandom(45), true),
   };
 }
 
@@ -120,23 +128,21 @@ export function fallenTree({ wood, crown: leafy, leaves, bark }: Timber, size: n
 }
 
 /** Middle points of the clouds, spread evenly over the crown. */
-function crown(kind: number, r: Random): THREE.Vector3[] {
-  const { wide, tall, middle } = KINDS[kind];
-  return Array.from({ length: CLOUDS }, (_, i) => {
+export function crown({ wide, tall, middle }: Shape, r: Random, count = CLOUDS): THREE.Vector3[] {
+  return Array.from({ length: count }, (_, i) => {
     const a = i * 2.4;
-    const d = Math.sqrt(i / CLOUDS) * wide * 0.78;
+    const d = Math.sqrt(i / count) * wide * 0.78;
     const y = middle + (1 - (d / wide) ** 2) * tall * 0.55 + (r() - 0.5) * 3.2;
     return new THREE.Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
   });
 }
 
-function foliage(
-  kind: number,
+export function foliage(
+  { wide, tall, middle }: Shape,
   clouds: THREE.Vector3[],
   r: Random,
   fine: boolean,
 ): THREE.BufferGeometry {
-  const { wide, tall, middle } = KINDS[kind];
   const heart = new THREE.Vector3(0, middle, 0);
   const cards: THREE.BufferGeometry[] = [];
   const tilt = new THREE.Vector3();
@@ -176,12 +182,11 @@ function foliage(
 
 /** The trunk divides low into a few strong branches, and these into thin ones. */
 function timber(
-  kind: number,
+  { middle }: Shape,
   clouds: THREE.Vector3[],
   r: Random,
   fine: boolean,
 ): THREE.BufferGeometry {
-  const { middle } = KINDS[kind];
   const fork = new THREE.Vector3((r() - 0.5) * 0.3, middle * 0.4, (r() - 0.5) * 0.3);
   const parts = [
     limb(
@@ -220,7 +225,7 @@ function timber(
 }
 
 /** A round piece of wood along some points; thick(t) = its radius from foot (0) to tip (1). */
-function limb(
+export function limb(
   points: THREE.Vector3[],
   thick: (t: number) => number,
   steps: number,

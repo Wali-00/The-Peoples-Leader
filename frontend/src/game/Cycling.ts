@@ -41,6 +41,8 @@ const FETCH = 45;
 
 /** What else the ground does. */
 export interface CycleLand extends Land {
+  /** The river stands on the roads: nobody rides now. */
+  readonly flooded: boolean;
   /** Dust behind a wheel. */
   dust(x: number, z: number, strength: number): void;
   /** Rings on the water round a wheel. */
@@ -135,7 +137,9 @@ export class Cycling {
       if (this.story || Math.abs(this.drive.speed) > 0.3) return null;
       return this.pillion.hint() ?? explain("cycle", "W চেপে চালাও, নামতে Enter চাপো");
     }
-    return this.near() ? explain("mount", "সাইকেলে উঠতে Enter চাপো") : null;
+    if (!this.near()) return null;
+    if (this.land.flooded) return "ঝড়ে রাস্তা ডুবে গেছে, সাইকেল চলবে না। হেঁটে যাও";
+    return explain("mount", "সাইকেলে উঠতে Enter চাপো");
   }
 
   /** free = he walks about and does nothing else. */
@@ -147,7 +151,7 @@ export class Cycling {
     if (!this.busy) {
       if (this.bath.wet) {
         if (free && input.wasPressed("KeyR")) this.fetch();
-      } else if (free && this.hero.steady && this.enter(input) && this.near())
+      } else if (free && !this.land.flooded && this.hero.steady && this.enter(input) && this.near())
         this.story = this.getOn();
     } else if (!this.story) this.ride(dt, input);
     this.pillion.update(dt, this.busy && !this.story && this.drive.speed === 0);

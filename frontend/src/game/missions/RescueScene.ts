@@ -9,6 +9,7 @@ import type { Driftwood } from "../../world/props/Driftwood";
 import { PLACES, type RescueBoat } from "../../world/props/RescueBoat";
 import type { StormGround } from "../../world/props/StormGround";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
+import { touchLeaves } from "../../world/yielding";
 import { Rowing, sitIn } from "../Rowing";
 import { type Failure, type Screen, ShopVisit } from "../ShopVisit";
 import type { Townsfolk } from "../Townsfolk";
@@ -40,6 +41,8 @@ const SLOW = 9;
 const APART = 0.8;
 /** Roofs hang over so far, in metres. */
 const EAVES = 0.3;
+/** Those in the boat sit round these points along it. */
+const ENDS = [1.3, -0.6];
 /** So long one sees the last of them go to the school. */
 const FAREWELL = 6;
 /** Seconds after two have come aboard until one hears Kalu. */
@@ -537,6 +540,7 @@ export class RescueScene extends ShopVisit {
     const { boat, hero, film, wood, storm } = this;
     film.end();
     boat.root.visible = wood.root.visible = storm.here = false;
+    ENDS.forEach((_, i) => touchLeaves(2 + i, null, 0, 0));
     boat.solid = true;
     boat.lantern.burning = false;
     this.light.lantern.root.visible = this.light.lantern.burning = false;
@@ -610,6 +614,8 @@ export class RescueScene extends ShopVisit {
     const { at } = storm.grip;
     storm.float(world.waterAt(at.x, at.z), this.time);
     boat.float(dt, water, (x, z) => world.ground(x, z));
+    // leaves that hang over the water give way to those who sit in the boat
+    ENDS.forEach((z, i) => touchLeaves(2 + i, boat.root.localToWorld(this.tmp.set(0, 1.35, z)), 0.7, dt));
     if (!this.looksAt) return;
     this.looksAt.set(0, 0, -1.1).applyMatrix4(boat.root.matrixWorld).setY(boat.root.position.y + 0.1);
   }

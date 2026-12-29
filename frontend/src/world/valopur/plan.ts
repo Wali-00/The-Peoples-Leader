@@ -261,8 +261,8 @@ const CANAL: Stream = [
   [75.5, 24, 5.6],
 ];
 
-/** Where the river runs at this point: a direction, as long as it is strong there (0..1). */
-export function current(x: number, z: number): Point {
+/** The way the river runs beside this point, and how far off its middle that is: 1 = at its bank. */
+export function course(x: number, z: number): { way: Point; off: number } {
   let [best, way]: [number, Point] = [Infinity, [0, 0]];
   for (let i = 0; i < RIVER.length - 1; i++) {
     const [ax, az, aw] = RIVER[i];
@@ -272,7 +272,13 @@ export function current(x: number, z: number): Point {
     const off = Math.hypot(x - ax - dx * t, z - az - dz * t) / aw;
     if (off < best) [best, way] = [off, [dx / long, dz / long]];
   }
-  const strong = ease(1.25, 0.35, best);
+  return { way, off: best };
+}
+
+/** Where the river runs at this point: a direction, as long as it is strong there (0..1). */
+export function current(x: number, z: number): Point {
+  const { way, off } = course(x, z);
+  const strong = ease(1.25, 0.35, off);
   return [way[0] * strong, way[1] * strong];
 }
 

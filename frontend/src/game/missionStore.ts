@@ -53,11 +53,16 @@ function movedStep({ now = 0, step = 0, plan = 1 }: Partial<MissionProgress>): n
   return step;
 }
 
+/** The first mission that is not built yet; nobody can have done it. */
+const BUILT = MISSIONS.findIndex(({ steps }) => steps.length === 0);
+const LAST = BUILT < 0 ? MISSIONS.length : BUILT;
+
 /** What was saved may be older than the missions of today. */
 function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
-  const { now, shown } = { ...FRESH, ...saved };
+  const { shown } = { ...FRESH, ...saved };
+  const now = Math.min(saved.now ?? 0, LAST);
   const step = movedStep(saved);
-  const done = Math.max(saved.done ?? now, now);
+  const done = Math.min(Math.max(saved.done ?? now, now), LAST);
   const mission: Mission | undefined = MISSIONS[now];
   if (!mission) return { ...FRESH, shown };
   const united = saved.united === true;
@@ -126,6 +131,7 @@ export const useMissions = create<MissionStore>((set, get) => {
     advance: () => {
       const { now, step } = get();
       const mission = MISSIONS[now];
+      if (mission.steps.length === 0) return;
       if (step + 1 < mission.steps.length) return change({ step: step + 1, invited: [] });
       const done = Math.max(get().done, now + 1);
       change({
