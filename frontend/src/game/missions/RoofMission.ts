@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
 import type { Player } from "../../entities/Player";
-import { FalsePoster } from "../../world/props/FalsePoster";
+import type { FalsePosters } from "../../world/props/FalsePoster";
 import { Hammer } from "../../world/props/Hammer";
 import type { Money } from "../../world/props/LetterAndMoney";
 import { MudGround } from "../../world/props/MudGround";
@@ -42,7 +42,7 @@ export interface RoofThings {
   van: TinVan;
   mud: MudGround;
   hammer: Hammer;
-  poster: FalsePoster;
+  posters: FalsePosters;
   money: Money;
 }
 
@@ -64,17 +64,16 @@ export class RoofMission extends MissionPlay {
   private fund: Fund | null = null;
 
   /** Makes everything that this mission brings to the village, before the graphics card gets it. */
-  static async prepare(game: Game, world: ValopurWorld, money: Money): Promise<RoofThings> {
+  static prepare(game: Game, world: ValopurWorld, money: Money, posters: FalsePosters): RoofThings {
     const [x, z] = SCHOOL;
     const school = world.buildings.find(({ root }) => Math.hypot(root.position.x - x, root.position.z - z) < 1)!;
     const ground = new RoofGround(world.surfaces, school);
     const van = new TinVan(world.surfaces);
     const mud = new MudGround();
     const hammer = new Hammer(world.surfaces);
-    const poster = await FalsePoster.print();
-    game.scene.add(ground.root, van.root, mud.root, hammer.root, poster.root);
+    game.scene.add(ground.root, van.root, mud.root, hammer.root);
     game.world.addObstacle(van);
-    return { ground, van, mud, hammer, poster, money };
+    return { ground, van, mud, hammer, posters, money };
   }
 
   constructor(
@@ -98,7 +97,7 @@ export class RoofMission extends MissionPlay {
     this.crew = crew;
     const { letter } = this;
     const { mitu } = family;
-    const { ground, van, mud, hammer, poster } = things;
+    const { ground, van, mud, hammer, posters } = things;
     const at = ([x, z]: Point) => new THREE.Vector3(x, 0, z);
     const on = ([x, z]: Point) => new THREE.Vector3(x, game.groundAt(x, z), z);
     const mark = (step: number) => on(MISSIONS[this.index].steps[step].at);
@@ -137,7 +136,7 @@ export class RoofMission extends MissionPlay {
       }),
       new RoofScene(game, hero, screen, mark(ROOF), letter, folk, cycling, teacher, crew, ground, hammer),
       new OpenScene(
-        game, hero, screen, mark(OPEN), letter, folk, cycling, { mitu, teacher, children }, crew, world, ground, poster.root,
+        game, hero, screen, mark(OPEN), letter, folk, cycling, { mitu, teacher, children }, crew, world, ground, posters.sheets[0],
       ),
     ];
     this.showRoof();
@@ -248,8 +247,8 @@ export class RoofMission extends MissionPlay {
 
   /** The roof as it has to look now, whatever mission he plays. */
   private showRoof(): void {
-    const { now, done, step, roof } = useMissions.getState();
-    const { ground, poster } = this.things;
+    const { now, step, roof } = useMissions.getState();
+    const { ground } = this.things;
     const here = now === this.index;
     const built = here ? step === OPEN : now > this.index;
     const state = built ? "done" : here ? (step === ROOF ? "works" : "ruined") : "whole";
@@ -259,7 +258,6 @@ export class RoofMission extends MissionPlay {
     this.roofKey = key;
     ground.look(work);
     ground.set(state);
-    poster.root.visible = now > this.index && done > this.index;
   }
   private roofKey = "";
 
@@ -290,7 +288,7 @@ export class RoofMission extends MissionPlay {
   }
 
   dispose(): void {
-    const { ground, van, mud, hammer, poster } = this.things;
-    for (const thing of [ground, van, mud, hammer, poster]) thing.dispose();
+    const { ground, van, mud, hammer } = this.things;
+    for (const thing of [ground, van, mud, hammer]) thing.dispose();
   }
 }

@@ -139,6 +139,19 @@ export const OWN_FACES: Partial<Record<CharacterId, OwnFace>> = {
     without: [],
     skin: { tint: "#c79f89" },
   },
+  // the old printer of the bazaar
+  printer: {
+    base: "henna_dada",
+    jaw: -0.14,
+    cheeks: -0.18,
+    nose: 0.8,
+    brow: 0.4,
+    chin: -0.008,
+    without: [],
+    skin: { of: "farmer", tint: "#e2c4ae" },
+    // no henna: he dyes his hair dark brown
+    hair: [0.24, 1.35, 12],
+  },
   // the men who come with Kalu
   goon7: {
     base: "rakib",

@@ -13,7 +13,9 @@ export type Trade =
   | "fruit"
   | "medicine"
   | "cloth"
-  | "hardware";
+  | "hardware"
+  /** No goods: the printing house has its own things, see PrintShop.ts. */
+  | "press";
 
 /** The same shapes with fewer triangles, for a place that is played, not filmed. */
 export const LIGHT_SHAPES = new Map<

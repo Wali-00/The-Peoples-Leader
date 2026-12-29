@@ -24,7 +24,10 @@ export interface Shop {
   rust: string;
 }
 
-const SIGN: Record<Trade, number> = {
+/** Everything but the printing house, which has its own things. */
+type Goods = Exclude<Trade, "press">;
+
+const SIGN: Record<Goods, number> = {
   tea: 0,
   vegetables: 1,
   grocery: 2,
@@ -42,7 +45,7 @@ export function planShops(): Shop[] {
   const r = seededRandom(41);
   const shops: Shop[] = [];
   const colors = ["#dfe8ee", "#ffffff", "#c4d4e0", "#ecd6c8", "#b9cbd8"];
-  const make = (side: 1 | -1, z: number, width: number, trade: Trade) =>
+  const make = (side: 1 | -1, z: number, width: number, trade: Goods) =>
     shops.push({
       side,
       z,
@@ -53,7 +56,7 @@ export function planShops(): Shop[] {
       rust: colors[Math.floor(r() * colors.length)],
     });
   make(1, STALL.z, STALL.width, "tea");
-  const rows: Record<string, Trade[]> = {
+  const rows: Record<string, Goods[]> = {
     up1: [
       "fruit",
       "cloth",
@@ -103,7 +106,7 @@ export function planShops(): Shop[] {
       "grocery",
     ],
   };
-  const row = (side: 1 | -1, from: number, way: 1 | -1, trades: Trade[]) => {
+  const row = (side: 1 | -1, from: number, way: 1 | -1, trades: Goods[]) => {
     let z = from;
     for (const trade of trades) {
       const width = 4.8 + r() * 1.5;
@@ -157,7 +160,7 @@ export function buildShop(
   kit.origin(road, 0, shop.z, shop.side > 0 ? 0 : Math.PI);
   raise(kit, shop, i, built);
   if (shop.trade === "tea" && i === 0) fillTeaStall(kit);
-  else
+  else if (shop.trade !== "press")
     fillShop(
       kit,
       shop.trade === "tea" ? "grocery" : shop.trade,
@@ -263,7 +266,7 @@ function raise(kit: Kit, shop: Shop, i: number, built: Built): void {
   const front = 2.36 + lift * 0.5;
   slope(kit, [5.62, front], [8.45, eave - 0.12], w + 0.1, rust);
   const post = r() < 0.4 && !stall ? "concrete" : "wood";
-  const posts = stall ? [-1, 1] : [-1, 0, 1];
+  const posts = stall || shop.trade === "press" ? [-1, 1] : [-1, 0, 1];
   for (const s of posts)
     kit.box(
       post,
@@ -285,7 +288,7 @@ function raise(kit: Kit, shop: Shop, i: number, built: Built): void {
   }
 
   // the sign on the front edge of the roof
-  if (stall || r() < 0.62) {
+  if (shop.trade !== "press" && (stall || r() < 0.62)) {
     const sw = Math.min(3.1, w - 1);
     const sh = sw / 4;
     const g = new THREE.PlaneGeometry(sw, sh);

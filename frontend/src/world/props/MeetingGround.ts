@@ -133,7 +133,7 @@ export class MeetingGround implements Obstacle {
     c.fillText("গ্রামবাসীর সভা", 700, 112);
     c.fillStyle = "#14563c";
     c.font = '600 50px "Hind Siliguri", sans-serif';
-    c.fillText("ভালোপুর উচ্চ বিদ্যালয় মাঠ, সন্ধ্যা ৬টা", 700, 216);
+    c.fillText("ভালোপুর উচ্চ বিদ্যালয় মাঠ", 700, 216);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;

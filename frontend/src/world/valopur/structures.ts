@@ -47,15 +47,23 @@ export function ghatRects(): Rect[] {
 /** Where the tea stall stands, along the main road. */
 export const TEA_X = 24.68;
 
+/** This shop of the main road is the printing house. */
+const PRESS = 6;
+
 /** The tea stall of the story and the other shops of the main road. */
 function mainRow(): { shop: Shop; number: number }[] {
   const all = planShops();
   const rows = all.map((shop, number) => ({ shop, number }));
   return [
     { shop: { ...all[0], z: TEA_X }, number: 0 },
-    ...rows.filter(({ shop }) => kept(shop)),
+    ...rows
+      .filter(({ shop }) => kept(shop))
+      .map(({ shop, number }) => ({ shop: number === PRESS ? { ...shop, trade: "press" as const } : shop, number })),
   ];
 }
+
+/** ভালোপুর ছাপাখানা; one can walk into it. */
+export const PRESS_HOUSE = { ...planShops()[PRESS], trade: "press" as const };
 
 /** The shops of the lane that leads to the school. */
 const LANE_SHOPS: Shop[] = [
@@ -90,13 +98,15 @@ const STALLS: [x: number, z: number, length: number, alongX: boolean][] = [
 const FRONT = 5.45;
 const BACK = 12.45;
 
+const rectOf = ({ side, z: x, width }: Shop): Rect => {
+  const [a, b] = side > 0 ? [-BACK, -FRONT] : [FRONT, BACK];
+  return [x - width / 2, ROAD_Z + a, x + width / 2, ROAD_Z + b];
+};
+export const PRESS_RECT = rectOf(PRESS_HOUSE);
+
 /** The ground every shop stands on. */
 export function shopRects(): Rect[] {
-  const main = mainRow().map(({ shop }): Rect => {
-    const { side, z: x, width } = shop;
-    const [a, b] = side > 0 ? [-BACK, -FRONT] : [FRONT, BACK];
-    return [x - width / 2, ROAD_Z + a, x + width / 2, ROAD_Z + b];
-  });
+  const main = mainRow().map(({ shop }) => rectOf(shop));
   const lane = LANE_SHOPS.map(({ side, z, width }): Rect => {
     const [a, b] = side > 0 ? [FRONT, BACK] : [-BACK, -FRONT];
     return [CROSS_X + a, z - width / 2, CROSS_X + b, z + width / 2];
@@ -199,6 +209,8 @@ export function createStructures(
       run: 0.1,
     });
   }
+  const [px0, , px1] = PRESS_RECT;
+  ground.add({ rect: [px0, ROAD_Z - 12.1, px1, ROAD_Z - 6.1], y: 0.062, run: 0.15 });
   walls.push((w) => {
     const box = (
       x0: number,
@@ -225,6 +237,13 @@ export function createStructures(
     box(x0 + 0.7, x1 - 0.7, z0, z1, -0.2);
     const [jx0, jz0, jx1, jz1] = JETTY;
     box(jx0 + 2.3, jx1, jz0, jz1, -0.2);
+    // the walls of the printing house, higher than anybody jumps
+    const [behind, front] = [ROAD_Z - 12.1, ROAD_Z - 8.4];
+    box(px0, px1, behind - 0.35, behind + 0.03, 3, 0);
+    box(px0 - 0.03, px0 + 0.08, behind, front, 3, 0);
+    box(px1 - 0.08, px1 + 0.03, behind, front, 3, 0);
+    // under the roof before it the camera comes nearer; nobody reaches up there
+    box(px0, px1, front, front + 2.75, 2.85, 2.25);
   });
   ground.add(
     { rect: BRIDGE, y: 0, run: 0.05 },
