@@ -261,6 +261,21 @@ const CANAL: Stream = [
   [75.5, 24, 5.6],
 ];
 
+/** Where the river runs at this point: a direction, as long as it is strong there (0..1). */
+export function current(x: number, z: number): Point {
+  let [best, way]: [number, Point] = [Infinity, [0, 0]];
+  for (let i = 0; i < RIVER.length - 1; i++) {
+    const [ax, az, aw] = RIVER[i];
+    const [dx, dz] = [RIVER[i + 1][0] - ax, RIVER[i + 1][1] - az];
+    const long = Math.hypot(dx, dz);
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / long ** 2));
+    const off = Math.hypot(x - ax - dx * t, z - az - dz * t) / aw;
+    if (off < best) [best, way] = [off, [dx / long, dz / long]];
+  }
+  const strong = ease(1.25, 0.35, best);
+  return [way[0] * strong, way[1] * strong];
+}
+
 /** Distance from the edge of the water, positive inside. */
 function insideStream(x: number, z: number, stream: Stream): number {
   let best = -Infinity;

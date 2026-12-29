@@ -10,6 +10,10 @@ export type Promised = (typeof PROMISES)[number];
 export const WAYS = ["people", "chairman", "dealer"] as const;
 export type Way = (typeof WAYS)[number];
 
+/** When Shanto takes Kalu out of the river: at once, or after the others. Kalu does not forget it. */
+export const TURNS = ["first", "later"] as const;
+export type Turn = (typeof TURNS)[number];
+
 /** How far Shanto has come. */
 export interface MissionProgress {
   /** The mission he is in, as a position in MISSIONS. */
@@ -28,6 +32,8 @@ export interface MissionProgress {
   promise?: Promised;
   /** How he has brought the rice back in mission ছ; missing = he has not yet. */
   relief?: Way;
+  /** When he has saved Kalu in mission জ; missing = he has not yet. */
+  kalu?: Turn;
 }
 
 /** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
@@ -54,7 +60,8 @@ function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
   const united = saved.united === true;
   const promise = PROMISES.find((one) => one === saved.promise);
   const relief = WAYS.find((one) => one === saved.relief);
-  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united, promise, relief };
+  const kalu = TURNS.find((one) => one === saved.kalu);
+  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united, promise, relief, kalu };
 }
 
 function read(): MissionProgress {
@@ -86,6 +93,8 @@ interface MissionStore extends MissionProgress {
   promiseTo: (promise: Promised) => void;
   /** Whom he tells about the rice. */
   settle: (relief: Way) => void;
+  /** When he takes Kalu out of the water. */
+  rescue: (kalu: Turn) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -98,8 +107,8 @@ interface MissionStore extends MissionProgress {
 
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
-    const { now, done, step, shown, united, promise, relief } = get();
-    return { now, done, step, shown, plan: PLAN, united, promise, relief };
+    const { now, done, step, shown, united, promise, relief, kalu } = get();
+    return { now, done, step, shown, plan: PLAN, united, promise, relief, kalu };
   };
   const change = (part: Partial<MissionStore>) => {
     set(part);
@@ -129,6 +138,7 @@ export const useMissions = create<MissionStore>((set, get) => {
     uninvite: () => set({ invited: [] }),
     promiseTo: (promise) => change({ promise }),
     settle: (relief) => change({ relief }),
+    rescue: (kalu) => change({ kalu }),
     restart: (now) => change({ now, step: 0, finished: null, invited: [] }),
     restore: (saved) => change({ ...complete(saved), open: false, finished: null, invited: [] }),
     forget: () => set({ finished: null }),

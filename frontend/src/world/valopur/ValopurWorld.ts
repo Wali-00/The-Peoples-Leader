@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "../../engine/Collision";
-import { DAY, EVENING, INDOORS, NIGHT, STORM, blendGrades, type Air, type Mood } from "../../engine/Mood";
+import { DAY, EVENING, INDOORS, NIGHT, STORM, STORM_NIGHT, blendGrades, type Air, type Mood } from "../../engine/Mood";
 import type { GraphicsProfile } from "../../game/SettingsManager";
 import { DustSystem } from "../DustSystem";
 import { plantReach, thinOut, wind } from "../Foliage";
@@ -28,11 +28,13 @@ import { Greenery } from "./Greenery";
 import { Ground } from "./Ground";
 import { Animals } from "./animals/Animals";
 import { type BeastModels, loadBeasts } from "./animals/Beast";
-import { createLand } from "./Land";
+import { createLand, rained } from "./Land";
 import { lightHouses } from "./houseLights";
 import { LandPaint } from "./LandPaint";
 import { Sight } from "./Sight";
+import { SIGHT, Tempest } from "./Tempest";
 import { createNamePost, createSchoolyard } from "./schoolyard";
+import { type Timber, createTimber } from "./Trees";
 import { Water } from "./Water";
 import { POSTS, createGate } from "./gate";
 import type { MapParts } from "./mapPicture";
@@ -134,6 +136,17 @@ const MOONLIGHT = {
   trees: 0.05,
 } as const;
 
+/** The night of the storm: no moon and no lamps, only what comes through the clouds. */
+const STORM_LIGHT = {
+  sun: "#7f93b8",
+  strength: 0.95,
+  sky: ["#66789a", "#2a3038", 1.7],
+  haze: new THREE.Color(0.014, 0.0185, 0.026),
+  around: 3.1,
+} as const;
+/** What lightning adds to them. */
+const FLASH = { sun: 3.6, sky: 1.3, around: 3, haze: new THREE.Color(0.07, 0.085, 0.125) };
+
 const LIGHTS = { day: DAYLIGHT, evening: LATE_LIGHT, night: MOONLIGHT };
 const GRADES = { day: DAY, evening: EVENING, night: NIGHT };
 /** How strongly the glass of the lamps shines. */
@@ -198,6 +211,8 @@ export class ValopurWorld implements Place {
   readonly surfaces: Record<Look, THREE.Material>;
   /** The bark of the trees, for wood that lies about. */
   readonly bark: TreeBark;
+  /** For trees that the storm has thrown down. */
+  readonly timber: Timber;
   /** Everybody who walks through the shops takes their light from here. */
   readonly air: RoomAir;
   private readonly floors = new Ground();
@@ -235,6 +250,8 @@ export class ValopurWorld implements Place {
   private late = 0;
   /** Dark clouds over the day, 0..1. */
   private storm = 0;
+  /** Rain, wind, lightning and flood in the night of the storm. */
+  readonly tempest: Tempest;
   private readonly walls: ((world: CollisionWorld) => void)[] = [];
   private time = 0;
   /** Where Shanto is. */
@@ -334,6 +351,9 @@ export class ValopurWorld implements Place {
       { rect: BRIDGE, dark: 0.02 },
       ...buildings.map(({ rect }) => ({ rect, dark: 0.55 })),
     ]);
+    this.tempest = new Tempest(this.fog, this.paint.ground);
+    const { flash, bolt } = this.tempest.lightning;
+    this.sky.joinStorm(flash, bolt, this.fog.color);
     const surfaces = this.createSurfaces(maps);
     this.surfaces = surfaces;
     this.bark = { map: maps["valopur/bark"], normalMap: maps["valopur/bark_n"], light: maps["valopur/bark_m"] };
@@ -356,21 +376,19 @@ export class ValopurWorld implements Place {
         { picture: shades[1], x: SHOES_X, wide: 4.4 },
       ],
     );
-    this.greenery = new Greenery(
-      {
-        rice: maps["village/rice"],
-        mustard: maps["village/mustard"],
-        tuft: maps["village/tuft"],
-        frond: maps["village/frond"],
-        banana: maps["village/banana"],
-        leaves: maps["bazaar/leaves"],
-        bark: maps["valopur/bark"],
-        barkN: maps["valopur/bark_n"],
-        barkM: maps["valopur/bark_m"],
-      },
-      this.paint,
-      this.sight,
-    );
+    const plants = {
+      rice: maps["village/rice"],
+      mustard: maps["village/mustard"],
+      tuft: maps["village/tuft"],
+      frond: maps["village/frond"],
+      banana: maps["village/banana"],
+      leaves: maps["bazaar/leaves"],
+      bark: maps["valopur/bark"],
+      barkN: maps["valopur/bark_n"],
+      barkM: maps["valopur/bark_m"],
+    };
+    this.greenery = new Greenery(plants, this.paint, this.sight);
+    this.timber = createTimber(plants);
     // the trees above were planted as if there were still a field
     this.paint.trample(DEN);
     this.litter = this.createLitter();
@@ -410,7 +428,7 @@ export class ValopurWorld implements Place {
     const post = createNamePost(surfaces, kit.material("art"), "rahim");
     post.position.set(...NAME_POST);
     post.rotation.y = -Math.PI / 2;
-    this.boats = new Boats(surfaces);
+    this.boats = new Boats(surfaces, (x, z) => this.waterAt(x, z));
     this.animals = new Animals(beasts, maps["valopur/straw"], WATER, this.sight);
     this.animals.ducks.ripple = (x, z, strength) => this.ripple(x, z, strength);
     const trees = createTreeLine(maps["village/trees"], 236, 16);
@@ -443,6 +461,7 @@ export class ValopurWorld implements Place {
       trees,
       this.dust.points,
       this.shine,
+      ...this.tempest.parts,
     );
     this.setHour("day");
     this.root.updateMatrixWorld(true);
@@ -541,6 +560,7 @@ export class ValopurWorld implements Place {
    * so the picture should be black meanwhile.
    */
   setHour(hour: Hour): void {
+    if (this.tempest.on) this.calm();
     this.hour = hour;
     this.late = this.storm = 0;
     const on = hour === "night";
@@ -571,6 +591,49 @@ export class ValopurWorld implements Place {
     this.scene.environmentIntensity = around;
     // people and things that came later
     if (on) this.lightBy(this.scene);
+  }
+
+  /**
+   * The storm breaks, or it is over; call it at night while the picture is black. There is no
+   * electricity, no star and no firefly, and the river stands between the houses.
+   */
+  setTempest(on: boolean): void {
+    if (on === this.tempest.on) return;
+    if (!on) return this.setHour(this.hour);
+    this.tempest.on = this.water.hidden = true;
+    this.sky.setStorm(1);
+    this.lampLight.switch(false);
+    this.shine.visible = this.fireflies.points.visible = false;
+    this.boats.ferry.visible = false;
+    rained.value = 1;
+    this.glowing.value = 0;
+    for (const building of this.buildings) building.setNight(true, false);
+    for (const shop of [this.salon, this.cloth, this.shoes]) shop.setNight(false);
+    this.fog.near = SIGHT.near;
+    this.fog.far = SIGHT.far;
+    this.dust.lightBy("#0a0d12");
+    this.water.setNight(true, this.fog);
+    this.rage();
+  }
+
+  /** Everything that the storm alone has changed. */
+  private calm(): void {
+    this.tempest.on = this.water.hidden = false;
+    this.boats.ferry.visible = true;
+    rained.value = 0;
+  }
+
+  /** The light of the stormy night, and for a moment that of the lightning. */
+  private rage(): void {
+    const { value: flash } = this.tempest.lightning.flash;
+    const { sun, strength, sky, haze, around } = STORM_LIGHT;
+    this.light.shine(sun, strength + flash * FLASH.sun);
+    this.heaven.color.set(sky[0]);
+    this.heaven.groundColor.set(sky[1]);
+    this.heaven.intensity = sky[2] + flash * FLASH.sky;
+    this.fog.color.copy(FLASH.haze).multiplyScalar(flash).add(haze);
+    this.forest.material.color.copy(this.fog.color).multiplyScalar(0.8);
+    if (this.scene) this.scene.environmentIntensity = around + flash * FLASH.around;
   }
 
   /** The afternoon goes by while he walks about: 0 = noon, 1 = nearly evening. Only by day. */
@@ -667,17 +730,30 @@ export class ValopurWorld implements Place {
 
   /** Steps and bridges are not under water. */
   depth(x: number, z: number): number {
+    const { flood } = this.tempest;
+    if (flood.on) return Math.max(0, flood.at(x, z) - this.floors.at(x, z));
     if (this.water.depth(x, z) <= 0) return 0;
     return Math.max(0, WATER - this.floors.at(x, z));
   }
 
-  readonly surface = WATER;
+  /** Height of the water at a point, wherever there is any. */
+  waterAt(x: number, z: number): number {
+    const { flood } = this.tempest;
+    return flood.on ? Math.max(WATER, flood.at(x, z)) : WATER;
+  }
+
+  /** Height of the water where Shanto is. */
+  get surface(): number {
+    return this.waterAt(this.hero.x, this.hero.z);
+  }
 
   ripple(x: number, z: number, strength: number): void {
+    if (this.tempest.on) this.tempest.flood.ring(x, z, strength);
     this.water.ring(x, z, strength);
   }
 
   lowest(x: number, z: number, feet?: number): number {
+    if (this.tempest.on) return Math.max(this.ground(x, z, feet) + 0.3, this.waterAt(x, z) + 0.3);
     if (this.water.depth(x, z) > 0) return WATER + 0.35;
     const crop = this.paint.at(x, z).field > 0.5;
     return this.ground(x, z, feet) + (crop ? 0.9 : 0.3);
@@ -694,11 +770,12 @@ export class ValopurWorld implements Place {
   mood(eye: THREE.Vector3): Mood {
     // rooms are the places where the picture has to be made brighter
     const inside = THREE.MathUtils.clamp((this.exposure(eye) - 1) * 2, 0, 1);
-    const { shafts, lamps } = LIGHTS[this.hour];
-    const strong = THREE.MathUtils.lerp(shafts[1], LATE_LIGHT.shafts[1], this.late) * (1 - this.storm);
+    const { shafts } = LIGHTS[this.hour];
+    const lamps = this.tempest.on ? 0 : LIGHTS[this.hour].lamps;
+    const strong = THREE.MathUtils.lerp(shafts[1], LATE_LIGHT.shafts[1], this.late) * (this.tempest.on ? 0 : 1 - this.storm);
     this.haze.shafts.set(shafts[0]).multiplyScalar(strong * (1 + inside * 1.5));
     this.haze.lamps.strength = lamps * (1 - inside);
-    const clear = this.late > 0 ? blendGrades(DAY, EVENING, this.late) : GRADES[this.hour];
+    const clear = this.late > 0 ? blendGrades(DAY, EVENING, this.late) : this.tempest.on ? STORM_NIGHT : GRADES[this.hour];
     const outside = this.storm > 0 ? blendGrades(clear, STORM, this.storm) : clear;
     return {
       grade: blendGrades(outside, INDOORS, inside * (this.night ? 0.6 : 1)),
@@ -733,8 +810,12 @@ export class ValopurWorld implements Place {
 
   update(dt: number, camera: THREE.Camera): void {
     this.time += dt;
-    wind.uTime.value = this.time;
+    wind.uTime.value += this.tempest.windTime(dt);
     this.sky.update(this.time);
+    if (this.tempest.on) {
+      this.tempest.update(dt, camera.position);
+      this.rage();
+    }
     this.sky.mesh.position.copy(camera.position);
     this.salon.update(dt, camera);
     this.cloth.update(dt, camera);
@@ -770,6 +851,7 @@ export class ValopurWorld implements Place {
     this.environment.dispose();
     this.darkness?.dispose();
     this.lampLight.dispose();
+    this.tempest.dispose();
     this.halos.dispose();
   }
 

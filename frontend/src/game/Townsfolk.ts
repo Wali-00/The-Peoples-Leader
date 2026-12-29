@@ -258,10 +258,15 @@ export class Townsfolk implements Hosts {
     this.keepOff(hero, ROOM);
   }
 
-  /** At night only a few are still in the bazaar, and nothing drives. Call it while the picture is black. */
-  setNight(on: boolean): void {
+  /**
+   * At night only a few are still in the bazaar, and nothing drives. Call it while the picture is black.
+   * empty = nobody at all is out of doors, e.g. in a storm.
+   */
+  setNight(on: boolean, empty = false): void {
     if (on === this.night) return;
     this.night = on;
+    if (on && empty) this.inside.add(this.boatman!.body);
+    else this.inside.delete(this.boatman!.body);
     this.football?.setPlaying(!on && !this.fieldTaken);
     if (on) this.traffic?.stop();
     if (!on) {
@@ -272,7 +277,7 @@ export class Townsfolk implements Hosts {
     }
     for (const [body, { onWay }] of this.away) if (!onWay) this.bringHome(body);
     for (const body of this.bodies) {
-      if (this.late.has(body) || this.away.has(body)) continue;
+      if ((this.late.has(body) && !empty) || this.away.has(body)) continue;
       this.hide(body);
       this.asleep.add(body);
     }

@@ -62,6 +62,16 @@ export const STORM: Grade = {
   glow: { from: 1.7, strength: 0.14 },
 };
 
+/** The night of the storm: nearly without colour, only a lantern is warm. */
+export const STORM_NIGHT: Grade = {
+  shadows: [0.88, 0.98, 1.14],
+  lights: [1.02, 1, 0.98],
+  contrast: 0.2,
+  colour: 0.62,
+  corners: 0.5,
+  glow: { from: 0.85, strength: 0.28 },
+};
+
 export const NIGHT: Grade = {
   shadows: [0.86, 0.97, 1.2],
   lights: [1.09, 1, 0.86],

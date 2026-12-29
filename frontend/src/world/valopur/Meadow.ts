@@ -188,11 +188,12 @@ function bladeMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
   material.customProgramCacheKey = () => "meadow";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind.uTime;
+    shader.uniforms.uForce = wind.uForce;
     shader.uniforms.uReach = reach;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uTime, uReach;\nvarying float vTall;",
+        "#include <common>\nuniform float uTime, uForce, uReach;\nvarying float vTall;",
       )
       .replace(
         "#include <project_vertex>",
@@ -205,7 +206,7 @@ function bladeMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
         transformed.xz *= 1.0 + away * 1.2;
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         float gust = sin(root.x * 0.5 + root.z * 0.3 - uTime * 1.7) * 0.6 + sin(root.x * 2.7 + root.z * 2.1 + uTime * 3.1) * 0.4;
-        mvPosition.xz += vec2(0.03, 0.012) * (gust + 0.4) * vTall * vTall;
+        mvPosition.xz += vec2(0.03, 0.012) * uForce * (gust + 0.4) * vTall * vTall;
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`,
       );

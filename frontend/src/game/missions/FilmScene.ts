@@ -42,6 +42,8 @@ interface Actor {
   still: boolean;
   /** He walks there. */
   goal: THREE.Vector3 | null;
+  /** So fast he goes there. */
+  pace: number;
   /** He turns his body to it when he stands. */
   faces: Seen | null;
   /** He turns his head to it. */
@@ -55,7 +57,7 @@ interface Actor {
 }
 
 /** Everybody at the beginning of a film. */
-const NOTHING = { still: false, goal: null, faces: null, looks: null, gaze: null, busy: 0, lies: false };
+const NOTHING = { still: false, goal: null, pace: PACE, faces: null, looks: null, gaze: null, busy: 0, lies: false };
 
 const placeOf = (seen: Seen) => (seen instanceof THREE.Vector3 ? seen : seen.root.position);
 
@@ -168,8 +170,11 @@ export abstract class FilmScene extends ShopVisit {
     actor.goal = actor.gaze = null;
   }
 
-  protected send(who: Character, to: Point): void {
-    this.cast.get(who)!.goal = this.on(to);
+  /** pace: metres per second; from about 3 on he runs, but not Shanto. */
+  protected send(who: Character, to: Point, pace = PACE): void {
+    const actor = this.cast.get(who)!;
+    actor.goal = this.on(to);
+    actor.pace = pace;
   }
 
   protected walks(who: Character): boolean {
@@ -255,7 +260,7 @@ export abstract class FilmScene extends ShopVisit {
     const left = goal.clone().sub(position).setY(0);
     const far = left.length();
     // the last steps are slower
-    const pace = Math.min(PACE, 0.35 + far * 1.6);
+    const pace = Math.min(actor.pace, 0.35 + far * 1.6);
     turn(body, wayTo(position, goal), dt, 6);
     if (hero) {
       body.play("walk", 0.25);

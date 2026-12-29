@@ -28,6 +28,9 @@ export interface GroundShade {
 }
 
 /** The ground of the whole village: roads, yards, grass, fields and the beds of the waters. */
+/** How wet the rain has made the land: 0 = dry, 1 = puddles everywhere. */
+export const rained = { value: 0 };
+
 export function createLand(
   maps: LandMaps,
   paint: LandPaint,
@@ -146,6 +149,7 @@ function landMaterial(
       ...Object.fromEntries(pictures.map((value, i) => [`uShade${i}`, { value }])),
       uSheet: { value: paint.ground },
       uCrops: { value: paint.crops },
+      uRained: rained,
     });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vLand;")
@@ -159,6 +163,7 @@ function landMaterial(
         /* glsl */ `#include <common>
         varying vec3 vLand;
         uniform sampler2D uGrass, uField, uShade0, uShade1;
+        uniform float uRained;
         ${LandPaint.GLSL}
         float gHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gNoise(vec2 p) {
@@ -170,7 +175,7 @@ function landMaterial(
         vec3 gSheet;
         float gWet;
         float gTop;   // height of the point on its stone or blade, 0..1
-        float gRough;
+        float gRough; float gPool = 0.0;
         vec2 gBump;   // slope of blades and clods
         // light of the sky that reaches the ground beside a shop that stands at x
         float gBeside(sampler2D shade, float x, float wide) {
@@ -247,7 +252,16 @@ function landMaterial(
           gBump *= 1.0 - gRoad;
         }
         // stones are smoother than the dust between them; mud at the water shines
-        gRough = mix(mix(0.99 - gTop * 0.16 * (1.0 - field), 0.34, gWet), 0.90 - gTop * 0.30 - gPaint * 0.12, gRoad);`,
+        gRough = mix(mix(0.99 - gTop * 0.16 * (1.0 - field), 0.34, gWet), 0.90 - gTop * 0.30 - gPaint * 0.12, gRoad);
+        if (uRained > 0.0) {
+          // rain makes the earth dark, and stands in its hollows
+          float wet = uRained * (1.0 - smoothstep(0.05, 0.4, gSheet.b));
+          float puddle = smoothstep(0.50, 0.62, gNoise(at * 0.6 + 3.0) * 0.72 + (1.0 - gTop) * 0.28) * max(bare, gRoad);
+          diffuseColor.rgb *= mix(1.0, mix(0.55, 0.30, puddle), wet);
+          gRough = mix(gRough, mix(0.5, 0.14, puddle), wet);
+          gPool = puddle * wet;
+          gBump *= 1.0 - gPool;
+        }`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
@@ -265,7 +279,9 @@ function landMaterial(
         /* glsl */ `#include <lights_fragment_maps>
         {
           float open = (1.0 - gSheet.b) * ${beside} * mix(0.58, 1.14, gTop);
-          irradiance *= open; iblIrradiance *= open; radiance *= open;
+          irradiance *= open; iblIrradiance *= open;
+          // a night sky is hardly seen in a puddle: at full strength it looks like snow
+          radiance *= open * (1.0 - 0.7 * gPool);
         }`,
       );
   };

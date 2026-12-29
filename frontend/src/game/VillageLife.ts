@@ -48,6 +48,7 @@ export class VillageScreen implements Screen {
     gap: null,
     watched: false,
     photos: null,
+    rescue: null,
   };
   private readonly show: (view: VisitView) => void;
 
@@ -134,6 +135,7 @@ export class VillageLife implements Director {
 
   get looksAt(): THREE.Vector3 | null {
     // when a film begins he still rolls to a stop
+    if (this.now && !this.now.holdsCamera && this.now.looksAt) return this.now.looksAt;
     if (this.now && (this.now.holdsCamera || !this.cycling.busy)) return null;
     return this.rest.looksAt ?? this.cycling.looksAt;
   }

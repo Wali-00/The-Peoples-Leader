@@ -33,6 +33,8 @@ export class AudioManager {
   private readonly effects = new Map<string, Effect | "loading">();
   /** Everything that plays in a loop around the hero, by its path. */
   private readonly loops = new Map<string, HTMLAudioElement>();
+  /** Rain and wind, by the name of the file: how loud each is. */
+  private readonly weather = new Map<string, GainNode>();
   private settings: Settings;
   private readonly base = import.meta.env.BASE_URL;
 
@@ -57,8 +59,8 @@ export class AudioManager {
   }
 
   /** Loads the sounds of steps and fights, so that not even the first one comes late. */
-  prepareEffects(): void {
-    for (const name of OFTEN) void this.loadEffect(`${name}.mp3`);
+  prepareEffects(names: string[] = OFTEN): void {
+    for (const name of names) void this.loadEffect(`${name}.mp3`);
   }
 
   volume(channel: Channel): number {
@@ -117,6 +119,30 @@ export class AudioManager {
   /** No sounds around the hero while the game is paused; the next call of playNearby brings them back. */
   hushPlaces(): void {
     for (const audio of this.loops.values()) audio.pause();
+    for (const gain of this.weather.values()) gain.gain.value = 0;
+  }
+
+  /**
+   * Rain and wind go on for a long time: they come out of the memory, so that one does not
+   * hear where the file begins again. loud = 0 to 1; call it with every picture.
+   */
+  playWeather(file: string, loud: number): void {
+    const known = this.weather.get(file);
+    const vol = this.volume("effects") * loud;
+    if (known) known.gain.setTargetAtTime(vol, known.context.currentTime, 0.25);
+    if (known || vol <= 0) return;
+    const effect = this.effects.get(file);
+    if (!effect) void this.loadEffect(file);
+    const ctx = this.wake();
+    if (!effect || effect === "loading" || ctx.state !== "running") return;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = effect.buffer;
+    source.loop = true;
+    gain.gain.value = 0;
+    source.connect(gain).connect(ctx.destination);
+    source.start();
+    this.weather.set(file, gain);
   }
 
   private loop(path: string, volume: number): void {
