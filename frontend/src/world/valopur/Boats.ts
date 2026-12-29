@@ -29,7 +29,7 @@ function halfWidth(length: number, s: number): number {
 }
 
 /** The hull and the roof of a boat: nobody swims or looks through them, wherever it goes. */
-class Hull implements Obstacle {
+export class Hull implements Obstacle {
   readonly place: THREE.Object3D;
   readonly boxes: THREE.Box3[];
   private readonly length: number;
@@ -52,6 +52,7 @@ class Hull implements Obstacle {
   pushOut(position: THREE.Vector3, radius: number): void {
     const { at, place } = this;
     const end = this.length / 2 + radius;
+    if (!place.visible) return;
     if (at.subVectors(position, place.position).setY(0).length() > end) return;
     if (position.y > place.position.y + 2.4) return;
     const { y: turn } = place.rotation;
@@ -82,8 +83,11 @@ export class Boats {
   private readonly curve = new THREE.CatmullRomCurve3(this.path);
   private readonly long = this.curve.getLength();
   private time = 0;
+  /** The height of the water at a point; in a flood the boats rise with it. */
+  private readonly water: (x: number, z: number) => number;
 
-  constructor(surfaces: Record<Look, THREE.Material>) {
+  constructor(surfaces: Record<Look, THREE.Material>, water: (x: number, z: number) => number) {
+    this.water = water;
     for (const [x, z, turn, length, roof] of MOORED) {
       const boat = build(length, roof).build(surfaces);
       boat.position.set(x, WATER, z);
@@ -91,7 +95,7 @@ export class Boats {
       this.boats.push(boat);
       this.root.add(boat);
     }
-    this.ferry.add(build(FERRY_LENGTH, true, true).build(surfaces));
+    this.ferry.add(build(FERRY_LENGTH, true, "deck").build(surfaces));
     this.root.add(this.ferry);
     this.root.traverse((o) => {
       o.castShadow = o.receiveShadow = true;
@@ -111,7 +115,7 @@ export class Boats {
     const t = this.time;
     this.boats.forEach((boat, i) => {
       boat.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.022;
-      boat.position.y = WATER + Math.sin(t * 1.1 + i) * 0.02;
+      boat.position.y = this.water(boat.position.x, boat.position.z) + Math.sin(t * 1.1 + i) * 0.02;
     });
     // there and back again, slower near the ends
     const share = 0.5 - 0.5 * Math.cos((t * FERRY_PACE * Math.PI) / this.long);
@@ -155,8 +159,11 @@ function floor(length: number): THREE.BufferGeometry {
   return g;
 }
 
-/** One boat along z, its water line at y = 0. deck = the boatman stands on it, at the end. */
-function build(length: number, roof: boolean, deck = false): Kit {
+/**
+ * One boat along z, its water line at y = 0. gear: a long pole lies in it, or there is a deck
+ * at its end, on which the boatman stands.
+ */
+export function build(length: number, roof: boolean, gear: "pole" | "deck" | null = "pole"): Kit {
   const kit = new Kit();
   const wide = length * 0.105;
   const half = length / 2;
@@ -205,7 +212,7 @@ function build(length: number, roof: boolean, deck = false): Kit {
     kit.box("wood", [w * 1.9, 0.035, 0.2], [0, 0.27 + Math.abs(s) ** 3 * length * 0.07, s * half], "#9c7850");
   }
   kit.add("wood", floor(length), { color: "#80603f" });
-  if (deck)
+  if (gear === "deck")
     for (let i = 0; i < 5; i++)
       kit.box("wood", [0.8 - i * 0.03, 0.03, 0.145], [0, DECK.y - 0.015, DECK.z + 0.3 - i * 0.15], i % 2 ? "#8f6c46" : "#99754c");
   if (roof) {
@@ -232,7 +239,7 @@ function build(length: number, roof: boolean, deck = false): Kit {
         20,
       );
   }
-  // the long pole; on the ferry the boatman has it in his hands
-  if (!deck) kit.bar("shiny", [wide * 0.55, 0.42, -half * 0.8], [wide * 0.4, 0.5, half * 0.75], 0.024, "#b99a55");
+  // on the ferry the boatman has the pole in his hands
+  if (gear === "pole") kit.bar("shiny", [wide * 0.55, 0.42, -half * 0.8], [wide * 0.4, 0.5, half * 0.75], 0.024, "#b99a55");
   return kit;
 }

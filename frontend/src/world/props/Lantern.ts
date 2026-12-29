@@ -54,6 +54,8 @@ export class Lantern {
     this.halo = new THREE.Points(point, shine);
     this.halo.frustumCulled = false;
     this.halo.visible = false;
+    // after the water of a flood, which does not know of them
+    this.halo.renderOrder = globe.renderOrder = 1;
     this.root.add(globe, wick, this.halo);
     this.root.traverse((o) => {
       o.castShadow = false;

@@ -24,6 +24,7 @@ import { MissionPanel } from "./MissionPanel";
 import { MoneyBadge } from "./MoneyBadge";
 import { PauseMenu } from "./PauseMenu";
 import { PhotoFinder } from "./PhotoFinder";
+import { RescuePanel } from "./RescuePanel";
 import { SalonMenu } from "./SalonMenu";
 import { ShoeMenu } from "./ShoeMenu";
 import { TeaMenu } from "./TeaMenu";
@@ -222,6 +223,7 @@ export function VillageView() {
           <MiniMap {...village} open={map} onOpen={openMap} />
           {view?.clock != null && <DayClock minutes={view.clock} />}
           {view?.gap != null && <ChaseMeter gap={view.gap} watched={view.watched} />}
+          {view?.rescue && <RescuePanel {...view.rescue} />}
           <MissionDone />
         </>
       )}

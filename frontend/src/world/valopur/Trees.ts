@@ -33,8 +33,8 @@ export interface TreeMaps {
 
 type Random = () => number;
 
-/** Rain trees and mango trees: a trunk that divides into branches, and clouds of leaves. */
-export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE.Group {
+/** Leaves with sunlight behind them, and bark. */
+function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE.Material } {
   const leaves = new THREE.MeshLambertMaterial({
     map: maps.leaves,
     color: "#fff6d2",
@@ -58,6 +58,12 @@ export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE
     vertexColors: true,
   });
   wear(bark, maps.barkM);
+  return { leaves, bark };
+}
+
+/** Rain trees and mango trees: a trunk that divides into branches, and clouds of leaves. */
+export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE.Group {
+  const { leaves, bark } = materials(maps);
   const random = seededRandom(12);
   const group = new THREE.Group();
   KINDS.forEach((_, kind) => {
@@ -83,6 +89,34 @@ export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight): THREE
     }
   });
   return group;
+}
+
+/** What stays the same for every tree that the storm has thrown down. */
+export type Timber = { wood: THREE.BufferGeometry; crown: THREE.BufferGeometry; leaves: THREE.Material; bark: THREE.Material };
+
+export function createTimber(maps: TreeMaps): Timber {
+  const clouds = crown(1, seededRandom(31));
+  return {
+    ...materials(maps),
+    wood: timber(1, clouds, seededRandom(44), true),
+    crown: foliage(1, clouds, seededRandom(45), true),
+  };
+}
+
+/** A tree that lies on the ground along its z, its foot at the origin. size: 1 = a full-grown tree. */
+export function fallenTree({ wood, crown: leafy, leaves, bark }: Timber, size: number): THREE.Group {
+  const tree = new THREE.Group();
+  for (const [shape, material] of [[wood, bark], [leafy, leaves]] as const) {
+    const mesh = new THREE.Mesh(shape, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    tree.add(mesh);
+  }
+  tree.rotation.x = Math.PI / 2 - 0.09;
+  // its crown is pressed flat where it lies on the ground
+  tree.scale.set(size, size, size * 0.72);
+  const lying = new THREE.Group();
+  lying.add(tree);
+  return lying;
 }
 
 /** Middle points of the clouds, spread evenly over the crown. */

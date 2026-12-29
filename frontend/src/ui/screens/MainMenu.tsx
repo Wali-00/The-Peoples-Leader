@@ -7,10 +7,16 @@ import { LoadGamePanel } from './LoadGamePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { MenuButton } from './MenuButton';
 import { PlayerPanel } from './PlayerPanel';
+import { NewGameConfirm } from './NewGameConfirm';
 import { useAccount } from '../../game/accountStore';
+import { useMissions } from '../../game/missionStore';
+import { MISSIONS } from '../../game/missions/missions';
+import { stageNow } from '../../game/storyStage';
 
 export function MainMenu() {
-  const { panel, openPanel, startNewGame, enterVillage } = useUi();
+  const { panel, openPanel, startNewGame, resumeStory, enterVillage } = useUi();
+  const stage = stageNow();
+  const mission = MISSIONS[useMissions((s) => s.now)];
   const { status, profile, check } = useAccount();
 
   useEffect(() => {
@@ -35,8 +41,15 @@ export function MainMenu() {
         <div className="menu-tag">পরিবর্তন শুরু হয় একটি কণ্ঠ থেকে</div>
 
         <nav className="menu-list">
-          <MenuButton bn="নতুন খেলা" en="New Game" onClick={startNewGame} />
-          <MenuButton bn="ভালোপুর গ্রাম" en="Village" onClick={enterVillage} />
+          {stage && (
+            <MenuButton
+              bn="চালিয়ে যাও"
+              en={stage === 'village' ? `মিশন ${mission.letter} · ${mission.title}` : 'Continue'}
+              onClick={resumeStory}
+            />
+          )}
+          <MenuButton bn="নতুন খেলা" en="New Game" onClick={stage ? () => openPanel('newGame') : startNewGame} />
+          {stage !== 'village' && <MenuButton bn="ভালোপুর গ্রাম" en="Village" onClick={enterVillage} />}
           <MenuButton bn="লোড গেম" en="Load Game" onClick={() => openPanel('load')} />
           <MenuButton bn="প্লেয়ার" en="Player" onClick={() => openPanel('player')} />
           <MenuButton bn="সেটিংস" en="Settings" onClick={() => openPanel('settings')} />
@@ -50,6 +63,7 @@ export function MainMenu() {
         {status === 'online' ? (profile ? profile.displayName : 'অনলাইন · লগইন করো') : status === 'offline' ? 'অফলাইন' : '...'}
       </button>
 
+      {panel === 'newGame' && <NewGameConfirm />}
       {panel === 'load' && <LoadGamePanel />}
       {panel === 'player' && <PlayerPanel />}
       {panel === 'settings' && <SettingsPanel />}

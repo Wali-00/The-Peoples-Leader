@@ -1637,6 +1637,32 @@ body.no-cursor button {
   color: #7ed08a;
 }
 
+/* ---------- Mission জ: the rescue with the boat ---------- */
+.day-clock.rescue p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.day-clock.rescue p.danger {
+  color: #ff8a76;
+}
+.day-clock.rescue .hull {
+  display: flex;
+  gap: 4px;
+}
+.day-clock.rescue .hull i {
+  width: 18px;
+  height: 8px;
+  border-radius: 1px 1px 9px 9px;
+  background: #c98f4e;
+}
+.day-clock.rescue .hull i.gone {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 /* ---------- Mission ছ: following the van, and the camera ---------- */
 .chase-meter {
   position: fixed;

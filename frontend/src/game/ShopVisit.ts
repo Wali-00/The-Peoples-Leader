@@ -17,10 +17,12 @@ export type BazaarScene =
 export type MeetingScene = "summons" | "invite" | "meeting";
 /** The scenes of the seventh mission. */
 export type ReliefScene = "card" | "register" | "store" | "photo" | "gift";
+/** The scenes of the eighth mission. */
+export type StormScene = "storm" | "jetty" | "rescue" | "shelter";
 /** Places where a mission goes on. */
 export type SceneName =
   | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene
-  | ReliefScene | "retry";
+  | ReliefScene | StormScene | "retry";
 
 /** In these scenes the player clicks on something in the picture itself. */
 export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo"]);
@@ -55,6 +57,19 @@ export interface VisitView {
   watched: boolean;
   /** One looks through Mitu's camera and has taken so many pictures; null = no camera. */
   photos: number | null;
+  /** He fetches people with the boat; null = he does something else. */
+  rescue: Rescue | null;
+}
+
+/** How the rescue with the boat goes; a new object whenever something changes. */
+export interface Rescue {
+  /** Seconds until the water is too high. */
+  left: number;
+  /** People in the boat, and people in the school. */
+  aboard: number;
+  saved: number;
+  /** So many hits the boat still bears. */
+  whole: number;
 }
 
 /** Why something has gone wrong, and what helps. */
@@ -86,6 +101,8 @@ export abstract class ShopVisit {
   holdsCamera = false;
   /** It begins also when he comes on his bicycle. */
   readonly ridesIn: boolean = false;
+  /** While it holds Shanto, but not the camera: the player may look round this point. */
+  looksAt: THREE.Vector3 | null = null;
   protected readonly game: Game;
   protected readonly hero: Player;
   protected readonly screen: Screen;

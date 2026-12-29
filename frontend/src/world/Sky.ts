@@ -16,6 +16,9 @@ uniform float uNeutral;
 uniform float uNight;
 uniform float uEvening;
 uniform float uStorm;
+uniform float uFlash;
+uniform vec3 uBolt;
+uniform vec3 uHaze;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -59,11 +62,32 @@ vec3 night(vec3 d, float h) {
   col = mix(col, moon, disc * step(0.0, dot(d, uSun)));
   return mix(col, cover, c * (1.0 - disc * 0.45));
 }
+// the night of the storm: low clouds without a gap, and lightning in them
+vec3 tempest(vec3 d, float h) {
+  vec2 uv = d.xz / (d.y + 0.2) * 0.8;
+  float heavy = fbm(uv * 0.9 + vec2(uTime * 0.05, uTime * 0.02));
+  float torn = fbm(uv * 2.6 + vec2(uTime * 0.11, uTime * 0.04) + heavy);
+  float thick = smoothstep(0.22, 0.8, heavy * 0.7 + torn * 0.3);
+  vec3 col = mix(vec3(0.006, 0.009, 0.015), vec3(0.036, 0.044, 0.060), thick);
+  vec2 way = vec2(sin(uBolt.x), cos(uBolt.x));
+  float toward = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), way);
+  col += vec3(0.22, 0.27, 0.42) * uFlash * (0.25 + thick) * mix(0.35, 1.6, pow(toward, 6.0));
+  col = mix(col, uHaze, exp(-h * 7.0));
+  // the bolt runs down in a broken line, with one branch
+  float side = dot(d.xz, vec2(way.y, -way.x));
+  float line = (vnoise(vec2(h * 9.0, uBolt.y)) - 0.5) * 0.20 + (vnoise(vec2(h * 38.0, uBolt.y + 5.0)) - 0.5) * 0.045;
+  float branch = line + max(0.0, 0.42 - h) * (0.35 + 0.3 * vnoise(vec2(h * 26.0, uBolt.y + 9.0)));
+  float thin = 0.0016 / (1.0 + uBolt.z);
+  float bolt = exp(-abs(side - line) / thin) + 0.5 * exp(-abs(side - branch) / (thin * 0.7)) * step(h, 0.42);
+  bolt += 0.05 * exp(-abs(side - line) / 0.022);
+  col += vec3(1.0, 1.1, 1.5) * bolt * step(0.0, dot(d.xz, way)) * smoothstep(0.62, 0.45, h) * smoothstep(0.55, 0.9, uFlash + uBolt.z * 0.25) * 3.5;
+  return col;
+}
 void main() {
   vec3 d = normalize(vDir);
   float h = max(d.y, 0.0);
   if (uNight > 0.5) {
-    gl_FragColor = vec4(night(d, h), 1.0);
+    gl_FragColor = vec4(uStorm > 0.5 ? tempest(d, h) : night(d, h), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     return;
@@ -113,6 +137,9 @@ export class Sky {
         uNight: { value: 0 },
         uEvening: { value: 0 },
         uStorm: { value: 0 },
+        uFlash: { value: 0 },
+        uBolt: { value: new THREE.Vector3(0, 1, 0.5) },
+        uHaze: { value: new THREE.Color() },
       },
       side: THREE.BackSide,
       depthWrite: false,
@@ -133,9 +160,17 @@ export class Sky {
     this.setStorm(0);
   }
 
-  /** Dark clouds close the sky by day: 0 = as usual, 1 = everywhere. */
+  /** Dark clouds close the sky: 0 = as usual, 1 = everywhere. */
   setStorm(part: number): void {
     this.material.uniforms.uStorm.value = part;
+  }
+
+  /** What the storm at night needs: the light and the place of its lightning, and the colour of the haze. */
+  joinStorm(flash: { value: number }, bolt: { value: THREE.Vector3 }, haze: THREE.Color): void {
+    const { uniforms } = this.material;
+    uniforms.uFlash = flash;
+    uniforms.uBolt = bolt;
+    uniforms.uHaze.value = haze;
   }
 
   /** The day turns golden little by little: 0 = noon, 1 = late afternoon. */

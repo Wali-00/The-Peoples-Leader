@@ -28,6 +28,8 @@ export class Water {
     () => new THREE.Vector4(0, 0, 99, 0),
   );
   private next = 0;
+  /** The flood hides this water: no mirror picture is needed. */
+  hidden = false;
   /** Width of the mirror picture; 0 = only the sky is mirrored. */
   private picture = 512;
   private readonly points: [number, number][] = [];
@@ -68,7 +70,7 @@ export class Water {
     const render = this.mesh.onBeforeRender;
     this.mesh.onBeforeRender = (...args) => {
       const [, , camera] = args;
-      const near = this.picture > 0 && this.close(camera.position, NEAR);
+      const near = this.picture > 0 && !this.hidden && this.close(camera.position, NEAR);
       this.mirrored.value = near ? 1 : 0;
       if (!near) return;
       const { layers } = this.mesh.getReflectionCamera(camera);

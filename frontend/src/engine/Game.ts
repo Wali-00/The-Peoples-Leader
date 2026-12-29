@@ -383,7 +383,8 @@ export class Game {
     this.lastFrame = now;
 
     // Cap dt so a hidden tab does not make everything jump when it comes back.
-    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
+    // The first picture may be stamped before start() when the browser was busy: time never runs back.
+    const dt = THREE.MathUtils.clamp((now - this.lastTime) / 1000, 0, 0.1);
     this.lastTime = now;
     if (this.changing) return;
     if (!this.paused) this.step(dt);
@@ -438,6 +439,8 @@ export class Game {
       cameraRig.height = THREE.MathUtils.damp(cameraRig.height, player.eyeHeight, 5, realDt);
       this.cameraRig.update(realDt, this.cameraTarget);
       this.place?.focus(player.root.position);
+      // in a flood the water is not everywhere at the same height
+      player.surface = this.place?.surface ?? 0;
     }
     this.place?.update(dt, this.camera);
   }

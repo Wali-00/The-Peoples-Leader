@@ -30,7 +30,7 @@ export abstract class TalkScene extends FilmScene {
   }
 
   /** Both of them from the side. */
-  protected pair(who: Character, other: Character, far = 2.7, fov = 36, seconds = 5): void {
+  protected pair(who: Character, other: Character, far = 2.7, fov = 36, seconds = 5, bright = 1): void {
     const { eyes, way, side } = this.between(who, other);
     const apart = who.root.position.distanceTo(other.root.position);
     const look = eyes.clone().addScaledVector(way, apart / 2);
@@ -38,7 +38,7 @@ export abstract class TalkScene extends FilmScene {
     const from = look.clone().addScaledVector(side, far).addScaledVector(way, -0.5);
     from.y += 0.3;
     const to = from.clone().addScaledVector(side, -0.18);
-    this.film.shoot(from.toArray(), to.toArray(), look.toArray(), fov, seconds);
+    this.film.shoot(from.toArray(), to.toArray(), look.toArray(), fov, seconds, bright);
   }
 
   private between(who: Character, other: Character): { eyes: THREE.Vector3; way: THREE.Vector3; side: THREE.Vector3 } {

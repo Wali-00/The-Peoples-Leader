@@ -30,6 +30,7 @@ import { MeetingMission } from "./missions/MeetingMission";
 import { NightMission } from "./missions/NightMission";
 import { PapersMission } from "./missions/PapersMission";
 import { ReliefMission } from "./missions/ReliefMission";
+import { StormMission } from "./missions/StormMission";
 
 /**
  * Fills an empty game with ভালোপুর and its people, and lets the player walk.
@@ -102,6 +103,7 @@ export async function openValopur(
     MeetingMission.prepare(game, world, nightThings.fire),
     ReliefMission.prepare(game, world, hero),
   ]);
+  const stormThings = StormMission.prepare(game, world, nightThings.fire);
   // everybody can also be lit by the lamps of the night
   world.lightBy(game.scene);
   await game.warmUp(progress);
@@ -117,7 +119,9 @@ export async function openValopur(
   const land = {
     ground: (x: number, z: number, feet: number) => world.ground(x, z, feet),
     depth: (x: number, z: number) => world.depth(x, z),
-    surface: world.surface,
+    get surface() {
+      return world.surface;
+    },
     ripple: (x: number, z: number, strength: number) => world.ripple(x, z, strength),
     rolls: (x: number, z: number) => world.rolls(x, z),
     closed: (x: number, z: number) => world.indoors(x, z),
@@ -128,7 +132,7 @@ export async function openValopur(
   };
   const cycling = new Cycling(game, hero, bike, land, folk, screen);
   folk.parked = [cycling.middle, reliefThings.van.root.position];
-  const sound = new VillageSound(world.animals, (x, z) => world.indoors(x, z));
+  const sound = new VillageSound(world.animals, (x, z) => world.indoors(x, z), () => world.tempest.on);
   const family = new Family(folk);
   const shops = {
     salon: new SalonVisit(game, hero, look, barber, screen),
@@ -147,14 +151,23 @@ export async function openValopur(
   const relief = new ReliefMission(
     game, hero, folk, family, world, reliefThings, nightThings.camera, screen, rest, cycling,
   );
+  const storm = new StormMission(game, hero, folk, family, world, stormThings, screen, cycling);
   night.morning = () => bazaar.load();
   meeting.morning = () => relief.load();
   await Promise.all([night.load(), bazaar.resume(), relief.resume()]);
-  const missions = [papers, fresh, field, night, bazaar, meeting, relief];
+  const awake = await storm.resume();
+  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm];
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);
-  if (bed) rest.begin(bed);
+  if (awake) {
+    const [ax, az, turned] = awake.hero;
+    hero.root.position.set(ax, game.groundAt(ax, az), az);
+    hero.root.rotation.y = turned;
+    cycling.parkAt(...awake.cycle);
+    game.cameraRig.height = hero.eyeHeight;
+    game.cameraBehindHero();
+  } else if (bed) rest.begin(bed);
   game.director = life;
   return { life, world };
 }

@@ -14,7 +14,11 @@ import {
 } from "./layout";
 
 /** Shared by every plant, so the wind moves over the fields as one wave. */
-export const wind = { uTime: { value: 0 } };
+export const wind = {
+  uTime: { value: 0 },
+  /** How hard it blows: 1 = a quiet day, about 4 = a storm. */
+  uForce: { value: 1 },
+};
 /** Plants can be seen this much further than usual. */
 export const plantReach = { value: 1 };
 /** Plants are this much wider than usual: where only a few stand, each must hide more ground. */
@@ -84,6 +88,7 @@ export function plantMaterial(
   material.customProgramCacheKey = () => `plant|${reach}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind.uTime;
+    shader.uniforms.uForce = wind.uForce;
     shader.uniforms.uReach = plantReach;
     shader.uniforms.uWidth = plantWidth;
     shader.uniforms.uSway = { value: sway };
@@ -92,7 +97,7 @@ export function plantMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uTime, uSway, uReach, uWidth;\nvarying float vTall;",
+        "#include <common>\nuniform float uTime, uForce, uSway, uReach, uWidth;\nvarying float vTall;",
       )
       .replace(
         "#include <project_vertex>",
@@ -104,9 +109,10 @@ export function plantMaterial(
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         float gust = sin(mvPosition.x * 0.22 + mvPosition.z * 0.13 - uTime * 1.5);
         float flutter = sin(mvPosition.x * 2.1 + mvPosition.z * 1.7 + uTime * 3.3);
-        float bend = (0.55 + 0.45 * gust) * uSway * vTall * vTall;
-        mvPosition.x += bend + flutter * 0.16 * uSway * vTall;
-        mvPosition.z += bend * 0.35 + flutter * 0.08 * uSway * vTall;
+        float sway = uSway * uForce;
+        float bend = (0.55 + 0.45 * gust) * sway * vTall * vTall;
+        mvPosition.x += bend + flutter * 0.16 * sway * vTall;
+        mvPosition.z += bend * 0.35 + flutter * 0.08 * sway * vTall;
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`,
       );

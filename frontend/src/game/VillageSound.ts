@@ -49,6 +49,8 @@ const between = ([min, max]: [number, number]) => min + Math.random() * (max - m
 export class VillageSound {
   private readonly animals: Animals;
   private readonly indoors: (x: number, z: number) => boolean;
+  /** In a storm one hears nothing but rain and wind. */
+  private readonly drowned: () => boolean;
   /** 1 = in the middle of the bazaar, 0 = far away from it. */
   private bazaar = 0;
   private shore = 0;
@@ -58,7 +60,8 @@ export class VillageSound {
   /** Seconds until the next call of each kind of animal. */
   private readonly next = new Map<Voice, number>();
 
-  constructor(animals: Animals, indoors: (x: number, z: number) => boolean) {
+  constructor(animals: Animals, indoors: (x: number, z: number) => boolean, drowned: () => boolean) {
+    this.drowned = drowned;
     this.animals = animals;
     this.indoors = indoors;
     for (const voice of VOICES) this.next.set(voice, between(CALLS[voice].wait) / 2);
@@ -75,6 +78,7 @@ export class VillageSound {
     const { bazaar, shore, open } = this;
     const audio = AudioManager.get();
     const { night } = this.animals;
+    if (this.drowned()) return this.dispose();
     const outside = (1 - bazaar) * open;
     audio.playPlace(BAZAAR, bazaar * open * (night ? LATE : 1));
     audio.playPlace(VILLAGE, night ? 0 : outside);
@@ -100,6 +104,7 @@ export class VillageSound {
     if (volume > 0.015) AudioManager.get().playEffect(file, volume);
   }
 
+  /** Nothing is heard any more. */
   dispose(): void {
     const audio = AudioManager.get();
     audio.playPlace(BAZAAR, 0);
