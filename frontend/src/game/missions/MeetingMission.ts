@@ -127,7 +127,7 @@ export class MeetingMission extends MissionPlay {
       ),
       new BedScene(
         game, hero, screen, steps[SLEEP], letter, rest,
-        "সভা শেষ, অনেক রাত হয়েছে। ঘুমাতে বিছানার পাশে লাল চিহ্নে দাঁড়াও",
+        "সভা শেষ, অনেক রাত হয়েছে। ঘুমাতে বিছানার পাশে লাল চিহ্নের কাছে যাও",
       ),
     ];
   }

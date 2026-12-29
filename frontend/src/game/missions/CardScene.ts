@@ -55,14 +55,13 @@ export class CardScene extends TalkScene {
     this.cycling = cycling;
     this.handOver = new HandOver(card);
     this.stage.room = 5;
-    this.marker.reach = 1.3;
     // the sun is in the south, so from there one sees their faces best
     this.axis.set(0, 0, 1);
   }
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 10;
-    return near && this.marker.shown ? "দাদির সাথে কথা বলতে লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "দাদির সাথে কথা বলতে লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected override halt(): void {

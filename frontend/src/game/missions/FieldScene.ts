@@ -110,7 +110,7 @@ export class FieldScene extends ShopVisit {
     const { x, z } = at;
     hero.root.position.set(x - 0.12, hero.ground(x - 0.12, z + 0.62), z + 0.62);
     hero.root.rotation.y = Math.PI;
-    hero.stand(0, null, false);
+    hero.compose();
     film.feel(hero, "curious");
     film.shoot([x + 2.6, 1.4, z - 0.85], [x + 2.3, 1.25, z - 0.7], [x, 0.82, z + 0.25], 47, 3);
     yield* wait(0.25);

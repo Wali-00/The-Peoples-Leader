@@ -33,7 +33,7 @@ export interface Talk {
 export const TALKS = {
   tea: {
     name: "teaman",
-    hint: "মায়ের দোয়া চা ঘর। চাচা কিছু বলতে চায়, লাল চিহ্নে দাঁড়াও",
+    hint: "মায়ের দোয়া চা ঘর। চাচা কিছু বলতে চায়, লাল চিহ্নের কাছে যাও",
     keeper: { at: [27.35, 3.3], turned: 0 },
     from: [25.5, 6.1],
     hero: [27.3, 4.55],
@@ -49,7 +49,7 @@ export const TALKS = {
   },
   druggist: {
     name: "druggist",
-    hint: "ওষুধের দোকান। লাল চিহ্নে দাঁড়াও",
+    hint: "ওষুধের দোকান। লাল চিহ্নের কাছে যাও",
     keeper: { at: [31.4, 3.1], turned: 0 },
     from: [29.4, 5.7],
     hero: [31.4, 4.35],
@@ -62,7 +62,7 @@ export const TALKS = {
   },
   fruiterer: {
     name: "fruiterer",
-    hint: "ফলের দোকান। লাল চিহ্নে দাঁড়াও",
+    hint: "ফলের দোকান। লাল চিহ্নের কাছে যাও",
     keeper: { at: [22.4, 13.0], turned: Math.PI },
     from: [20.4, 10.4],
     hero: [22.4, 11.75],
@@ -77,7 +77,7 @@ export const TALKS = {
   },
   ironman: {
     name: "ironman",
-    hint: "লোহার দোকান। লাল চিহ্নে দাঁড়াও",
+    hint: "লোহার দোকান। লাল চিহ্নের কাছে যাও",
     keeper: { at: [28.8, 12.5], turned: Math.PI },
     from: [26.8, 10],
     hero: [28.8, 11.25],

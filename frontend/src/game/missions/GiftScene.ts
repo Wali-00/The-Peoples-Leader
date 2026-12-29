@@ -106,7 +106,7 @@ export class GiftScene extends TalkScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 12;
-    return near && this.marker.shown ? "মিতু প্রমাণ নিয়ে অপেক্ষা করছে। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "মিতু প্রমাণ নিয়ে অপেক্ষা করছে। লাল চিহ্নের কাছে যাও" : null;
   }
 
   override answer(i: number): void {

@@ -19,7 +19,7 @@ export class BedScene extends ShopVisit {
     mark: THREE.Vector3,
     letter: string,
     rest: Resting,
-    words = "আজকের দিন শেষ। ঘুমাতে বিছানার পাশে লাল চিহ্নে দাঁড়াও",
+    words = "আজকের দিন শেষ। ঘুমাতে বিছানার পাশে লাল চিহ্নের কাছে যাও",
   ) {
     super(game, hero, screen, mark, letter);
     this.rest = rest;

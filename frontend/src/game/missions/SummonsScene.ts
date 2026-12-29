@@ -41,7 +41,7 @@ export class SummonsScene extends FilmScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 9;
-    return near && this.marker.shown ? "মাতব্বর চাচা অপেক্ষা করছেন। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "মাতব্বর চাচা অপেক্ষা করছেন। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {

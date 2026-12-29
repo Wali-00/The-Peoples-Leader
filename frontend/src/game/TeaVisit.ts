@@ -43,7 +43,7 @@ export class TeaVisit extends ShopVisit {
 
   hint(at: THREE.Vector3): string | null {
     return Math.hypot(at.x - MARK.x, at.z - MARK.z) < 5
-      ? "মায়ের দোয়া চা ঘর। লাল চিহ্নে দাঁড়ালে চা-নাস্তা খাওয়া যাবে"
+      ? "মায়ের দোয়া চা ঘর। লাল চিহ্নের কাছে গেলে চা-নাস্তা খাওয়া যাবে"
       : null;
   }
 
@@ -76,7 +76,7 @@ export class TeaVisit extends ShopVisit {
     yield* wait(0.5);
     this.seated = this.holdsCamera = false;
     hero.root.position.copy(UP);
-    hero.stand(0, null, false);
+    hero.compose();
     game.setLens(50);
     game.cameraBehindHero();
     yield* wait(0.3);

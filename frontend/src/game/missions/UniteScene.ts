@@ -37,7 +37,7 @@ export class UniteScene extends TalkScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 8;
-    return near && this.marker.shown ? "দোকানদাররা একসাথে দাঁড়িয়ে আছে। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "দোকানদাররা একসাথে দাঁড়িয়ে আছে। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {

@@ -43,7 +43,7 @@ export class DeskScene extends PaperScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 2.5;
-    return near && this.marker.shown ? "স্যারের কাগজ টেবিলে আছে। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "স্যারের কাগজ টেবিলে আছে। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {
@@ -52,6 +52,7 @@ export class DeskScene extends PaperScene {
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
     hero.stand(0, null, false);
     yield* wait(0.5);
+    hero.compose();
     this.holdsCamera = true;
     papers.reset();
     this.left = [...papers.papers];
@@ -78,7 +79,7 @@ export class DeskScene extends PaperScene {
     hero.root.visible = true;
     hero.root.position.copy(this.marker.root.position);
     hero.root.rotation.y = 0;
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();

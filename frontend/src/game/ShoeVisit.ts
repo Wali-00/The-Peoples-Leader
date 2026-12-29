@@ -12,7 +12,7 @@ export class ShoeVisit extends FittingVisit {
     aside: 0.2,
   };
   protected readonly help = {
-    inside: "লাল চিহ্নে গিয়ে দাঁড়াও, নতুন জুতা কেনা যাবে",
+    inside: "লাল চিহ্নের কাছে যাও, নতুন জুতা কেনা যাবে",
     outside: "জয়নাল সু স্টোর। মাঝের দরজা দিয়ে ভেতরে ঢোকো",
   };
 }

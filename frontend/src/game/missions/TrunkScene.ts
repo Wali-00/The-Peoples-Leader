@@ -44,7 +44,7 @@ export class TrunkScene extends PaperScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 6;
-    return near && this.marker.shown ? "দলিলটা ট্রাংকের কাগজের মধ্যে আছে। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "দলিলটা ট্রাংকের কাগজের মধ্যে আছে। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {
@@ -53,6 +53,7 @@ export class TrunkScene extends PaperScene {
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
     hero.stand(0, null, false);
     yield* wait(0.5);
+    hero.compose();
     this.holdsCamera = true;
     trunk.reset();
     this.aside = 0;
@@ -84,7 +85,7 @@ export class TrunkScene extends PaperScene {
     hero.root.visible = true;
     hero.root.position.copy(this.marker.root.position);
     hero.root.rotation.y = -Math.PI / 2; // towards the land
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();

@@ -124,7 +124,7 @@ export class NightMission extends MissionPlay {
       new PlanScene(game, hero, screen, mark(PLAN), letter, folk, mitu),
       new BedScene(
         game, hero, screen, mark(WAITING), letter, rest,
-        "রাতের কাজের আগে একটু ঘুমাও। বিছানার পাশে লাল চিহ্নে দাঁড়াও",
+        "রাতের কাজের আগে একটু ঘুমাও। বিছানার পাশে লাল চিহ্নের কাছে যাও",
       ),
       new FetchScene(game, hero, screen, mark(FETCH), letter),
       new DenScene(game, hero, screen, mark(RIDE), letter, folk, mitu, cycling, crew, filming),

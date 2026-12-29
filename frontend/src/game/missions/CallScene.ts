@@ -63,7 +63,6 @@ export abstract class CallScene extends TalkScene {
     this.plan = plan;
     this.axis.set(plan.side[0], 0, plan.side[1]).normalize();
     this.stage.room = 4.2;
-    this.marker.reach = 1.3;
   }
 
   hint(at: THREE.Vector3): string | null {

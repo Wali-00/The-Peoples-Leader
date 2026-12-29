@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Player } from "../entities/Player";
 import { LANDMARKS } from "../world/valopur/places";
 import { touchLeaves } from "../world/yielding";
+import type { MissionMarker } from "../world/MissionMarker";
 import type { ClothVisit } from "./ClothVisit";
 import type { Cycling } from "./Cycling";
 import type { Resting } from "./Resting";
@@ -71,6 +72,9 @@ export class VillageScreen implements Screen {
   }
 }
 
+/** Two signals are so near to each other that he would come to both. */
+const besides = (a: MissionMarker, b: MissionMarker) => a.root.position.distanceTo(b.root.position) < 4;
+
 /** Free walking through ভালোপুর: its people, and the shops one can visit. */
 export class VillageLife implements Director {
   readonly timeSpeed = 1;
@@ -83,6 +87,7 @@ export class VillageLife implements Director {
   private readonly missions: MissionPlay[];
   private readonly sound: VillageSound;
   private readonly visits: ShopVisit[];
+  private readonly scenes: ShopVisit[];
   /** The shops: they are always there, whatever the mission is. */
   private readonly shops: ShopVisit[];
   private readonly hero: Player;
@@ -112,9 +117,9 @@ export class VillageLife implements Director {
     this.cloth = shops.cloth;
     this.shoes = shops.shoes;
     this.tea = shops.tea;
-    const scenes = this.missions.flatMap((mission) => mission.scenes);
+    this.scenes = this.missions.flatMap((mission) => mission.scenes);
     this.shops = [shops.salon, shops.cloth, shops.shoes, shops.tea];
-    this.visits = [...scenes, ...this.shops];
+    this.visits = [...this.scenes, ...this.shops];
   }
 
   /** The mission in which he fights just now. */
@@ -170,7 +175,10 @@ export class VillageLife implements Director {
     for (const mission of this.missions) mission.update();
     // in a film or a fight the shops do not call him
     const hush = this.holdsCamera || this.fight !== null;
-    for (const { marker } of this.shops) marker.hushed = hush;
+    for (const { marker } of this.shops) {
+      marker.hushed = hush;
+      marker.narrow = this.scenes.some((scene) => scene.marker.shown && besides(scene.marker, marker));
+    }
     for (const visit of this.visits) {
       const rides = cycling.busy && !visit.ridesIn;
       const runs = visit.update(dt, this.now === null && !rest.busy && !rides);

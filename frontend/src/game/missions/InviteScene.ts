@@ -18,7 +18,7 @@ import { SAYS } from "./meetingLines";
 export const INVITES: Record<Guest, Call> = {
   mitu: {
     friend: true,
-    hint: "মিতুকে সভার কথা বলতে লাল চিহ্নে দাঁড়াও",
+    hint: "মিতুকে সভার কথা বলতে লাল চিহ্নের কাছে যাও",
     guest: [-49.95, 25.9],
     from: [-53.2, 26.15],
     hero: [-51.05, 25.9],
@@ -30,7 +30,7 @@ export const INVITES: Record<Guest, Call> = {
     ],
   },
   teaman: {
-    hint: "চাচাকে সভার কথা বলতে লাল চিহ্নে দাঁড়াও",
+    hint: "চাচাকে সভার কথা বলতে লাল চিহ্নের কাছে যাও",
     guest: [27.35, 3.3],
     from: [25.5, 6.1],
     hero: [27.3, 4.55],
@@ -43,7 +43,7 @@ export const INVITES: Record<Guest, Call> = {
     ],
   },
   teacher: {
-    hint: "মাস্টার মশাইকে সভার কথা বলতে লাল চিহ্নে দাঁড়াও",
+    hint: "মাস্টার মশাইকে সভার কথা বলতে লাল চিহ্নের কাছে যাও",
     guest: [11.3, -57.3],
     from: [13.9, -54.3],
     hero: [12.1, -56.45],
@@ -55,7 +55,7 @@ export const INVITES: Record<Guest, Call> = {
     ],
   },
   rahim: {
-    hint: "রহিম চাচাকে সভার কথা বলতে লাল চিহ্নে দাঁড়াও",
+    hint: "রহিম চাচাকে সভার কথা বলতে লাল চিহ্নের কাছে যাও",
     guest: [32.95, -125.45],
     from: [29, -127.1],
     hero: [31.85, -125.95],
@@ -67,7 +67,7 @@ export const INVITES: Record<Guest, Call> = {
     ],
   },
   majhi: {
-    hint: "মাঝি চাচাকে সভার কথা বলতে লাল চিহ্নে দাঁড়াও",
+    hint: "মাঝি চাচাকে সভার কথা বলতে লাল চিহ্নের কাছে যাও",
     guest: [81.4, -48.6],
     from: [78.1, -47.1],
     hero: [80.35, -48.2],

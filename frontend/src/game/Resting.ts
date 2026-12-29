@@ -14,6 +14,8 @@ type Bed = Extract<RestPlace, { kind: "bed" }>;
 
 /** So near to the edge of a bench or a bed he has to be. */
 const REACH = 0.95;
+/** And so far, if he goes to bed by himself. */
+const TIRED = 2.4;
 /** Sitting, his soles would be this far below the seat; from there he stands up this far ahead. */
 const SIT = 0.46;
 const AHEAD = 0.43;
@@ -197,7 +199,7 @@ export class Resting {
     const { tired } = this;
     this.tired = false;
     if (tired || input.wasPressed("KeyQ")) {
-      const bed = this.nearest("bed");
+      const bed = this.nearest("bed", tired ? TIRED : REACH);
       if (bed && !this.taken(bed)) return this.goToBed(bed as Bed);
     }
     if (input.wasPressed("KeyC")) {
@@ -227,9 +229,9 @@ export class Resting {
   // ---- finding a place ----
 
   /** The nearest bench or bed within his reach. */
-  private nearest(kind: "seat" | "bed" | null = null): RestPlace | null {
+  private nearest(kind: "seat" | "bed" | null = null, reach = REACH): RestPlace | null {
     let best: RestPlace | null = null;
-    let least = REACH;
+    let least = reach;
     for (const place of this.places) {
       if (kind && place.kind !== kind) continue;
       const { x, y, z } = this.hero.root.position;

@@ -40,7 +40,7 @@ export class PlanScene extends FilmScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 9;
-    return near && this.marker.shown ? "মিতুর সাথে কথা বলতে লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "মিতুর সাথে কথা বলতে লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {

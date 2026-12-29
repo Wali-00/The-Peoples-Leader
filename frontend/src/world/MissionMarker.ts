@@ -1,6 +1,8 @@
 import * as THREE from "three";
 
 const RADIUS = 0.5;
+/** Whoever comes so near to a signal, in metres, does not have to step into it any more. */
+const NEAR = 1.5;
 const RED = new THREE.Color("#ff2a1c");
 
 /**
@@ -17,13 +19,15 @@ export class MissionMarker {
   /** The letter of a mission, over the arrow. */
   private sign: THREE.Sprite | null = null;
   private written: string | null = null;
-  /** After use one has to step out before it works again. */
-  private armed = true;
+  /** One comes from farther away; after use one has to go away before it works again... */
+  private armed = false;
+  /** ...or at least out of its ring, and then right into it. */
+  private ringArmed = true;
   private on = true;
   /** Words over the arrow instead of a letter are smaller, so that they fit. */
   private wide = 1;
   /** So near one has to come, in metres; on a bicycle one does not meet the middle. */
-  reach = RADIUS;
+  reach = NEAR;
   /** Its arrow hangs so high; a bigger signal has it lower, so that one still sees it. */
   high = 1.95;
 
@@ -138,24 +142,36 @@ export class MissionMarker {
     return this.on;
   }
 
+  /** Another signal is near, and more important: for this one he has to step into the ring. */
+  narrow = false;
+
   /** A film or a fight goes on: nobody sees the signal or steps into it. */
-  hushed = false;
+  set hushed(on: boolean) {
+    // the film may leave him beside it: that alone does not mean that he wants to go in
+    if (this.quiet && !on) this.armed = this.ringArmed = false;
+    this.quiet = on;
+  }
+  private quiet = false;
 
   set visible(on: boolean) {
     // it may appear right where he stands: then he first has to go away and come back
-    if (on && !this.on) this.armed = false;
+    if (on && !this.on) this.armed = this.ringArmed = false;
     this.on = on;
   }
 
-  /** True once, at the moment someone steps in. */
-  entered(who: THREE.Vector3): boolean {
+  /** True once, at the moment someone comes. open = there is no wall between him and the signal. */
+  entered(who: THREE.Vector3, open: () => boolean = () => true): boolean {
     const d = Math.hypot(
       who.x - this.root.position.x,
       who.z - this.root.position.z,
     );
-    if (d > this.reach * 1.5) this.armed = true;
-    if (!this.on || this.hushed || !this.armed || d > this.reach) return false;
-    this.armed = false;
+    if (d > this.reach + 0.15) this.armed = true;
+    if (d > RADIUS * 1.5) this.ringArmed = true;
+    if (!this.on || this.quiet) return false;
+    const near = this.armed && !this.narrow && d <= this.reach;
+    const inside = this.ringArmed && d <= RADIUS;
+    if (!(near && open()) && !inside) return false;
+    this.armed = this.ringArmed = false;
     return true;
   }
 
@@ -163,7 +179,7 @@ export class MissionMarker {
     this.time.value += dt;
     this.strength.value = THREE.MathUtils.damp(
       this.strength.value,
-      this.on && !this.hushed ? 1 : 0,
+      this.on && !this.quiet ? 1 : 0,
       6,
       dt,
     );
