@@ -341,6 +341,11 @@ export abstract class Fighter extends Character {
     this.root.position.copy(this.spawn);
     this.root.rotation.y = this.spawnRotY;
     this.health.refill();
+    this.calmDown();
+  }
+
+  /** No punch and no fall goes on any more. */
+  protected calmDown(): void {
     this.landsAt = Infinity;
     this.becomeFree();
   }

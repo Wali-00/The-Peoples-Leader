@@ -68,7 +68,7 @@ export class RetryScene extends ShopVisit {
     this.again();
     hero.root.position.copy(this.stage.at);
     hero.root.rotation.y = this.turned;
-    hero.stand(0, null, false);
+    hero.compose();
     this.game.cameraBehindHero();
     yield* wait(0.3);
     screen.set({ black: false, part: "walk", shop: null });

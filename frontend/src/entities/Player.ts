@@ -187,6 +187,7 @@ export class Player extends Fighter {
    */
   stand(dt: number, lookAt: THREE.Vector3 | null, ready: boolean): void {
     this.inFight = ready;
+    if (!ready) this.setBlocking(false);
     this.crouching = false;
     this.speed = 0;
     this.hop = null;
@@ -196,6 +197,23 @@ export class Player extends Fighter {
     if (this.state !== "free" || !this.grounded) return;
     this.moveState = null;
     this.play(this.idleClip(), 0.25);
+    this.setAnimationSpeed(1);
+  }
+
+  /**
+   * Behind a black picture, before a film: whatever he was doing is over, a jump, a kick or
+   * a fall, and he stands on the ground.
+   */
+  compose(): void {
+    this.calmDown();
+    this.halt();
+    this.tilt.forward = this.tilt.left = this.turning = this.still = this.gaze = 0;
+    this.lean(0, 0);
+    this.inFight = false;
+    const { position } = this.root;
+    position.y = this.ground(position.x, position.z);
+    this.moveState = null;
+    this.play("idle", 0);
     this.setAnimationSpeed(1);
   }
 
@@ -508,13 +526,18 @@ export class Player extends Fighter {
     this.rising = 0.2;
   }
 
-  override reset(): void {
+  /** He is on the ground and does not move. */
+  private halt(): void {
     this.velocityY = 0;
     this.grounded = true;
     this.floating = false;
     this.hop = null;
     this.speed = 0;
     this.crouching = false;
+  }
+
+  override reset(): void {
+    this.halt();
     super.reset();
   }
 }

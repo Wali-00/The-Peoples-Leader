@@ -108,6 +108,9 @@ export interface Rescue {
   whole: number;
 }
 
+/** His chest is so high over his feet. */
+const CHEST = 1.2;
+
 /** Why something has gone wrong, and what helps. */
 export interface Failure {
   title: string;
@@ -199,9 +202,17 @@ export abstract class ShopVisit {
     return this.story !== null;
   }
 
-  /** What begins the visit: he steps on the red signal. */
+  /** He could walk straight to the signal: he does not stand behind a wall. */
+  private readonly free = (): boolean => {
+    const from = this.hero.root.position.clone();
+    const to = this.marker.root.position.clone();
+    from.y = to.y = Math.max(from.y, to.y) + CHEST;
+    return this.game.world.clearView(from, to, 0) >= from.distanceTo(to) - 0.05;
+  };
+
+  /** What begins the visit: he comes to the red signal. */
   protected starts(): boolean {
-    return this.marker.entered(this.hero.root.position);
+    return this.marker.entered(this.hero.root.position, this.free);
   }
 
   pay(): void {
@@ -221,6 +232,7 @@ export abstract class ShopVisit {
     const from = hero.root.position.clone();
     const seconds = Math.max(0.5, from.distanceTo(to) / 1.25);
     const facing = Math.atan2(to.x - from.x, to.z - from.z);
+    hero.stand(0, null, false);
     hero.play("walk", 0.2);
     hero.setAnimationSpeed(0.75);
     for (let t = 0; t < seconds; t += yield) {

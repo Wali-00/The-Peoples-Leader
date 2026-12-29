@@ -71,7 +71,7 @@ export abstract class FittingVisit extends ShopVisit {
     this.holdsCamera = true;
     this.shop.attention = 1;
     hero.root.position.copy(at);
-    hero.stand(0, null, false);
+    hero.compose();
     this.angle = this.angleWanted = 0;
     this.owner.serve(true);
     yield* wait(0.35);
@@ -90,7 +90,7 @@ export abstract class FittingVisit extends ShopVisit {
     void this.clothes.show(useHero.getState().wears);
     this.owner.serve(false);
     hero.root.rotation.y = 0; // towards the door
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     this.shop.attention = 0;
     game.setLens(50);

@@ -100,8 +100,13 @@ export abstract class FilmScene extends ShopVisit {
     this.holdsHero = true;
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
     this.halt();
-    yield* wait(0.5);
+    for (let t = 0, dt = 0; t < 0.5; t += dt) {
+      dt = yield;
+      // from a jump he still comes down; on his bicycle he sits
+      if (!this.hero.lying) this.hero.stand(dt, null, false);
+    }
     this.settle();
+    this.hero.compose();
     this.holdsCamera = true;
     screen.set({ film: true });
     for (const { body } of this.others) folk.act(body, true);
@@ -135,7 +140,7 @@ export abstract class FilmScene extends ShopVisit {
     this.tidy();
     hero.root.position.copy(this.on(at));
     hero.root.rotation.y = turned;
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();

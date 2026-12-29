@@ -95,7 +95,7 @@ export class HeadmanScene extends ShopVisit {
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 9;
     return near && this.marker.shown
-      ? "মাতব্বর চাচা বারান্দায় বসে আছেন। লাল চিহ্নে দাঁড়াও"
+      ? "মাতব্বর চাচা বারান্দায় বসে আছেন। লাল চিহ্নের কাছে যাও"
       : null;
   }
 
@@ -105,6 +105,7 @@ export class HeadmanScene extends ShopVisit {
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
     hero.stand(0, null, false);
     yield* wait(0.5);
+    hero.compose();
     this.holdsCamera = true;
     screen.set({ film: true });
     this.reset();
@@ -188,7 +189,7 @@ export class HeadmanScene extends ShopVisit {
     this.reset();
     hero.root.position.copy(this.on(HERO));
     hero.root.rotation.y = Math.PI; // back along the veranda
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();

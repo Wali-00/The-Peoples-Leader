@@ -80,14 +80,13 @@ export class RoofScene extends TalkScene {
     this.crew = crew;
     this.roof = roof;
     this.hammer = hammer;
-    this.marker.reach = 1.4;
     this.stage.room = 4;
     this.axis.set(0.5, 0, 1).normalize();
   }
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 10;
-    return near && this.marker.shown ? "ছাদে উঠতে মইয়ের সামনে লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "ছাদে উঠতে মইয়ের সামনে লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected override halt(): void {

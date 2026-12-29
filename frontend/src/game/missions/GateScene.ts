@@ -55,14 +55,13 @@ export class GateScene extends StormFilm {
     this.cycling = cycling;
     this.light = light;
     this.breaks = breaks;
-    this.marker.reach = 1.6;
     this.stage.room = 5;
     this.axis.set(0.45, 0, 1).normalize();
   }
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 12;
-    return near && this.marker.shown ? "আকাশের অবস্থা ভালো না। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "আকাশের অবস্থা ভালো না। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected override halt(): void {

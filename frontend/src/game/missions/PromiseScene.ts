@@ -38,7 +38,7 @@ export class PromiseScene extends FilmScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 12;
-    return near && this.marker.shown ? "রহিম চাচা খবরের অপেক্ষায় আছেন। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "রহিম চাচা খবরের অপেক্ষায় আছেন। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {

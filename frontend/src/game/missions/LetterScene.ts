@@ -112,7 +112,7 @@ export class LetterScene extends ShopVisit {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 9;
-    return near && this.marker.shown ? "মিতুর বাড়ি। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "মিতুর বাড়ি। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected *visit(): Story {
@@ -121,6 +121,7 @@ export class LetterScene extends ShopVisit {
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
     hero.stand(0, null, false);
     yield* wait(0.5);
+    hero.compose();
     this.holdsCamera = true;
     screen.set({ film: true });
     this.reset();
@@ -193,7 +194,7 @@ export class LetterScene extends ShopVisit {
     film.end();
     this.reset();
     this.place(hero, AWAY, -EAST);
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();

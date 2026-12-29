@@ -51,14 +51,13 @@ export class JettyScene extends StormFilm {
     this.cycling = cycling;
     this.boat = boat;
     this.light = light;
-    this.marker.reach = 1.6;
     this.stage.room = 4;
     this.axis.set(0.7, 0, 1).normalize();
   }
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 12;
-    return near && this.marker.shown ? "মাঝি চাচা ঘাটে আছেন। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "মাঝি চাচা ঘাটে আছেন। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected override halt(): void {

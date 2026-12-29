@@ -100,7 +100,7 @@ export class StoreScene extends TalkScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 14;
-    return near && this.marker.shown ? "পরিষদের পেছনে ত্রাণের গুদাম। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "পরিষদের পেছনে ত্রাণের গুদাম। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected override starts(): boolean {

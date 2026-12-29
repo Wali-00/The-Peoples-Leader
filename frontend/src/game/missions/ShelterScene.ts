@@ -88,14 +88,13 @@ export class ShelterScene extends StormFilm {
     this.light = light;
     this.breaks = breaks;
     this.dawn = dawn;
-    this.marker.reach = 1.6;
     this.stage.room = 4;
     this.axis.set(0, 0, -1);
   }
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 12;
-    return near && this.marker.shown ? "সবাই ভেতরে। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "সবাই ভেতরে। লাল চিহ্নের কাছে যাও" : null;
   }
 
   protected override halt(): void {

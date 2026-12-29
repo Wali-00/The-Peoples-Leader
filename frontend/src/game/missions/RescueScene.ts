@@ -554,7 +554,7 @@ export class RescueScene extends ShopVisit {
     }
     this.people.crew.show();
     hero.wake();
-    hero.stand(0, null, false);
+    hero.compose();
     hero.play("idle", 0);
   }
 

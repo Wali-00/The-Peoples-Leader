@@ -91,7 +91,7 @@ export class HaulScene extends ShopVisit {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 9;
-    return near && this.marker.shown ? "ভ্যানে উঠতে লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "ভ্যানে উঠতে লাল চিহ্নের কাছে যাও" : null;
   }
 
   override answer(): void {
@@ -104,8 +104,10 @@ export class HaulScene extends ShopVisit {
     const { screen, hero, van, game } = this;
     this.holdsHero = true;
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
+    if (!hero.lying) hero.stand(0, null, false); // else he sits on his bicycle
     yield* wait(0.45);
     this.alight();
+    hero.compose();
     for (;;) {
       this.begin();
       yield* wait(0.35);
@@ -228,7 +230,7 @@ export class HaulScene extends ShopVisit {
     van.loaded = false;
     van.solid = true;
     hero.wake();
-    hero.stand(0, null, false);
+    hero.compose();
     hero.play("idle", 0);
     if (!this.helped) return;
     folk.keep(helper, false);

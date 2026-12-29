@@ -45,7 +45,7 @@ export class BoatmanScene extends FilmScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 12;
-    return near && this.marker.shown ? "মাঝি চাচা ঘাটে দাঁড়িয়ে আছেন। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "মাঝি চাচা ঘাটে দাঁড়িয়ে আছেন। লাল চিহ্নের কাছে যাও" : null;
   }
 
   override answer(i: number): void {

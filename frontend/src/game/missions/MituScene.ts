@@ -110,7 +110,7 @@ export class MituScene extends ShopVisit {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 9;
-    return near && this.marker.shown ? "মিতুর বাড়ি। লাল চিহ্নে দাঁড়িয়ে মিতুকে ডাকো" : null;
+    return near && this.marker.shown ? "মিতুর বাড়ি। লাল চিহ্নের কাছে গিয়ে মিতুকে ডাকো" : null;
   }
 
   protected *visit(): Story {
@@ -119,6 +119,7 @@ export class MituScene extends ShopVisit {
     screen.set({ part: "busy", shop: this.name, hint: null, black: true });
     hero.stand(0, null, false);
     yield* wait(0.5);
+    hero.compose();
     this.holdsCamera = true;
     screen.set({ film: true });
     this.reset();

@@ -48,7 +48,7 @@ export class SalonVisit extends ShopVisit {
 
   hint(at: THREE.Vector3): string | null {
     if (Math.abs(at.x) < 2.6 && at.z < 0)
-      return "লাল চিহ্নে গিয়ে দাঁড়াও, চুল-দাড়ি কাটা যাবে";
+      return "লাল চিহ্নের কাছে যাও, চুল-দাড়ি কাটা যাবে";
     return Math.hypot(at.x, at.z) < 7
       ? "সামনে সেলুন। দরজা দিয়ে ভেতরে ঢোকো"
       : null;
@@ -100,7 +100,7 @@ export class SalonVisit extends ShopVisit {
     this.seated = false;
     hero.root.position.copy(UP);
     hero.root.rotation.y = -0.14; // towards the door
-    hero.stand(0, null, false);
+    hero.compose();
     this.holdsCamera = false;
     game.setLens(50);
     game.cameraBehindHero();

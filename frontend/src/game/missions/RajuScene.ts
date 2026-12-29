@@ -41,7 +41,7 @@ export class RajuScene extends TalkScene {
 
   hint(at: THREE.Vector3): string | null {
     const near = this.tmp.subVectors(at, this.marker.root.position).length() < 8;
-    return near && this.marker.shown ? "গলিতে কেউ তোমাকে খুঁজছে। লাল চিহ্নে দাঁড়াও" : null;
+    return near && this.marker.shown ? "গলিতে কেউ তোমাকে খুঁজছে। লাল চিহ্নের কাছে যাও" : null;
   }
 
   override answer(i: number): void {

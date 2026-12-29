@@ -30,7 +30,7 @@ export const GIFTS: Gift[] = [
     amount: ({ united }) => (united ? 2500 : 1000),
     call: {
       ...teaman,
-      hint: "চাচার কাছে ছাদের জন্য চাঁদা চাইতে লাল চিহ্নে দাঁড়াও",
+      hint: "চাচার কাছে ছাদের জন্য চাঁদা চাইতে লাল চিহ্নের কাছে যাও",
       parts: [["shanto", SAYS.uncle, "calm", "curious"]],
     },
   },
@@ -41,7 +41,7 @@ export const GIFTS: Gift[] = [
     at: [9.3, 33.6],
     amount: () => 1500,
     call: {
-      hint: "মাতব্বর চাচার কাছে চাঁদা চাইতে লাল চিহ্নে দাঁড়াও",
+      hint: "মাতব্বর চাচার কাছে চাঁদা চাইতে লাল চিহ্নের কাছে যাও",
       guest: [8.15, 33.2],
       from: [11.6, 35.4],
       hero: [9.3, 33.7],
@@ -60,7 +60,7 @@ export const GIFTS: Gift[] = [
     at: [-48.35, 55.7],
     amount: () => 300,
     call: {
-      hint: "খোকার মায়ের সাথে কথা বলতে লাল চিহ্নে দাঁড়াও",
+      hint: "খোকার মায়ের সাথে কথা বলতে লাল চিহ্নের কাছে যাও",
       guest: [-47.6, 56.9],
       from: [-49.9, 53.4],
       hero: [-48.3, 55.85],
@@ -80,7 +80,7 @@ export const GIFTS: Gift[] = [
     amount: () => 800,
     call: {
       ...rahim,
-      hint: "রহিম চাচার কাছে চাঁদা চাইতে লাল চিহ্নে দাঁড়াও",
+      hint: "রহিম চাচার কাছে চাঁদা চাইতে লাল চিহ্নের কাছে যাও",
       parts: [
         ["shanto", SAYS.uncle, "calm", "curious"],
         ["guest", SAYS.land, "happy", "happy"],
@@ -95,7 +95,7 @@ export const GIFTS: Gift[] = [
     amount: () => 400,
     call: {
       ...majhi,
-      hint: "মাঝি চাচার কাছে চাঁদা চাইতে লাল চিহ্নে দাঁড়াও",
+      hint: "মাঝি চাচার কাছে চাঁদা চাইতে লাল চিহ্নের কাছে যাও",
       parts: [
         ["shanto", SAYS.uncle, "calm", "curious"],
         ["guest", SAYS.boat, "calm", "happy"],
@@ -109,7 +109,7 @@ export const GIFTS: Gift[] = [
     at: [20.2, 11.2],
     amount: () => 500,
     call: {
-      hint: "কালু কিছু বলতে চায়। লাল চিহ্নে দাঁড়াও",
+      hint: "কালু কিছু বলতে চায়। লাল চিহ্নের কাছে যাও",
       guest: [21.45, 11.35],
       from: [17.9, 10.7],
       hero: [20.2, 11.15],

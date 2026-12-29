@@ -55,7 +55,7 @@ export class DenScene extends ArrivalScene {
   hint(at: THREE.Vector3): string | null {
     const far = this.tmp.subVectors(at, this.marker.root.position).length();
     if (far > 14 || !this.marker.shown) return null;
-    return "স্কুলের পিছনে আগুন জ্বলছে। লাল চিহ্নে যাও";
+    return "স্কুলের পিছনে আগুন জ্বলছে। লাল চিহ্নের কাছে যাও";
   }
 
   protected *visit(): Story {
