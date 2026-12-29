@@ -22,13 +22,15 @@ export type ReliefScene = "card" | "register" | "store" | "photo" | "gift";
 export type StormScene = "storm" | "jetty" | "rescue" | "shelter";
 /** The scenes of the ninth mission. */
 export type RoofScene = "ruin" | "give" | "budget" | "haul" | "nailing" | "opening";
+/** The scenes of the tenth mission. */
+export type PosterScene = "tear" | "accounts" | "press" | "watch" | "catch" | "proof";
 /** Places where a mission goes on. */
 export type SceneName =
   | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene
-  | ReliefScene | StormScene | RoofScene | "retry";
+  | ReliefScene | StormScene | RoofScene | PosterScene | "retry";
 
 /** In these scenes the player clicks on something in the picture itself. */
-export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo"]);
+export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo", "accounts"]);
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {

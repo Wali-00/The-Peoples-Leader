@@ -12,6 +12,7 @@ import { SunLight } from "../SunLight";
 import { ASPHALT } from "../asphalt.glsl";
 import type { Look } from "../bazaar/Kit";
 import { Halos } from "../bazaar/Halos";
+import { PrintShop } from "../bazaar/PrintShop";
 import { type LampGrid, LampLight } from "../bazaar/LampLight";
 import { LANDSCAPE, LIVING } from "../layers";
 import { Litter } from "../Litter";
@@ -58,6 +59,8 @@ import { isColour, wear } from "../pbr";
 import { touchLeaves } from "../yielding";
 import { solidify } from "./solidify";
 import {
+  PRESS_HOUSE,
+  PRESS_RECT,
   SHED,
   POLES,
   createShops,
@@ -202,6 +205,8 @@ export class ValopurWorld implements Place {
   readonly salon: Salon;
   readonly cloth: ClothShop;
   readonly shoes: ShoeShop;
+  /** The printing house of the bazaar. */
+  readonly print: PrintShop;
   readonly water: Water;
   readonly buildings: Building[];
   readonly boats: Boats;
@@ -265,7 +270,7 @@ export class ValopurWorld implements Place {
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const names = [...new Set(SITES.map(({ model }) => model))];
     const clothShop = ClothShop.load();
-    const [kit, beasts, models, salon, cloth, shoes, shade, clothShade, ...loaded] = await Promise.all([
+    const [kit, beasts, models, salon, cloth, shoes, shade, clothShade, , ...loaded] = await Promise.all([
       BuildingKit.load(anisotropy),
       loadBeasts(),
       Promise.all(names.map(loadBuilding)),
@@ -274,6 +279,7 @@ export class ValopurWorld implements Place {
       ShoeShop.load(clothShop),
       loader.loadAsync(`${base}models/places/salon_ground.webp`),
       loader.loadAsync(`${base}models/places/asha_ground.webp`),
+      PrintShop.letters(),
       ...PICTURES.map((n) => loader.loadAsync(`${base}textures/${n}.webp`)),
     ]);
     const maps = {} as Maps;
@@ -400,6 +406,7 @@ export class ValopurWorld implements Place {
       return Math.abs(z - ROAD_Z) < 14 || roof > 0.01 ? 0 : (1 - earth) * (1 - field * 0.7);
     });
     const { rows, seats, lamps } = createShops(surfaces);
+    this.print = new PrintShop(surfaces, PRESS_HOUSE, ROAD_Z);
     this.rests = [
       ...seats,
       ...ghatSeats(),
@@ -446,6 +453,7 @@ export class ValopurWorld implements Place {
       salon.root,
       cloth.root,
       shoes.root,
+      this.print.root,
       ...rows,
       ...buildings.map((b) => b.root),
       structures,
@@ -470,6 +478,7 @@ export class ValopurWorld implements Place {
     for (const row of rows)
       for (const mesh of row.children)
         if (mesh.userData.small) this.sight.add(mesh, 48);
+    this.sight.add(this.print.inside, 60);
     SITES.forEach(({ model }, i) => {
       if (SMALL_HOUSES.has(model))
         this.sight.add(buildings[i].root, 135);
@@ -503,13 +512,15 @@ export class ValopurWorld implements Place {
             new THREE.Vector3(x1, top, z1),
           ),
         );
-      for (const rect of shops) solid(rect, 3);
+      // one walks into the printing house, so its walls and things are solid one by one
+      const closed = shops.filter((rect) => rect.some((v, i) => v !== PRESS_RECT[i]));
+      for (const rect of closed) solid(rect, 3);
       for (const [x0, z0, x1, z1] of stalls)
         solid([x0 + 0.1, z0 + 0.4, x1 - 0.1, z1 - 0.4], 1);
       for (const [x, z] of POLES) world.addPost(x, z, 0.16, 8);
       solidify(
-        [...rows, structures, yard, gate, salon.root, cloth.root, shoes.root],
-        [...shops, ...ghatRects()],
+        [...rows, this.print.root, structures, yard, gate, salon.root, cloth.root, shoes.root],
+        [...closed, ...ghatRects()],
         (x, z) => this.ground(x, z),
         world,
       );
@@ -534,6 +545,7 @@ export class ValopurWorld implements Place {
         { rect: [CLOTH_X - 3, -5.4, CLOTH_X + 3, 1], roof: "#3f7a9c" },
         { rect: [SHOES_X - 3, -5.4, SHOES_X + 3, 1], roof: "#b0672f" },
         { rect: SHED, roof: "#b98f78" },
+        { rect: PRESS_RECT, roof: "#6f8fae" },
         ...this.buildings.map(({ rect }, i) => ({ rect, roof: SITES[i].roof })),
       ],
       trees: this.greenery.crowns,
@@ -762,7 +774,7 @@ export class ValopurWorld implements Place {
   }
 
   exposure(eye: THREE.Vector3): number {
-    const shops = [this.salon, this.cloth, this.shoes];
+    const shops = [this.salon, this.cloth, this.shoes, this.print];
     let most = Math.max(...shops.map((shop) => shop.exposure(eye)));
     for (const building of this.buildings)
       most = Math.max(most, building.exposure(eye));
@@ -820,6 +832,7 @@ export class ValopurWorld implements Place {
     this.salon.update(dt, camera);
     this.cloth.update(dt, camera);
     this.shoes.update(dt, camera);
+    this.print.update(dt);
     for (const building of this.buildings) building.update(dt, camera);
     this.air.update();
     this.water.update(dt);
@@ -839,6 +852,7 @@ export class ValopurWorld implements Place {
     this.salon.dispose();
     this.cloth.dispose();
     this.shoes.dispose();
+    this.print.dispose();
     this.dust.dispose();
     this.water.dispose();
     this.litter.dispose();

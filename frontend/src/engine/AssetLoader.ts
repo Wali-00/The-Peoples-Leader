@@ -72,6 +72,9 @@ export type CharacterId =
   | "chairman"
   | "dealer"
   | "vanman"
+  // The printing house
+  | "henna_dada"
+  | "printer"
   | "rickshawala"
   // Its people, with fewer triangles: they stay in the background
   | `extras/${Extra}`;

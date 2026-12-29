@@ -15,6 +15,10 @@ export type Way = (typeof WAYS)[number];
 export const TURNS = ["first", "later"] as const;
 export type Turn = (typeof TURNS)[number];
 
+/** What Shanto does with Babu, who has pasted the false posters: he forgives him, or the village judges. */
+export const MERCIES = ["forgive", "court"] as const;
+export type Mercy = (typeof MERCIES)[number];
+
 /** How far Shanto has come. */
 export interface MissionProgress {
   /** The mission he is in, as a position in MISSIONS. */
@@ -37,6 +41,8 @@ export interface MissionProgress {
   kalu?: Turn;
   /** The new roof of the school in mission ঝ; missing = nothing is bought yet. */
   roof?: RoofWork;
+  /** His decision about Babu in mission ঞ; missing = he has not decided yet. */
+  mercy?: Mercy;
 }
 
 /** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
@@ -72,7 +78,9 @@ function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
   const promise = PROMISES.find((one) => one === saved.promise);
   const relief = WAYS.find((one) => one === saved.relief);
   const kalu = TURNS.find((one) => one === saved.kalu);
-  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united, promise, relief, kalu, roof: readWork(saved.roof) };
+  const mercy = MERCIES.find((one) => one === saved.mercy);
+  const roof = readWork(saved.roof);
+  return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, united, promise, relief, kalu, roof, mercy };
 }
 
 function read(): MissionProgress {
@@ -108,6 +116,8 @@ interface MissionStore extends MissionProgress {
   rescue: (kalu: Turn) => void;
   /** What he has bought for the roof, or how the work goes on. */
   build: (roof: RoofWork) => void;
+  /** What happens to Babu. */
+  judge: (mercy: Mercy) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -120,8 +130,8 @@ interface MissionStore extends MissionProgress {
 
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
-    const { now, done, step, shown, united, promise, relief, kalu, roof } = get();
-    return { now, done, step, shown, plan: PLAN, united, promise, relief, kalu, roof };
+    const { now, done, step, shown, united, promise, relief, kalu, roof, mercy } = get();
+    return { now, done, step, shown, plan: PLAN, united, promise, relief, kalu, roof, mercy };
   };
   const change = (part: Partial<MissionStore>) => {
     set(part);
@@ -154,6 +164,7 @@ export const useMissions = create<MissionStore>((set, get) => {
     settle: (relief) => change({ relief }),
     rescue: (kalu) => change({ kalu }),
     build: (roof) => change({ roof }),
+    judge: (mercy) => change({ mercy }),
     restart: (now) => change({ now, step: 0, finished: null, invited: [] }),
     restore: (saved) => change({ ...complete(saved), open: false, finished: null, invited: [] }),
     forget: () => set({ finished: null }),

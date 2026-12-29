@@ -3,7 +3,7 @@ import { AudioManager } from "../../audio/AudioManager";
 import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
 import type { Player } from "../../entities/Player";
-import { POSTER } from "../../world/props/FalsePoster";
+import { POSTER, type PosterSheet } from "../../world/props/FalsePoster";
 import type { RoofGround } from "../../world/props/RoofGround";
 import type { Point } from "../../world/valopur/plan";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
@@ -76,7 +76,7 @@ export class OpenScene extends TalkScene {
   private readonly roof: RoofGround;
   private readonly world: ValopurWorld;
   private readonly cycling: Cycling;
-  private readonly poster: THREE.Object3D;
+  private readonly poster: PosterSheet;
   private readonly claps = new Action();
   private indoors = false;
   /** One sees the school in the rain, though everybody is in it. */
@@ -96,7 +96,7 @@ export class OpenScene extends TalkScene {
     crew: RoofCrew,
     world: ValopurWorld,
     roof: RoofGround,
-    poster: THREE.Object3D,
+    poster: PosterSheet,
   ) {
     super(game, hero, screen, mark, letter, folk, [
       { body: people.mitu, seated: false },
@@ -141,7 +141,8 @@ export class OpenScene extends TalkScene {
     yield* this.shower();
     yield* this.pass("বৃষ্টি থামার পরে", () => this.goOutside());
     yield* this.wall();
-    yield* this.close(WALL.hero, 0.4);
+    // a few steps back: the next mission begins at this very poster
+    yield* this.close([-24.7, -38.6], Math.PI + 0.25);
   }
 
   /** The bell rings, and the children run to their school. */
@@ -279,7 +280,7 @@ export class OpenScene extends TalkScene {
     for (const child of children) this.release(child);
     folk.hide(teacher);
     crew.show();
-    this.poster.visible = true;
+    this.poster.set("hangs");
     this.axis.set(0.35, 0, 1).normalize();
     this.put(mitu, WALL.mitu, Math.PI);
     this.put(hero, WALL.from, -2.4);

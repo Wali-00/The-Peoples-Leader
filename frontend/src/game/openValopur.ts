@@ -8,6 +8,7 @@ import { useUi } from "../ui/uiStore";
 import { Bicycle } from "../world/valopur/Bicycle";
 import { SHANTO_BED, SHANTO_CYCLE } from "../world/valopur/places";
 import { ValopurWorld } from "../world/valopur/ValopurWorld";
+import { FalsePosters } from "../world/props/FalsePoster";
 import { Barber } from "./Barber";
 import { ClothVisit } from "./ClothVisit";
 import { Cycling } from "./Cycling";
@@ -29,9 +30,11 @@ import { LandMission } from "./missions/LandMission";
 import { MeetingMission } from "./missions/MeetingMission";
 import { NightMission } from "./missions/NightMission";
 import { PapersMission } from "./missions/PapersMission";
+import { PosterMission } from "./missions/PosterMission";
 import { ReliefMission } from "./missions/ReliefMission";
 import { RoofMission } from "./missions/RoofMission";
 import { StormMission } from "./missions/StormMission";
+import { POSTER_SITES } from "./missions/posterSites";
 
 /**
  * Fills an empty game with ভালোপুর and its people, and lets the player walk.
@@ -105,7 +108,9 @@ export async function openValopur(
     ReliefMission.prepare(game, world, hero),
   ]);
   const stormThings = StormMission.prepare(game, world, nightThings.fire);
-  const roofThings = await RoofMission.prepare(game, world, bazaarThings.money);
+  const posters = await FalsePosters.print(POSTER_SITES.map(({ pasted }) => pasted));
+  const roofThings = RoofMission.prepare(game, world, bazaarThings.money, posters);
+  const posterThings = await PosterMission.prepare(game, world, posters);
   // everybody can also be lit by the lamps of the night
   world.lightBy(game.scene);
   await game.warmUp(progress);
@@ -158,11 +163,14 @@ export async function openValopur(
   );
   const storm = new StormMission(game, hero, folk, family, world, stormThings, screen, cycling);
   const roof = new RoofMission(game, hero, folk, family, world, roofThings, screen, cycling, land);
+  const poster = new PosterMission(
+    game, hero, folk, family, world, posterThings, nightThings.camera, screen, rest, cycling,
+  );
   night.morning = () => bazaar.load();
   meeting.morning = () => relief.load();
-  await Promise.all([night.load(), bazaar.resume(), relief.resume(), roof.resume()]);
+  await Promise.all([night.load(), bazaar.resume(), relief.resume(), roof.resume(), poster.resume()]);
   const awake = await storm.resume();
-  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof];
+  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof, poster];
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);
