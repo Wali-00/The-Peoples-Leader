@@ -55,6 +55,7 @@ import {
   landHeight,
 } from "./plan";
 import { isColour, wear } from "../pbr";
+import { touchLeaves } from "../yielding";
 import { solidify } from "./solidify";
 import {
   SHED,
@@ -256,6 +257,7 @@ export class ValopurWorld implements Place {
   private time = 0;
   /** Where Shanto is. */
   private readonly hero = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
 
   static async create(renderer: THREE.WebGLRenderer): Promise<ValopurWorld> {
     const loader = new THREE.TextureLoader();
@@ -826,6 +828,10 @@ export class ValopurWorld implements Place {
     this.boats.update(dt);
     this.animals.update(dt, this.hero, camera.position);
     this.dust.update(dt);
+    const { x, y, z } = camera.position;
+    // from high above it does not touch any leaf
+    const low = y - this.ground(x, z) < 3.6;
+    touchLeaves(1, low ? this.eye.set(x, y + 0.3, z) : null, 0.4, dt);
     this.sight.update(dt, camera.position);
     this.greenery.meadow.update(camera.position);
     this.litter.update(camera.position);

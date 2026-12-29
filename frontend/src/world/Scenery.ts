@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { inPatches, keepFullFarAway } from "./Foliage";
 import { AssetLoader, type PropName } from "../engine/AssetLoader";
 import { groundHeight, seededRandom } from "./layout";
+import { markLeaf, yielding } from "./yielding";
 
 /** Gives plain geometry the attributes needed for merging. */
 function shaded(g: THREE.BufferGeometry, from: string, to: string) {
@@ -194,9 +195,12 @@ export function createBananas(
   stem.translate(0, 0.95, 0);
   const leaves: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 9; i++) {
-    const g = leaf(1.9 + random() * 0.5, 0.62, 1.25 - i * 0.09, 1.7, 0.3);
-    g.rotateY(i * 2.4 + random() * 0.5);
+    const long = 1.9 + random() * 0.5;
+    const g = leaf(long, 0.62, 1.25 - i * 0.09, 1.7, 0.3);
+    const turn = i * 2.4 + random() * 0.5;
+    g.rotateY(turn);
     g.translate(0, 1.8, 0);
+    markLeaf(g, turn, long);
     leaves.push(g);
   }
   const group = new THREE.Group();
@@ -209,7 +213,7 @@ export function createBananas(
     ),
     ...place(
       mergeGeometries(leaves),
-      leafMaterial(leafMap, 0.68),
+      yielding(leafMaterial(leafMap, 0.68)),
       spots,
       ground,
     ),

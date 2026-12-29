@@ -25,3 +25,6 @@ dist-ssr
 
 # Frames of the films, see tools/render-film.mjs
 tools/frames-*
+
+# Everybody's own progress in the game, see tools/keepProgress.ts
+.progress.json

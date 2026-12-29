@@ -5,7 +5,7 @@ import type { Input } from "../engine/Input";
 import type { Player } from "../entities/Player";
 import type { Driftwood } from "../world/props/Driftwood";
 import { HELM, PADDLE, type RescueBoat, type Seat } from "../world/props/RescueBoat";
-import { current } from "../world/valopur/plan";
+import { stream } from "../world/valopur/Flood";
 import type { Character } from "../entities/Character";
 
 /** Round parts of the hull that hit something: along the boat, and how wide. */
@@ -22,14 +22,17 @@ const PULL = { calm: 1.15, quick: 1.6, back: 0.75 };
 const DRAG = { slow: 0.16, fast: 0.1, side: 1.9 };
 /** It turns so quickly, in radians per second. */
 const TURNS = 0.85;
-/** So much of the current reaches the boat. */
-const CARRIED = 0.9;
+/** So much of the current reaches the boat, in metres per second; it swells and falls again. */
+const CARRIED = { most: 1.15, swells: 0.22 };
 /** The hull needs so much water, in metres. */
 const DRAUGHT = 0.27;
 /** A hit at this pace makes a hole, and then none for so many seconds. */
 const HARD = { trunk: 0.85, wall: 2.1, rest: 2.2 };
 /** One stroke of the paddle: how many a second, and which part of it the blade is in the water. */
 const STROKE = { calm: 0.62, quick: 0.86, wet: 0.56 };
+/** The blade goes past these points along the boat, seen from his bench; and so much room it needs. */
+const SWEEP = [-0.2, 0.3, 0.8, 1.3];
+const BLADE = 0.34;
 /** Hips above the board on which somebody sits, for one of 1.77 m. */
 const HIPS = 0.085;
 const ANKLE = 0.09;
@@ -95,6 +98,9 @@ export class Rowing {
   private quiet = 9;
   private sinceRing = 0;
   private looked = 9;
+  private time = 0;
+  /** How much a trunk or a wall leaves no room for the paddle beside the boat, 0..1. */
+  private crowded = 0;
   private readonly tmp = new THREE.Vector3();
 
   constructor(boat: RescueBoat, hero: Player, world: CollisionWorld, wood: Driftwood, land: FloodLand) {
@@ -129,7 +135,9 @@ export class Rowing {
     const pull = 0.45 + 1.1 * Math.max(0, Math.sin((this.stroke / STROKE.wet) * Math.PI)) * Number(this.stroke < STROKE.wet);
     const force = ahead > 0 ? (quick ? PULL.quick : PULL.calm) : ahead < 0 ? -PULL.back : 0;
     const [fx, fz] = [Math.sin(rotation.y), Math.cos(rotation.y)];
-    const flow = current(position.x, position.z).map((v) => v * CARRIED);
+    this.time += dt;
+    const carried = CARRIED.most * (1 + CARRIED.swells * Math.sin(this.time * 0.6));
+    const flow = stream(position.x, position.z).map((v) => v * carried);
     // what the hull feels is the water that passes it
     const [wx, wz] = [pace.x - flow[0], pace.y - flow[1]];
     let along = wx * fx + wz * fz;
@@ -148,6 +156,7 @@ export class Rowing {
     this.whole += dt;
     this.quiet += dt;
     this.bump(dt);
+    this.crowded = THREE.MathUtils.damp(this.crowded, this.narrow() ? 1 : 0, 9, dt);
     this.wake(dt);
   }
 
@@ -161,6 +170,19 @@ export class Rowing {
     this.stroke = (before + dt * THREE.MathUtils.lerp(STROKE.calm, STROKE.quick, this.strong)) % 1;
     // the blade goes into the water
     if (this.stroke < before) AudioManager.get().playEffect("wade.mp3", 0.3, 0.12);
+  }
+
+  /** Something solid is where the blade would go through the water. */
+  private narrow(): boolean {
+    const { boat, world, tmp } = this;
+    boat.root.updateMatrixWorld();
+    return SWEEP.some((z) => {
+      boat.root.localToWorld(tmp.set(HELM[0] - 0.95, 0, HELM[1] + z));
+      const { x, z: at } = tmp;
+      if (world.depth(tmp, BLADE) > 0) return true;
+      this.land.houses(tmp, BLADE);
+      return tmp.x !== x || tmp.z !== at;
+    });
   }
 
   /** Walls, trees, floating trunks and the bank push the boat away; hard hits make a hole. */
@@ -278,6 +300,9 @@ export class Rowing {
       -0.42 + high * 0.5 + rests * 0.42,
       hz + 0.5 + swing * 1.15 + rests * 0.35,
     );
+    // no room there: he lifts the blade over the side and into the boat
+    tip.lerp(new THREE.Vector3(hx - 0.2, 0.68, hz + 1.55), this.crowded);
+    top.lerp(new THREE.Vector3(hx - 0.02, 0.92, hz + 0.36), this.crowded);
     const { paddle } = boat;
     paddle.position.copy(top);
     const along = tip.clone().sub(top).normalize();

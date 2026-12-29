@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Player } from "../entities/Player";
 import { LANDMARKS } from "../world/valopur/places";
+import { touchLeaves } from "../world/yielding";
 import type { ClothVisit } from "./ClothVisit";
 import type { Cycling } from "./Cycling";
 import type { Resting } from "./Resting";
@@ -83,6 +84,7 @@ export class VillageLife implements Director {
   private readonly folk: Townsfolk;
   private readonly screen: Screen;
   private now: ShopVisit | null = null;
+  private readonly top = new THREE.Vector3();
 
   constructor(
     hero: Player,
@@ -191,6 +193,8 @@ export class VillageLife implements Director {
   }
 
   finish(dt: number): void {
+    const { x, y, z } = this.hero.root.position;
+    touchLeaves(0, this.top.set(x, y + this.hero.height + 0.05, z), 0.3, dt);
     this.rest.finish(dt);
     this.cycling.finish(dt);
     this.folk.finish(dt, this.hero);
