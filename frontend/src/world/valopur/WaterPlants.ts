@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { wind } from "../Foliage";
+import { WIND, feelWind, wind } from "../wind";
 import { noise, seededRandom } from "../layout";
-import { sunThrough } from "./sunThrough";
+import { sunThrough } from "../sunThrough";
 import { POND, SHEET, WATER, insideBanks, insidePond, landHeight, type Rect } from "./plan";
 
 /** Side of a square that is seen or not seen as a whole. */
@@ -168,17 +168,17 @@ function reedMaterial(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ color: "#6f8f45", side: THREE.DoubleSide });
   material.customProgramCacheKey = () => "reeds";
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = wind.uTime;
+    feelWind(shader);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime;\nvarying float vTall;")
+      .replace("#include <common>", `#include <common>\n${WIND}\nvarying float vTall;`)
       .replace(
         "#include <project_vertex>",
         /* glsl */ `
         vTall = position.y;
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
         vec3 root = instanceMatrix[3].xyz;
-        float gust = sin(root.x * 0.4 + root.z * 0.3 - uTime * 1.4) * 0.6 + sin(root.x * 2.1 + root.z * 1.7 + uTime * 2.6) * 0.4;
-        mvPosition.xz += vec2(0.09, 0.04) * (gust + 0.5) * vTall * vTall;
+        float nod = sin(uTime * 2.6 + root.x * 2.1 + root.z * 1.7);
+        mvPosition.xz += windAt(root.xz) * (0.11 + 0.025 * nod) * vTall * vTall;
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`,
       );

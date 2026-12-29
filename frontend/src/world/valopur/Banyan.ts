@@ -40,7 +40,7 @@ type Random = () => number;
 const round = (a: number, far: number, y: number) => new THREE.Vector3(Math.cos(a) * far, y, Math.sin(a) * far);
 
 export function createBanyan(maps: TreeMaps): THREE.Group {
-  const { leaves, bark } = materials(maps);
+  const { leaves, bark, shade } = materials(maps);
   const random = seededRandom(71);
   const clouds = crown(SHAPE, random, CLOUDS);
   const tree = new THREE.Group();
@@ -50,6 +50,7 @@ export function createBanyan(maps: TreeMaps): THREE.Group {
   ] as const) {
     const mesh = new THREE.Mesh(shape, material);
     mesh.castShadow = mesh.receiveShadow = true;
+    if (material === leaves) mesh.customDepthMaterial = shade;
     tree.add(mesh);
   }
   const [x, z] = BANYAN;

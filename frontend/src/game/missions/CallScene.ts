@@ -35,6 +35,8 @@ export interface Call {
   byRoad?: boolean;
   /** An old friend: he does not greet with his hand. */
   friend?: boolean;
+  /** He does not live in the village; the mission itself has brought him here. */
+  stranger?: boolean;
 }
 
 /** A short film in which Shanto visits one of several people, in the order the player likes. */
@@ -57,7 +59,7 @@ export abstract class CallScene extends TalkScene {
     body: Character,
     plan: Call,
   ) {
-    super(game, hero, screen, mark, letter, folk, [{ body, seated: false }]);
+    super(game, hero, screen, mark, letter, folk, [{ body, seated: false, stranger: plan.stranger }]);
     this.body = body;
     this.cycling = cycling;
     this.plan = plan;

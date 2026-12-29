@@ -3,6 +3,7 @@ import { type Obstacle, away } from "../../engine/Collision";
 import { freeMemory } from "../../engine/freeMemory";
 import { Halos } from "../bazaar/Halos";
 import { Kit, type Look, turned } from "../bazaar/Kit";
+import { Cloth, cotton } from "./Cloth";
 import type { Switched } from "../bazaar/LampLight";
 import type { Point } from "../valopur/plan";
 
@@ -74,6 +75,7 @@ export class MeetingGround implements Obstacle {
     roughness: 0.2,
   });
   private readonly halos = new Halos();
+  private banner: Cloth | null = null;
   private readonly shine: THREE.Group;
   private readonly whole: THREE.Object3D;
   private readonly severed: THREE.Object3D;
@@ -137,22 +139,29 @@ export class MeetingGround implements Obstacle {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    const shape = new THREE.PlaneGeometry(BANNER.wide, BANNER.high, 40, 6);
-    const at = shape.attributes.position;
-    // the cloth hangs a little loose between its corners
-    for (let i = 0; i < at.count; i++) {
-      const [u, v] = [at.getX(i) / BANNER.wide + 0.5, at.getY(i) / BANNER.high + 0.5];
-      at.setZ(i, Math.sin(u * 19) * 0.022 * (1.2 - v) + Math.sin(u * 7 + v * 2) * 0.03);
-      at.setY(i, at.getY(i) - Math.sin(u * Math.PI) * 0.05);
-    }
-    shape.computeVertexNormals();
-    const cloth = new THREE.Mesh(
-      shape,
-      new THREE.MeshStandardMaterial({ map, color: "#c9c2b4", roughness: 0.92, side: THREE.DoubleSide }),
+    const [x, y, z] = this.up(BANNER.x, BANNER.z + 0.04, BANNER.y);
+    const { wide, high } = BANNER;
+    const across = 37;
+    // a little more cloth than there is room, so that the wind can fill it
+    this.banner = new Cloth(
+      {
+        across,
+        down: 8,
+        place: (u, v, to) =>
+          to.set(x + (u - 0.5) * wide, y + (0.5 - v) * high - Math.sin(u * Math.PI) * 0.05, z + Math.sin(u * 19) * 0.05 * (0.2 + v)),
+        // it is tied to the poles at both ends, and here and there to the bar above
+        held: (i, k) => i === 0 || i === across - 1 || (k === 0 && i % 4 === 0),
+        heavy: 1.5,
+      },
+      cotton(map, 0.35),
     );
-    cloth.position.set(...this.up(BANNER.x, BANNER.z + 0.04, BANNER.y));
-    cloth.castShadow = cloth.receiveShadow = true;
-    this.root.add(cloth);
+    (this.banner.mesh.material as THREE.MeshStandardMaterial).color.set("#c9c2b4");
+    this.root.add(this.banner.mesh);
+  }
+
+  /** The banner moves in the wind. */
+  update(dt: number): void {
+    if (this.here) this.banner?.update(dt, []);
   }
 
   /** The things stand on the field. */

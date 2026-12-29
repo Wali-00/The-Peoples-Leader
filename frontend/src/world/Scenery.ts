@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { inPatches, keepFullFarAway } from "./Foliage";
+import { sunThrough } from "./sunThrough";
+import { swaying } from "./wind";
 import { AssetLoader, type PropName } from "../engine/AssetLoader";
 import { groundHeight, seededRandom } from "./layout";
 import { markLeaf, yielding } from "./yielding";
@@ -65,7 +67,13 @@ function leafMaterial(
   });
   m.alphaToCoverage = true;
   keepFullFarAway(m, map);
-  return m;
+  const full = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    full.call(m, shader, renderer);
+    sunThrough(shader, 0.55);
+  };
+  m.customProgramCacheKey = () => "frond";
+  return swaying(m, 0.17);
 }
 
 /** Where a plant stands: x, z, size, turn. */

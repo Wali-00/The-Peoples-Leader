@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { AudioManager } from "../../audio/AudioManager";
-import { wind } from "../Foliage";
+import { wind } from "../wind";
 import { Flood } from "./Flood";
 import { Lightning } from "./Lightning";
 import { Rain } from "./Rain";
@@ -59,6 +59,11 @@ export class Tempest {
     this.rain.root.visible = amount > 0;
     this.sheltered = 0;
     if (amount === 0) this.sound(0, 0);
+  }
+
+  /** How wet this weather makes the land in the end, 0..1. */
+  get wets(): number {
+    return this.raging ? 1 : this.falls * 0.9;
   }
 
   /** Seconds that the wind goes on by. */

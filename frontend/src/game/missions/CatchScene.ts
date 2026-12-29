@@ -106,6 +106,7 @@ export class CatchScene extends TalkScene {
     const friend = useMissions.getState().kalu === "first";
     this.caught = false;
     yield* this.open();
+    this.folk.clearRoad(true);
     crew.show(babu);
     this.put(hero, HERO, EAST);
     this.put(babu, BABU, WEST);
@@ -164,6 +165,7 @@ export class CatchScene extends TalkScene {
     this.filming.target = null;
     this.filming.carried = false;
     this.crew.show();
+    this.folk.clearRoad(false);
   }
 
   protected override hands(dt: number): void {

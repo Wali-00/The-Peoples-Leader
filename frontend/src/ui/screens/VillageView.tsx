@@ -31,7 +31,9 @@ import { PhotoFinder } from "./PhotoFinder";
 import { RescuePanel } from "./RescuePanel";
 import { SalonMenu } from "./SalonMenu";
 import { ShoeMenu } from "./ShoeMenu";
+import { SneakMeter } from "./SneakMeter";
 import { TeaMenu } from "./TeaMenu";
+import { TrapMenu } from "./TrapMenu";
 
 /** About so many files make the village. */
 const FILES = 500;
@@ -207,6 +209,9 @@ export function VillageView() {
           {view.part === "menu" && view.budget !== null && (
             <BudgetMenu money={view.budget} onBuy={(bought) => village.life.spend(bought)} />
           )}
+          {view.part === "menu" && view.trap && (
+            <TrapMenu first={view.trap} onLay={(trap) => village.life.lay(trap)} />
+          )}
           {view.map && (
             <figure className="deed-map">
               <img src={view.map} alt="দলিলের নকশা" />
@@ -236,6 +241,7 @@ export function VillageView() {
           {view?.fund && <FundPanel {...view.fund} />}
           {view?.load && <LoadMeter {...view.load} />}
           {view?.nailing && <NailMeter {...view.nailing} />}
+          {view?.sneak && <SneakMeter {...view.sneak} />}
           <MissionDone />
         </>
       )}

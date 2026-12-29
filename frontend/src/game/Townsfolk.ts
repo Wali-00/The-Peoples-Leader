@@ -68,8 +68,13 @@ const NOWHERE = new THREE.Vector3(0, -60, 0);
 /** Shanto is this far away when somebody he has taken along goes home, in metres. */
 const GOES_HOME = 45;
 
+/** Passers-by wait so far outside the place of a film. */
+const WAITS = 1.4;
+
 /** From here on people are not drawn: out of doors, and in the rooms. */
 const SEEN = { outdoor: 85, indoor: 30 };
+/** So far away they still throw a shadow. */
+const SHADOWS = 32;
 
 /**
  * The people of ভালোপুর. Some stand, sit and talk, others walk along the main road and
@@ -117,6 +122,8 @@ export class Townsfolk implements Hosts {
   private fieldTaken = false;
   /** Nobody drives or walks along the main road just now. */
   private roadClear = false;
+  /** Where a film plays just now: whoever comes along waits outside. */
+  private stage: { at: THREE.Vector3; room: number } | null = null;
   /** Points of things that stand in the way, e.g. of the bicycle. */
   parked: THREE.Vector3[] = [];
   private readonly game: Game;
@@ -275,6 +282,11 @@ export class Townsfolk implements Hosts {
       if (this.fieldTaken) this.clearPitch();
       return;
     }
+    this.goToBed(empty);
+  }
+
+  /** Only the late ones are out of doors, also after a film has called somebody. */
+  goToBed(empty = false): void {
     for (const [body, { onWay }] of this.away) if (!onWay) this.bringHome(body);
     for (const body of this.bodies) {
       if ((this.late.has(body) && !empty) || this.away.has(body)) continue;
@@ -406,12 +418,59 @@ export class Townsfolk implements Hosts {
     this.chatter.leave(body, on);
   }
 
-  /** Whoever got off the bicycle here and waits goes home before a film begins. */
-  clear(at: THREE.Vector3, room: number): void {
+  /**
+   * Whoever got off the bicycle here and waits goes home before a film begins, and nobody walks
+   * through those who play in it. black = nobody sees it when passers-by are moved out of the way.
+   */
+  clear(at: THREE.Vector3, room: number, black: boolean): void {
+    this.stage = room > 0 ? { at, room } : null;
+    if (black) this.emptyStage();
     for (const [body, { onWay }] of this.away) {
       if (onWay || this.inside.has(body) || this.kept.has(body)) continue;
       if (body.root.position.distanceTo(at) <= room) this.bringHome(body);
     }
+  }
+
+  /** The film is over: the way is free again. */
+  leaveStage(): void {
+    this.stage = null;
+  }
+
+  /** How far somebody is inside the ring round a film; below 0 = outside. */
+  private within(at: THREE.Vector3): number {
+    const { stage } = this;
+    return stage ? stage.room + WAITS - Math.hypot(at.x - stage.at.x, at.z - stage.at.z) : -1;
+  }
+
+  /** Passers-by who are on the stage already go back to where they came from. */
+  private emptyStage(): void {
+    for (const { body, way } of this.walkers) {
+      const at = body.root.position;
+      for (let i = 0; i < 80 && !this.away.has(body) && this.within(at) > 0; i++) at.x -= way * 0.5;
+    }
+    for (const s of this.strollers)
+      if (!this.away.has(s.body) && this.within(s.body.root.position) > 0) this.leavePath(s);
+  }
+
+  /** Back along his path until he is outside, or on to its other end when it begins here. */
+  private leavePath(s: Stroller): void {
+    const at = s.body.root.position;
+    for (const way of [-s.way, s.way])
+      for (let gone = s.gone; gone >= 0 && gone <= s.long; gone += way * 0.5) {
+        s.path.getPointAt(gone / s.long, at);
+        if (this.within(at) > 0) continue;
+        s.gone = gone;
+        at.y = this.world.ground(at.x, at.z, 0.6);
+        return;
+      }
+    s.path.getPointAt(s.gone / s.long, at);
+  }
+
+  /** One more step this way would bring him onto the stage of a film. */
+  private barred(at: THREE.Vector3, dx: number, dz: number): boolean {
+    if (this.within(at) < 0) return false;
+    const { x, z } = this.stage!.at;
+    return (x - at.x) * dx + (z - at.z) * dz > 0;
   }
 
   /** He is at his place again at once; call it only when nobody sees him. */
@@ -517,7 +576,7 @@ export class Townsfolk implements Hosts {
       body.resting = !seen;
       const far = camera.position.distanceTo(center);
       body.detail = far < 13 ? "near" : far < 32 ? "middle" : "far";
-      const near = camera.position.distanceTo(body.root.position) < 18;
+      const near = camera.position.distanceTo(body.root.position) < SHADOWS;
       if (body.root.userData.shadow === near) continue;
       body.root.userData.shadow = near;
       body.root.traverse((o) => {
@@ -574,6 +633,10 @@ export class Townsfolk implements Hosts {
       walk(body, 0, dt);
       return;
     }
+    if (this.barred(at, toX - at.x, toZ - at.z)) {
+      walk(body, 0, dt);
+      return;
+    }
     const want = Math.atan2(toX - at.x, toZ - at.z);
     // someone stands in the way: wait, or go round him
     const block = this.inFront(body, hero);
@@ -588,7 +651,8 @@ export class Townsfolk implements Hosts {
   private stroll(s: Stroller, dt: number, hero: THREE.Vector3): void {
     const { body, plan } = s;
     const at = body.root.position;
-    const waits = s.rest > 0 || this.inFront(body, hero) === "hero";
+    const { x: ax, z: az } = s.path.getTangentAt(s.gone / s.long, this.way).multiplyScalar(s.way);
+    const waits = s.rest > 0 || this.barred(at, ax, az) || this.inFront(body, hero) === "hero";
     walk(body, waits ? 0 : plan.pace, dt, true);
     if (waits) s.rest -= dt;
     if (body.going === 0) return;

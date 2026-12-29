@@ -11,8 +11,8 @@ import {
   createStubble,
   plantReach,
   thinOut,
-  wind,
 } from "./Foliage";
+import { blow } from "./wind";
 import {
   createBananas,
   createPalms,
@@ -213,7 +213,7 @@ export class VillageWorld implements Place {
 
   update(dt: number, camera: THREE.Camera): void {
     this.time += dt;
-    wind.uTime.value = this.time;
+    blow(dt);
     this.sky.update(this.time);
     this.sky.mesh.position.copy(camera.position);
     this.dust.update(dt);

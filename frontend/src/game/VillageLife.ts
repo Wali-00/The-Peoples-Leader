@@ -15,6 +15,7 @@ import type { VillageSound } from "./VillageSound";
 import { useMissions } from "./missionStore";
 import type { MissionPlay } from "./missions/MissionPlay";
 import type { Purchase } from "./missions/roofWork";
+import type { Trap } from "./missions/trap";
 import type { Director } from "./story";
 
 /** While he is served, nobody pushes him aside. */
@@ -56,6 +57,8 @@ export class VillageScreen implements Screen {
     budget: null,
     load: null,
     nailing: null,
+    trap: null,
+    sneak: null,
   };
   private readonly show: (view: VisitView) => void;
 
@@ -137,6 +140,11 @@ export class VillageLife implements Director {
     this.now?.spend?.(bought);
   }
 
+  /** Whom he tells which place. */
+  lay(trap: Trap): void {
+    this.now?.lay?.(trap);
+  }
+
   /** The mouse is over the picture in a scene where he takes things. */
   point(x: number, y: number): boolean {
     return this.now?.point?.(x, y) ?? false;
@@ -189,6 +197,7 @@ export class VillageLife implements Director {
       }
       else if (this.now === visit) {
         this.now = null;
+        this.folk.leaveStage();
         // whatever has happened there: he never stays in the dark
         if (this.screen.view.black) this.screen.set({ black: false, film: false, part: "walk", shop: null });
       }
@@ -212,7 +221,7 @@ export class VillageLife implements Director {
   /** Nobody walks through a bicycle or a friend who waits there. */
   private makeRoom({ at, room }: ShopVisit["stage"]): void {
     this.cycling.standAside(at, room);
-    this.folk.clear(at, room);
+    this.folk.clear(at, room, this.screen.view.black);
   }
 
   finish(dt: number): void {

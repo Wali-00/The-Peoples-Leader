@@ -4,6 +4,8 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { CollisionWorld } from "../../engine/Collision";
 import { AirRoom, type AirGrid, OPEN } from "../rooms/RoomAir";
 import { isColour, wear } from "../pbr";
+import { SHINE } from "../../engine/post/Reflections";
+import { getsWet } from "../wet";
 import { BULB_IN, DARK_IN, DAY, NIGHT_OUT } from "../nightTones";
 import { ROOM_HEAD } from "../salon/RoomLight.glsl";
 import type { Floor } from "./Ground";
@@ -315,6 +317,7 @@ export class Building extends AirRoom {
       material.lightMap = light;
       material.lightMapIntensity = data.scale;
       material.shadowSide = THREE.DoubleSide;
+      const smooth = name === "mosaic" || name === "tile";
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, {
           uOpen: { value: OPEN },
@@ -327,8 +330,14 @@ export class Building extends AirRoom {
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", HEAD)
           .replace("#include <lights_fragment_maps>", LIGHT);
+        if (name === "tin" || name === "straw") getsWet(shader);
+        if (smooth)
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <dithering_fragment>",
+            `#include <dithering_fragment>\n${SHINE("0.4 * inside * step(0.9, flatN.y)")}`,
+          );
       };
-      material.customProgramCacheKey = () => "building";
+      material.customProgramCacheKey = () => `building|${smooth}|${name === "tin" || name === "straw"}`;
       mesh.material = material;
       mesh.castShadow = mesh.receiveShadow = true;
     });

@@ -18,7 +18,8 @@ export class RetryScene extends ShopVisit {
   wanted: Failure | null = null;
   /** What somebody calls out just then. */
   cry: Line | null = null;
-  private readonly turned: number;
+  /** The way he looks when he begins again; his place then is that of the stage. */
+  turned: number;
   private readonly cycling: Cycling;
   /** Puts everything back to the beginning, behind a black picture. */
   private readonly again: () => void;

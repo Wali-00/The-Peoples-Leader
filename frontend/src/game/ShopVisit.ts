@@ -3,6 +3,7 @@ import type { Game } from "../engine/Game";
 import type { Player } from "../entities/Player";
 import { MissionMarker } from "../world/MissionMarker";
 import type { Purchase } from "./missions/roofWork";
+import type { Trap } from "./missions/trap";
 import type { Story } from "./story";
 
 /** Shops with a menu. */
@@ -24,10 +25,12 @@ export type StormScene = "storm" | "jetty" | "rescue" | "shelter";
 export type RoofScene = "ruin" | "give" | "budget" | "haul" | "nailing" | "opening";
 /** The scenes of the tenth mission. */
 export type PosterScene = "tear" | "accounts" | "press" | "watch" | "catch" | "proof";
+/** The scenes of the eleventh mission. */
+export type TraitorScene = "suspect" | "ask" | "trap" | "spot" | "face";
 /** Places where a mission goes on. */
 export type SceneName =
   | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene
-  | ReliefScene | StormScene | RoofScene | PosterScene | "retry";
+  | ReliefScene | StormScene | RoofScene | PosterScene | TraitorScene | "retry";
 
 /** In these scenes the player clicks on something in the picture itself. */
 export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo", "accounts"]);
@@ -72,6 +75,16 @@ export interface VisitView {
   load: Load | null;
   /** He works on the roof; null = he does not. */
   nailing: Nailing | null;
+  /** He decides who hears of which place; null = he does something else. */
+  trap: Trap | null;
+  /** A guard is near him at night; null = nobody. */
+  sneak: Sneak | null;
+}
+
+/** How sure the guard is that somebody is there, and how much Shanto has seen of him; both 0..10. */
+export interface Sneak {
+  notices: number;
+  seen: number;
 }
 
 /** Who has given money for the roof; given = null: he has not asked there yet. */
@@ -174,6 +187,9 @@ export abstract class ShopVisit {
 
   /** The player has decided what he buys for the roof. */
   spend?(bought: Purchase): void;
+
+  /** The player has decided who hears of which place. */
+  lay?(trap: Trap): void;
 
   /** The mouse is here: -1..1 across and up the picture. True over something he can take. */
   point?(x: number, y: number): boolean;

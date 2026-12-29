@@ -1,5 +1,10 @@
 import * as THREE from "three";
-import { PLAIN, blendGrades, type Air, type Grade, type Mood } from "./Mood";
+import { PLAIN, blendGrades, type Grade, type Mood } from "./Mood";
+import { AirLight, PACKED } from "./post/AirLight";
+import { DAZZLED, Eyes } from "./post/Eyes";
+import { BLUR, Motion } from "./post/Motion";
+import { Reflections } from "./post/Reflections";
+import { DEPTH, DITHER, Press, depthUniforms, lookInto, pass, target, vec2 } from "./post/pass";
 
 /** What happens to the picture after it has been drawn. */
 export interface Effects {
@@ -9,33 +14,14 @@ export interface Effects {
   glow: boolean;
   /** Steps of the light on its way through the air; 0 = clear air. */
   air: number;
+  /** Steps of a ray that leaves a shining floor; 0 = floors reflect only the sky. */
+  floors: number;
+  /** What runs past a rider is blurred. */
+  blur: boolean;
 }
 
 /** The shine is made of pictures that are each half as large as the one before. */
 const LEVELS = 6;
-/** So far into the air the shafts of light are looked for, in metres. */
-const FAR_AIR = 75;
-
-const VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 1.0, 1.0);
-  }`;
-
-/** From the depth picture back to a point in front of the camera. */
-const DEPTH = /* glsl */ `
-  uniform sampler2D tDepth;
-  uniform vec2 uRange;   // near and far end of the camera
-  uniform vec2 uLens;    // half the width and height of the picture, one metre away
-  float away(vec2 uv) {
-    float d = texture2D(tDepth, uv).r;
-    return uRange.x * uRange.y / (uRange.y - (uRange.y - uRange.x) * d);
-  }
-  vec3 pointAt(vec2 uv) {
-    float z = away(uv);
-    return vec3((uv * 2.0 - 1.0) * uLens * z, -z);
-  }`;
 
 /**
  * Shade between things: around every point some others are looked up. Those that rise
@@ -45,6 +31,7 @@ const SHADE = /* glsl */ `
   varying vec2 vUv;
   uniform vec2 uTexel;
   ${DEPTH}
+  ${DITHER}
   const float RADIUS = 0.75;
   void main() {
     vec3 p = pointAt(vUv);
@@ -55,7 +42,7 @@ const SHADE = /* glsl */ `
     vec3 d = p - pointAt(vUv - vec2(0.0, uTexel.y)), u = pointAt(vUv + vec2(0.0, uTexel.y)) - p;
     vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(u.z) ? d : u));
     vec2 reach = min(vec2(0.5 * RADIUS / -p.z) / uLens, vec2(0.16));
-    float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float turn = 6.2832 * dither(gl_FragCoord.xy);
     float sum = 0.0;
     float bias = 0.012 - p.z * 0.0022;
     for (int i = 0; i < 14; i++) {
@@ -86,74 +73,6 @@ const SOFTEN = /* glsl */ `
       all += w;
     }
     gl_FragColor = vec4(sum / all, here.g, 0.0, 1.0);
-  }`;
-
-/**
- * Light in the air. The way from the eye to the surface is walked in steps; at each one
- * the shadow picture of the sun tells if its light gets there, and the grid of the lamps
- * how much of theirs does. What arrives is scattered by dust and mist into the eye.
- */
-const AIR = /* glsl */ `
-  precision highp sampler3D;
-  precision highp sampler2DShadow;
-  varying vec2 vUv;
-  ${DEPTH}
-  uniform sampler2DShadow tSun;
-  uniform mat4 uToSun, uToWorld;
-  uniform vec3 uSunWay, uShafts;
-  uniform sampler3D uLampAmount;
-  uniform vec3 uLampMin, uLampSize;
-  uniform float uLamps;
-  void main() {
-    float z = away(vUv);
-    vec3 eye = uToWorld[3].xyz;
-    vec3 ray = mat3(uToWorld) * vec3((vUv * 2.0 - 1.0) * uLens, -1.0);
-    float slant = length(ray);
-    ray /= slant;
-    float end = min(z * slant, ${FAR_AIR.toFixed(1)});
-    // dust throws most of the light onwards: shafts are seen best against the sun
-    float c = dot(ray, uSunWay);
-    float onwards = 0.06 + 0.94 * 0.0625 / pow(max(1.5625 - 1.5 * c, 0.02), 1.5);
-    float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float sun = 0.0, before = 0.0;
-    vec3 lamps = vec3(0.0);
-    for (int i = 0; i < STEPS; i++) {
-      float to = end * pow(float(i + 1) / float(STEPS), 1.6);
-      float part = to - before;
-      vec3 p = eye + ray * (before + part * turn);
-      before = to;
-      // mist lies low
-      float thick = part * exp(-max(p.y, 0.0) * 0.11);
-      vec4 s = uToSun * vec4(p, 1.0);
-      s.xyz /= s.w;
-      vec3 inside = step(vec3(0.0), s.xyz) * step(s.xyz, vec3(1.0));
-      sun += thick * mix(1.0, texture(tSun, vec3(s.xy, s.z - 0.0006)), inside.x * inside.y * inside.z);
-      if (uLamps > 0.0) {
-        vec3 g = (p - uLampMin) / uLampSize;
-        vec3 known = step(vec3(0.0), g) * step(g, vec3(1.0));
-        lamps += part * min(texture(uLampAmount, g).rgb, vec3(3.0)) * known.x * known.y * known.z;
-      }
-    }
-    gl_FragColor = vec4(uShafts * sun * onwards + lamps * uLamps, z);
-  }`;
-
-/** Smooths the light in the air along one line, but not over the edge of a thing. */
-const SPREAD = /* glsl */ `
-  varying vec2 vUv;
-  uniform sampler2D tAir;
-  uniform vec2 uStep;
-  void main() {
-    vec4 here = texture2D(tAir, vUv);
-    vec3 sum = here.rgb;
-    float all = 1.0;
-    for (int i = -3; i <= 3; i++) {
-      if (i == 0) continue;
-      vec4 s = texture2D(tAir, vUv + uStep * float(i));
-      float w = exp(-float(i * i) * 0.12) * max(0.0, 1.0 - abs(s.a - here.a) / (0.2 + here.a * 0.08));
-      sum += s.rgb * w;
-      all += w;
-    }
-    gl_FragColor = vec4(sum / all, here.a);
   }`;
 
 /** Half the size; the first time only what is brighter than white paper stays. */
@@ -196,36 +115,60 @@ const GROW = /* glsl */ `
 
 const FINISH = /* glsl */ `
   varying vec2 vUv;
-  uniform sampler2D tPicture, tShade, tGlow, tAir;
-  uniform float uShade, uGlow, uAir, uContrast, uColour, uCorners;
+  uniform sampler2D tPicture, tShade, tGlow, tAir, tFloors;
+  uniform float uShade, uGlow, uAir, uFloors, uContrast, uColour, uCorners, uGrain, uSeed;
   uniform vec3 uDark, uBright;
   uniform vec2 uAirTexel;
   ${DEPTH}
+  ${DITHER}
+  ${PACKED}
+  ${DAZZLED}
+  ${BLUR}
   // the air was drawn small: of its four nearest points those at the same distance count
-  vec3 airAt(vec2 uv) {
+  vec4 airAt(vec2 uv) {
     float z = away(uv);
     vec2 p = uv / uAirTexel - 0.5, f = fract(p);
     vec2 at = (floor(p) + 0.5) * uAirTexel;
-    vec3 sum = vec3(0.0);
+    vec4 sum = vec4(0.0);
     float all = 0.0;
     for (int i = 0; i < 4; i++) {
       vec2 k = vec2(i & 1, i >> 1);
       vec4 s = texture2D(tAir, at + k * uAirTexel);
       vec2 near = mix(1.0 - f, f, k);
-      float w = near.x * near.y / (0.02 + abs(s.a - z) / z) + 1e-5;
-      sum += s.rgb * w;
+      float w = near.x * near.y / (0.02 + abs(airFar(s.a) - z) / z) + 1e-5;
+      sum += vec4(s.rgb, airThrough(s.a)) * w;
       all += w;
     }
     return sum / all;
   }
+  // like the film of a camera: what is much brighter than white keeps its shape, and gets paler
+  vec3 film(vec3 c) {
+    float top = max(c.r, max(c.g, c.b));
+    if (top <= 0.9) return c;
+    float soft = 0.9 + log(1.0 + (top - 0.9) * 0.75) / 0.75;
+    c *= soft / top;
+    return mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), 0.34 * smoothstep(1.2, 7.0, top));
+  }
   void main() {
-    vec3 c = texture2D(tPicture, vUv).rgb;
+    vec4 drawn = texture2D(tPicture, vUv);
+    vec3 c = drawn.rgb;
+    float turn = dither(gl_FragCoord.xy);
+    if (uBlur.x > 0.0) c = moved(c, vUv, turn);
     float open = mix(1.0, texture2D(tShade, vUv).r, uShade);
     // direct sunlight reaches into corners too
     float bright = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.55, 0.0, 0.6);
     c *= mix(open, 1.0, bright);
-    if (uAir > 0.0) c += airAt(vUv);
+    if (uFloors > 0.0) {
+      vec4 seen = texture2D(tFloors, vUv) * smoothstep(0.0, 0.05, 1.0 - drawn.a);
+      c = c * (1.0 - seen.a) + seen.rgb;
+    }
+    if (uAir > 0.0) {
+      vec4 air = airAt(vUv);
+      c = c * air.a + air.rgb;
+    }
     c += texture2D(tGlow, vUv).rgb * uGlow / max(toneMappingExposure, 0.01);
+    float eyes = dazzled() * toneMappingExposure;
+    c = film(c * eyes) / max(toneMappingExposure, 0.01);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -242,58 +185,47 @@ const FINISH = /* glsl */ `
     s = mix(vec3(light), s, 1.0 + (uColour - 1.0) * (1.2 - strong));
     vec2 q = vUv - 0.5;
     s *= 1.0 - dot(q, q) * uCorners;
-    gl_FragColor.rgb = s;
-    // too fine to see, but the sky gets no stripes
-    gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    // grains of the film, seen in the dark parts; at least so many that the sky gets no stripes
+    float grain = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    gl_FragColor.rgb = s + grain * (1.0 / 255.0 + uGrain * (1.0 - smoothstep(0.1, 0.7, light)));
   }`;
-
-const target = (options: THREE.RenderTargetOptions = {}) =>
-  new THREE.WebGLRenderTarget(1, 1, {
-    type: THREE.HalfFloatType,
-    depthBuffer: false,
-    ...options,
-  });
 
 /**
  * Draws the scene into a picture first and works on that before it comes to the screen:
- * soft edges, shade in corners, light in the air, shining lamps, and at last its colours.
+ * soft edges, shade in corners, reflections in shining floors, light and mist in the air,
+ * shining lamps, blur of quick rides, and at last its colours.
  */
 export class PostEffects {
   /** The scene is drawn in here. */
   readonly picture: THREE.WebGLRenderTarget;
+  private readonly press = new Press();
+  private readonly air = new AirLight();
+  private readonly floors = new Reflections();
+  private readonly eyes = new Eyes();
+  private readonly motion = new Motion();
   private readonly shades = [target(), target()];
-  private readonly airs = [target(), target()];
   private readonly glows = Array.from({ length: LEVELS }, () => target());
-  private readonly screen = new THREE.Mesh(new THREE.BufferGeometry());
-  private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly shade = pass(SHADE, { tDepth: null, uRange: vec2(), uLens: vec2(), uTexel: vec2() });
+  private readonly shade = pass(SHADE, { ...depthUniforms(), uTexel: vec2() });
   private readonly soften = pass(SOFTEN, { tShade: null, uStep: vec2() });
-  private readonly air = pass(AIR, {
-    tDepth: null, uRange: vec2(), uLens: vec2(), tSun: null, uToSun: null, uToWorld: null, uSunWay: null, uShafts: null,
-    uLampAmount: null, uLampMin: new THREE.Vector3(), uLampSize: new THREE.Vector3(1, 1, 1), uLamps: 0,
-  });
-  private readonly spread = pass(SPREAD, { tAir: null, uStep: vec2() });
   private readonly shrink = pass(SHRINK, { tMap: null, uTexel: vec2(), uFloor: 0, toneMappingExposure: 1 });
   private readonly grow = pass(GROW, { tMap: null, uTexel: vec2() });
   private readonly last = pass(FINISH, {
-    tPicture: null, tShade: null, tGlow: null, tAir: null, tDepth: null, uRange: vec2(), uLens: vec2(), uAirTexel: vec2(),
-    uShade: 0, uGlow: 0, uAir: 0, uContrast: 0, uColour: 1, uCorners: 0, uDark: new THREE.Vector3(), uBright: new THREE.Vector3(),
+    ...depthUniforms(), tPicture: null, tShade: null, tGlow: null, tAir: null, tFloors: null, tEyes: null, uAirTexel: vec2(),
+    uShade: 0, uGlow: 0, uAir: 0, uFloors: 0, uContrast: 0, uColour: 1, uCorners: 0, uGrain: 0, uSeed: 0,
+    uDark: new THREE.Vector3(), uBright: new THREE.Vector3(), uBefore: null, uBlur: vec2(),
   });
   private readonly size = new THREE.Vector2();
   /** The look slides from one place to the next. */
   private grade: Grade = PLAIN;
   private lastTime = 0;
+  /** What the camera looks at is this far away: it and everything nearer is never blurred. */
+  sharp = 4;
 
   constructor() {
     this.picture = target({ depthBuffer: true, samples: 4 });
     this.picture.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
     this.grow.blending = THREE.AdditiveBlending;
     this.last.toneMapped = true;
-    // one big triangle covers the screen
-    const g = this.screen.geometry;
-    g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
-    this.screen.frustumCulled = false;
   }
 
   /** As many points as the canvas has. */
@@ -302,7 +234,8 @@ export class PostEffects {
     this.picture.setSize(x, y);
     const part = (by: number) => [Math.max(1, Math.round(x / by)), Math.max(1, Math.round(y / by))] as const;
     for (const t of this.shades) t.setSize(...part(2));
-    for (const t of this.airs) t.setSize(...part(3));
+    this.floors.setSize(...part(2));
+    this.air.setSize(...part(3));
     this.glows.forEach((t, i) => t.setSize(...part(2 ** (i + 1))));
   }
 
@@ -313,89 +246,60 @@ export class PostEffects {
     effects: Effects,
     mood: Mood = { grade: PLAIN },
   ): void {
-    this.slide(mood.grade);
-    const { grade } = this;
-    renderer.setRenderTarget(this.picture);
+    const now = performance.now();
+    const since = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+    // after a pause, e.g. a black screen, the new look is there at once
+    this.grade = blendGrades(this.grade, mood.grade, since > 0.4 ? 1 : 1 - Math.exp(-3 * since));
+    const { grade, press, picture } = this;
+    renderer.setRenderTarget(picture);
     renderer.render(scene, camera);
+    this.motion.update(camera, since);
     const air = effects.air > 0 ? mood.air : undefined;
+    const floors = effects.floors > 0 && mood.shining === true;
     if (effects.shade) this.makeShade(renderer, camera);
-    if (air) this.makeAir(renderer, camera, air, effects.air);
+    if (floors) this.floors.draw(press, renderer, picture, camera, effects.floors);
+    if (air) this.air.draw(press, renderer, picture, camera, air, effects.air);
     if (effects.glow) this.makeGlow(renderer, grade.glow.from);
+    this.eyes.draw(press, renderer, picture, since, this.motion.cut);
     const { uniforms } = this.last;
-    this.look(uniforms, camera);
-    uniforms.tPicture.value = this.picture.texture;
+    lookInto(this.last, picture, camera);
+    uniforms.tPicture.value = picture.texture;
     uniforms.tShade.value = this.shades[0].texture;
     uniforms.tGlow.value = this.glows[0].texture;
-    uniforms.tAir.value = this.airs[0].texture;
-    uniforms.uAirTexel.value.set(1 / this.airs[0].width, 1 / this.airs[0].height);
+    uniforms.tFloors.value = this.floors.picture.texture;
+    uniforms.tEyes.value = this.eyes.texture;
+    uniforms.tAir.value = this.air.picture.texture;
+    uniforms.uAirTexel.value.set(1 / this.air.picture.width, 1 / this.air.picture.height);
+    uniforms.uBefore.value = this.motion.before;
+    uniforms.uBlur.value.set(effects.blur ? this.motion.strength : 0, this.sharp);
     uniforms.uShade.value = effects.shade ? 1 : 0;
     uniforms.uAir.value = air ? 1 : 0;
+    uniforms.uFloors.value = floors ? 1 : 0;
     uniforms.uGlow.value = effects.glow ? grade.glow.strength : 0;
     uniforms.uContrast.value = grade.contrast;
     uniforms.uColour.value = grade.colour;
     uniforms.uCorners.value = grade.corners;
+    uniforms.uGrain.value = grade.grain;
+    uniforms.uSeed.value = (now * 0.06) % 97;
     uniforms.uDark.value.set(...grade.shadows);
     uniforms.uBright.value.set(...grade.lights);
-    this.draw(renderer, this.last, null);
-  }
-
-  /** After a pause, e.g. a black screen, the new look is there at once. */
-  private slide(to: Grade): void {
-    const now = performance.now();
-    const since = (now - this.lastTime) / 1000;
-    this.lastTime = now;
-    this.grade = blendGrades(this.grade, to, since > 0.4 ? 1 : 1 - Math.exp(-3 * since));
-  }
-
-  /** What a program needs to know the distance of every point. */
-  private look(uniforms: Record<string, THREE.IUniform>, camera: THREE.PerspectiveCamera): void {
-    const high = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-    uniforms.tDepth.value = this.picture.depthTexture;
-    uniforms.uRange.value.set(camera.near, camera.far);
-    uniforms.uLens.value.set(high * camera.aspect, high);
-  }
-
-  private makeAir(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, air: Air, steps: number): void {
-    const { shadow } = air.sun;
-    if (this.air.defines.STEPS !== steps) {
-      this.air.defines.STEPS = steps;
-      this.air.needsUpdate = true;
-    }
-    const { uniforms } = this.air;
-    this.look(uniforms, camera);
-    uniforms.tSun.value = shadow.map?.depthTexture ?? null;
-    uniforms.uToSun.value = shadow.matrix;
-    uniforms.uToWorld.value = camera.matrixWorld;
-    uniforms.uSunWay.value = air.way;
-    uniforms.uShafts.value = air.shafts;
-    uniforms.uLamps.value = air.lamps?.strength ?? 0;
-    if (air.lamps)
-      for (const name of ["uLampAmount", "uLampMin", "uLampSize"])
-        uniforms[name].value = air.lamps.grid[name].value;
-    const [a, b] = this.airs;
-    this.draw(renderer, this.air, a);
-    const soft = this.spread.uniforms;
-    soft.tAir.value = a.texture;
-    soft.uStep.value.set(1 / a.width, 0);
-    this.draw(renderer, this.spread, b);
-    soft.tAir.value = b.texture;
-    soft.uStep.value.set(0, 1 / a.height);
-    this.draw(renderer, this.spread, a);
+    press.draw(renderer, this.last, null);
   }
 
   private makeShade(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
     const [a, b] = this.shades;
     const { uniforms } = this.shade;
-    this.look(uniforms, camera);
+    lookInto(this.shade, this.picture, camera);
     uniforms.uTexel.value.set(1 / a.width, 1 / a.height);
-    this.draw(renderer, this.shade, a);
+    this.press.draw(renderer, this.shade, a);
     const soft = this.soften.uniforms;
     soft.tShade.value = a.texture;
     soft.uStep.value.set(1 / a.width, 0);
-    this.draw(renderer, this.soften, b);
+    this.press.draw(renderer, this.soften, b);
     soft.tShade.value = b.texture;
     soft.uStep.value.set(0, 1 / a.height);
-    this.draw(renderer, this.soften, a);
+    this.press.draw(renderer, this.soften, a);
   }
 
   private makeGlow(renderer: THREE.WebGLRenderer, from: number): void {
@@ -405,7 +309,7 @@ export class PostEffects {
       uniforms.tMap.value = (i === 0 ? this.picture : this.glows[i - 1]).texture;
       uniforms.uTexel.value.set(0.5 / to.width, 0.5 / to.height);
       uniforms.uFloor.value = i === 0 ? from : 0;
-      this.draw(renderer, this.shrink, to);
+      this.press.draw(renderer, this.shrink, to);
     });
     const clear = renderer.autoClear;
     renderer.autoClear = false;
@@ -413,44 +317,15 @@ export class PostEffects {
       const small = this.glows[i];
       this.grow.uniforms.tMap.value = small.texture;
       this.grow.uniforms.uTexel.value.set(1 / small.width, 1 / small.height);
-      this.draw(renderer, this.grow, this.glows[i - 1]);
+      this.press.draw(renderer, this.grow, this.glows[i - 1]);
     }
     renderer.autoClear = clear;
   }
 
-  private draw(
-    renderer: THREE.WebGLRenderer,
-    material: THREE.ShaderMaterial,
-    to: THREE.WebGLRenderTarget | null,
-  ): void {
-    this.screen.material = material;
-    renderer.setRenderTarget(to);
-    renderer.render(this.screen, this.flat);
-  }
-
   dispose(): void {
     this.picture.depthTexture?.dispose();
-    for (const t of [this.picture, ...this.shades, ...this.airs, ...this.glows]) t.dispose();
-    for (const m of [this.shade, this.soften, this.air, this.spread, this.shrink, this.grow, this.last]) m.dispose();
-    this.screen.geometry.dispose();
+    for (const t of [this.picture, ...this.shades, ...this.glows]) t.dispose();
+    for (const m of [this.shade, this.soften, this.shrink, this.grow, this.last]) m.dispose();
+    for (const part of [this.press, this.air, this.floors, this.eyes]) part.dispose();
   }
-}
-
-function vec2(): THREE.Vector2 {
-  return new THREE.Vector2();
-}
-
-function pass(fragmentShader: string, values: Record<string, unknown>): THREE.ShaderMaterial {
-  const uniforms = Object.fromEntries(
-    Object.entries(values).map(([name, value]) => [name, { value }]),
-  );
-  return new THREE.ShaderMaterial({
-    defines: {},
-    uniforms,
-    vertexShader: VERTEX,
-    fragmentShader,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
 }

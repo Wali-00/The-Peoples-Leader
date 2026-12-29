@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { wind } from "../Foliage";
+import { TREAD, treading } from "../tread";
+import { WIND, feelWind } from "../wind";
 import { noise, seededRandom } from "../layout";
 import type { LandPaint } from "./LandPaint";
 import { ROAD_Z, landHeight } from "./plan";
-import { sunThrough } from "./sunThrough";
+import { sunThrough } from "../sunThrough";
 
 /** Side of one square of grass, in metres. */
 const CELL = 7;
@@ -187,13 +188,13 @@ function bladeMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
   });
   material.customProgramCacheKey = () => "meadow";
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = wind.uTime;
-    shader.uniforms.uForce = wind.uForce;
+    feelWind(shader);
+    treading(shader);
     shader.uniforms.uReach = reach;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uTime, uForce, uReach;\nvarying float vTall;",
+        `#include <common>\n${WIND}\n${TREAD}\nuniform float uReach;\nvarying float vTall, vBent;`,
       )
       .replace(
         "#include <project_vertex>",
@@ -205,16 +206,22 @@ function bladeMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
         // far blades are a little wider, else they are thinner than a point of the screen
         transformed.xz *= 1.0 + away * 1.2;
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
-        float gust = sin(root.x * 0.5 + root.z * 0.3 - uTime * 1.7) * 0.6 + sin(root.x * 2.7 + root.z * 2.1 + uTime * 3.1) * 0.4;
-        mvPosition.xz += vec2(0.03, 0.012) * uForce * (gust + 0.4) * vTall * vTall;
+        vec2 push = windAt(root.xz);
+        float strong = length(push);
+        float own = root.x * 12.9 + root.z * 7.7 + float(gl_VertexID / 9);
+        vec2 bend = push * 0.052 * (1.0 + 0.3 * sin(uTime * 3.4 + own)) * vTall * vTall;
+        mvPosition.xz += bend;
+        mvPosition.y -= dot(bend, bend) * 2.5;
+        vBent = strong / (1.0 + uForce) * vTall;
+        if (away * uReach < 9.0) mvPosition.xyz = tread(mvPosition.xyz, root, vTall);
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vTall;")
+      .replace("#include <common>", "#include <common>\nvarying float vTall, vBent;")
       .replace(
         "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb *= mix(0.45, 1.25, vTall);",
+        "#include <color_fragment>\ndiffuseColor.rgb *= mix(0.42, 1.16, vTall) * (0.90 + 0.42 * vBent);",
       )
       .replace(
         "#include <normal_fragment_begin>",

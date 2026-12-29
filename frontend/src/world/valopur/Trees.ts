@@ -5,7 +5,8 @@ import { inPatches, keepFullFarAway } from "../Foliage";
 import type { Spot } from "../Scenery";
 import type { Sight } from "./Sight";
 import { seededRandom } from "../layout";
-import { sunThrough } from "./sunThrough";
+import { sunThrough } from "../sunThrough";
+import { swaying, swayingShadow } from "../wind";
 
 /** How wide and tall a crown is, and how high its middle. */
 export interface Shape {
@@ -27,8 +28,22 @@ const CARDS = { near: 17, far: 6 };
 /** Trees are drawn in squares of this size, and with all branches up to this distance. */
 const PATCH = 36;
 const NEAR = 26;
+/** The tips of the branches give way so far in a usual gust, in metres. */
+const SWAY = 0.09;
 /** The bark picture shows about this much of a trunk, in metres. */
 const BARK = 1.5;
+
+/** Every so many-th tree of the widest kind is a কৃষ্ণচূড়া in full flower. */
+const FLAME = { kind: 2, each: 4 };
+
+/** The crown of one tree: its middle, how high it is and half its width. */
+export interface Crown {
+  x: number;
+  z: number;
+  high: number;
+  wide: number;
+  blooms: boolean;
+}
 
 export interface TreeMaps {
   leaves: THREE.Texture;
@@ -40,8 +55,8 @@ export interface TreeMaps {
 
 type Random = () => number;
 
-/** Leaves with sunlight behind them, and bark. */
-export function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE.Material } {
+/** Leaves with sunlight behind them, bark, and the moving shade of the leaves. */
+export function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE.Material; shade: THREE.Material } {
   const leaves = new THREE.MeshLambertMaterial({
     map: maps.leaves,
     color: "#fff6d2",
@@ -57,6 +72,7 @@ export function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE
     sunThrough(shader, 1);
   };
   leaves.customProgramCacheKey = () => "crown";
+  swaying(leaves, SWAY);
   const bark = new THREE.MeshStandardMaterial({
     map: maps.bark,
     normalMap: maps.barkN,
@@ -65,19 +81,25 @@ export function materials(maps: TreeMaps): { leaves: THREE.Material; bark: THREE
     vertexColors: true,
   });
   wear(bark, maps.barkM);
-  return { leaves, bark };
+  return { leaves, bark, shade: swayingShadow(maps.leaves, 0.4, SWAY) };
 }
 
 /** Rain trees and mango trees: a trunk that divides into branches, and clouds of leaves. stays = no other thing is there. */
-export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight, stays: (x: number, z: number) => boolean): THREE.Group {
-  const { leaves, bark } = materials(maps);
+export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight, stays: (x: number, z: number) => boolean): { trees: THREE.Group; crowns: Crown[] } {
+  const { leaves, bark, shade } = materials(maps);
   const random = seededRandom(12);
   const group = new THREE.Group();
+  const crowns: Crown[] = [];
+  const blossoms = blossomMaterial();
   KINDS.forEach((shape, kind) => {
-    const spots = places
+    const own = places
       .filter((_, i) => i % KINDS.length === kind)
-      .filter(([x, z]) => stays(x, z))
-      .map(([x, z, size, turn]) =>
+      .filter(([x, z]) => stays(x, z));
+    const blooms = (i: number) => kind === FLAME.kind && i % FLAME.each === 0;
+    own.forEach(([x, z, size], i) =>
+      crowns.push({ x, z, high: (shape.middle + shape.tall * 0.4) * size, wide: shape.wide * size, blooms: blooms(i) }),
+    );
+    const spots = own.map(([x, z, size, turn]) =>
         new THREE.Matrix4().compose(
           new THREE.Vector3(x, -0.05, z),
           new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn),
@@ -92,15 +114,22 @@ export function createTrees(maps: TreeMaps, places: Spot[], sight: Sight, stays:
     ] as const) {
       const near = inPatches(make(shape, clouds, seededRandom(seed), true), material, spots, PATCH);
       const far = inPatches(make(shape, clouds, seededRandom(seed), false), material, spots, PATCH);
+      if (material === leaves) for (const patch of near) patch.customDepthMaterial = shade;
       near.forEach((patch, i) => sight.add(patch, NEAR, far[i]));
       group.add(...near, ...far);
     }
+    const flaming = spots.filter((_, i) => blooms(i));
+    if (flaming.length === 0) return;
+    for (const patch of inPatches(flowers(shape, clouds, seededRandom(61)), blossoms, flaming, PATCH)) {
+      patch.castShadow = false;
+      group.add(patch);
+    }
   });
-  return group;
+  return { trees: group, crowns };
 }
 
 /** What stays the same for every tree that the storm has thrown down. */
-export type Timber = { wood: THREE.BufferGeometry; crown: THREE.BufferGeometry; leaves: THREE.Material; bark: THREE.Material };
+export type Timber = { wood: THREE.BufferGeometry; crown: THREE.BufferGeometry; leaves: THREE.Material; bark: THREE.Material; shade: THREE.Material };
 
 export function createTimber(maps: TreeMaps): Timber {
   const clouds = crown(KINDS[1], seededRandom(31));
@@ -178,6 +207,72 @@ export function foliage(
     }
   }
   return mergeGeometries(cards);
+}
+
+/** Clusters of red flowers on the upper side of a crown. */
+function flowers({ wide, middle }: Shape, clouds: THREE.Vector3[], r: Random): THREE.BufferGeometry {
+  const heart = new THREE.Vector3(0, middle - 1.5, 0);
+  const cards: THREE.BufferGeometry[] = [];
+  for (const cloud of clouds)
+    for (let i = 0; i < 7; i++) {
+      const out = new THREE.Vector3(r() - 0.5, r() * 0.9 + 0.05, r() - 0.5).normalize();
+      const at = cloud.clone().addScaledVector(out, 1.15 + r() * 0.35);
+      const g = new THREE.PlaneGeometry(1, 1);
+      const size = 0.75 + r() * 0.75;
+      g.scale(size, size, 1).rotateZ(r() * 6).lookAt(out.clone().addScaledVector(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5), 0.8));
+      g.translate(at.x, at.y, at.z);
+      const n = at.clone().sub(heart).normalize();
+      // deeper inside the crown less light reaches them
+      const lit = 0.62 + 0.45 * Math.min(1, Math.hypot(at.x, at.z) / wide) * (0.75 + r() * 0.35);
+      const { normal, position } = g.attributes;
+      for (let k = 0; k < position.count; k++) normal.setXYZ(k, n.x, n.y, n.z);
+      g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(lit), 3));
+      cards.push(g);
+    }
+  return mergeGeometries(cards);
+}
+
+function blossomMaterial(): THREE.Material {
+  const map = blossomPicture();
+  const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide });
+  material.alphaToCoverage = true;
+  keepFullFarAway(material, map);
+  const full = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    full.call(material, shader, renderer);
+    sunThrough(shader, 0.8, [1.15, 0.95, 0.8]);
+  };
+  material.customProgramCacheKey = () => "blossoms";
+  return swaying(material, SWAY);
+}
+
+/** Some thirty small flowers with round petals, painted when the game starts. */
+function blossomPicture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const pen = canvas.getContext("2d")!;
+  const r = seededRandom(94);
+  for (let i = 0; i < 40; i++) {
+    const [a, far] = [r() * Math.PI * 2, Math.sqrt(r()) * size * 0.37];
+    const [x, y] = [size / 2 + Math.cos(a) * far, size / 2 + Math.sin(a) * far];
+    const wide = 11 + r() * 9;
+    const turn = r() * 6;
+    for (let k = 0; k < 5; k++) {
+      const way = turn + (k / 5) * Math.PI * 2;
+      pen.fillStyle = `hsl(${4 + r() * 13} ${82 + r() * 12}% ${36 + r() * 17}%)`;
+      pen.beginPath();
+      pen.ellipse(x + Math.cos(way) * wide * 0.62, y + Math.sin(way) * wide * 0.62, wide * 0.56, wide * 0.4, way, 0, Math.PI * 2);
+      pen.fill();
+    }
+    pen.fillStyle = "#f2b24a";
+    pen.beginPath();
+    pen.arc(x, y, wide * 0.17, 0, Math.PI * 2);
+    pen.fill();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }
 
 /** The trunk divides low into a few strong branches, and these into thin ones. */

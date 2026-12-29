@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { GROUND_HEIGHT } from "../pbr";
+import { SHINE } from "../../engine/post/Reflections";
 import { ASPHALT_GLSL } from "../asphalt.glsl";
+import { rained } from "../wet";
 import { LandPaint } from "./LandPaint";
 import { BRIDGE, ROAD_Z, WATER, landHeight } from "./plan";
 
@@ -28,9 +30,6 @@ export interface GroundShade {
 }
 
 /** The ground of the whole village: roads, yards, grass, fields and the beds of the waters. */
-/** How wet the rain has made the land: 0 = dry, 1 = puddles everywhere. */
-export const rained = { value: 0 };
-
 export function createLand(
   maps: LandMaps,
   paint: LandPaint,
@@ -121,6 +120,20 @@ function slopes(cells: [number, number][]): THREE.BufferGeometry {
   return g;
 }
 
+/** Some pictures of the same size as one, the first at the top: a program may read only 16 pictures. */
+function beneath(pictures: THREE.Texture[]): THREE.CanvasTexture {
+  const images = pictures.map(({ image }) => image as HTMLImageElement);
+  const canvas = document.createElement("canvas");
+  canvas.width = images[0].width;
+  canvas.height = images[0].height * images.length;
+  const pen = canvas.getContext("2d")!;
+  images.forEach((image, i) => pen.drawImage(image, 0, images[0].height * i));
+  const all = new THREE.CanvasTexture(canvas);
+  all.generateMipmaps = false;
+  all.minFilter = THREE.LinearFilter;
+  return all;
+}
+
 function landMaterial(
   maps: LandMaps,
   paint: LandPaint,
@@ -137,7 +150,7 @@ function landMaterial(
   const beside = shades
     .map(
       ({ picture, x, wide }) =>
-        `gBeside(uShade${pictures.indexOf(picture)}, ${x.toFixed(1)}, ${wide.toFixed(1)})`,
+        `gBeside(${pictures.indexOf(picture).toFixed(1)}, ${x.toFixed(1)}, ${wide.toFixed(1)})`,
     )
     .join(" * ");
   material.onBeforeCompile = (s) => {
@@ -146,7 +159,7 @@ function landMaterial(
       uField: { value: maps.field },
       uRoad: { value: maps.asphalt },
       uRoadN: { value: maps.asphaltN },
-      ...Object.fromEntries(pictures.map((value, i) => [`uShade${i}`, { value }])),
+      uShades: { value: beneath(pictures) },
       uSheet: { value: paint.ground },
       uCrops: { value: paint.crops },
       uRained: rained,
@@ -162,7 +175,7 @@ function landMaterial(
         "#include <common>",
         /* glsl */ `#include <common>
         varying vec3 vLand;
-        uniform sampler2D uGrass, uField, uShade0, uShade1;
+        uniform sampler2D uGrass, uField, uShades;
         uniform float uRained;
         ${LandPaint.GLSL}
         float gHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -175,13 +188,16 @@ function landMaterial(
         vec3 gSheet;
         float gWet;
         float gTop;   // height of the point on its stone or blade, 0..1
-        float gRough; float gPool = 0.0;
+        float gRough;
+        float gPool = 0.0;   // standing water
+        float gShine = 0.0;  // wet and level enough to reflect what stands there
         vec2 gBump;   // slope of blades and clods
         // light of the sky that reaches the ground beside a shop that stands at x
-        float gBeside(sampler2D shade, float x, float wide) {
+        float gBeside(float which, float x, float wide) {
           vec2 uv = vec2((vLand.x - x + 8.0) / 16.0, (9.0 - vLand.z) / 10.0);
           float known = (1.0 - smoothstep(wide - 0.7, wide, abs(vLand.x - x))) * step(abs(uv.y - 0.5), 0.5);
-          return mix(1.0, texture2D(shade, uv).r, known);
+          uv.y = (${(pictures.length - 1).toFixed(1)} - which + clamp(uv.y, 0.005, 0.995)) / ${pictures.length.toFixed(1)};
+          return mix(1.0, texture2D(uShades, uv).r, known);
         }`,
       )
       .replace(
@@ -260,6 +276,7 @@ function landMaterial(
           diffuseColor.rgb *= mix(1.0, mix(0.55, 0.30, puddle), wet);
           gRough = mix(gRough, mix(0.5, 0.14, puddle), wet);
           gPool = puddle * wet;
+          gShine = max(gPool, gRoad * wet * 0.42);
           gBump *= 1.0 - gPool;
         }`,
       )
@@ -267,6 +284,7 @@ function landMaterial(
         "#include <roughnessmap_fragment>",
         "float roughnessFactor = gRough;",
       )
+      .replace("#include <dithering_fragment>", `#include <dithering_fragment>\n${SHINE("gShine")}`)
       .replace(
         "#include <normal_fragment_maps>",
         /* glsl */ `

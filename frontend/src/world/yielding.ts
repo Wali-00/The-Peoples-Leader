@@ -31,6 +31,7 @@ export function markLeaf(leaf: THREE.BufferGeometry, turn: number, long: number)
 /** Leaves swing to the side and up when somebody walks into them, instead of going through him. */
 export function yielding<M extends THREE.Material>(material: M): M {
   const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey.call(material);
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     shader.uniforms.uTouch = touching.uTouch;
@@ -38,7 +39,7 @@ export function yielding<M extends THREE.Material>(material: M): M {
       .replace("#include <common>", `#include <common>\nattribute vec4 hangs;\nuniform vec4 uTouch[${BODIES}];`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${YIELD}`);
   };
-  material.customProgramCacheKey = () => "yielding";
+  material.customProgramCacheKey = () => `yielding|${key}`;
   return material;
 }
 

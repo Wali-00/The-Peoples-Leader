@@ -34,6 +34,7 @@ import { PosterMission } from "./missions/PosterMission";
 import { ReliefMission } from "./missions/ReliefMission";
 import { RoofMission } from "./missions/RoofMission";
 import { StormMission } from "./missions/StormMission";
+import { TraitorMission } from "./missions/TraitorMission";
 import { POSTER_SITES } from "./missions/posterSites";
 
 /**
@@ -111,6 +112,7 @@ export async function openValopur(
   const posters = await FalsePosters.print(POSTER_SITES.map(({ pasted }) => pasted));
   const roofThings = RoofMission.prepare(game, world, bazaarThings.money, posters);
   const posterThings = await PosterMission.prepare(game, world, posters);
+  const traitorThings = TraitorMission.prepare(game, world);
   // everybody can also be lit by the lamps of the night
   world.lightBy(game.scene);
   await game.warmUp(progress);
@@ -166,11 +168,12 @@ export async function openValopur(
   const poster = new PosterMission(
     game, hero, folk, family, world, posterThings, nightThings.camera, screen, rest, cycling,
   );
+  const traitor = new TraitorMission(game, hero, folk, family, world, traitorThings, screen, cycling);
   night.morning = () => bazaar.load();
   meeting.morning = () => relief.load();
-  await Promise.all([night.load(), bazaar.resume(), relief.resume(), roof.resume(), poster.resume()]);
+  await Promise.all([night.load(), bazaar.resume(), relief.resume(), roof.resume(), poster.resume(), traitor.resume()]);
   const awake = await storm.resume();
-  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof, poster];
+  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof, poster, traitor];
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);
