@@ -14,6 +14,7 @@ import { carryTorch } from "./Sentry";
 import { TalkScene } from "./TalkScene";
 import type { TraitorCrew } from "./TraitorCrew";
 import { axes } from "./body";
+import { telephone } from "./gestures";
 import { SAYS } from "./traitorLines";
 import { LOOKOUTS, type Spot } from "./trap";
 
@@ -154,18 +155,6 @@ export class SpotScene extends TalkScene {
     if (weight < 0.02) return;
     const { montu } = this.crew;
     carryTorch(montu, this.torch, (x, z) => this.hero.ground(x, z));
-    // the phone at his left ear
-    const { ahead, right } = axes(montu.root.rotation.y);
-    const { pose } = montu;
-    const ear = pose.worldPosition("Head", new THREE.Vector3()).addScaledVector(right, -0.088).addScaledVector(ahead, 0.045);
-    ear.y += 0.045;
-    this.phone.root.position.copy(ear);
-    this.phone.root.rotation.set(0, montu.root.rotation.y - Math.PI / 2, 0);
-    this.phone.root.rotateZ(0.5);
-    const wrist = ear.clone().addScaledVector(right, -0.055).addScaledVector(ahead, 0.02);
-    wrist.y -= 0.115;
-    pose.reach("Left", wrist, right.clone().multiplyScalar(-0.75).setY(-0.65).normalize(), 1);
-    pose.aimHand("Left", { fingers: ahead.clone().multiplyScalar(-0.35).setY(0.93), palm: right }, 1);
-    pose.curlFingers("Left", 0.35, 1);
+    telephone(montu, this.phone.root, 1);
   }
 }

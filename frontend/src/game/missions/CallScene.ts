@@ -10,7 +10,7 @@ import type { Townsfolk } from "../Townsfolk";
 import { wayTo } from "../steer";
 import { type Story, until, wait } from "../story";
 import type { Line } from "./Film";
-import { Action } from "./FilmScene";
+import { Action, type Other } from "./FilmScene";
 import { TalkScene } from "./TalkScene";
 import { greet } from "./gestures";
 
@@ -48,6 +48,7 @@ export abstract class CallScene extends TalkScene {
   private readonly salam = new Action();
   private rode = false;
 
+  /** friends = others who stand beside the one he visits. */
   constructor(
     game: Game,
     hero: Player,
@@ -58,8 +59,9 @@ export abstract class CallScene extends TalkScene {
     cycling: Cycling,
     body: Character,
     plan: Call,
+    friends: Other[] = [],
   ) {
-    super(game, hero, screen, mark, letter, folk, [{ body, seated: false, stranger: plan.stranger }]);
+    super(game, hero, screen, mark, letter, folk, [{ body, seated: false, stranger: plan.stranger }, ...friends]);
     this.body = body;
     this.cycling = cycling;
     this.plan = plan;
@@ -95,6 +97,7 @@ export abstract class CallScene extends TalkScene {
     this.fold(body);
     this.feel("happy", hero);
     this.feel("curious", body);
+    this.begins();
 
     this.arrives();
     this.send(hero, plan.hero);
@@ -115,6 +118,11 @@ export abstract class CallScene extends TalkScene {
     yield* this.more();
     yield* wait(0.4);
     yield* this.close(plan.hero, wayTo(this.on(plan.guest), this.on(plan.hero)));
+  }
+
+  /** Behind the black picture: friends of his take their places, too. */
+  protected begins(): void {
+    // usually he is alone
   }
 
   /** What else happens after they have talked. */

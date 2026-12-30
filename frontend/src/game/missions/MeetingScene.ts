@@ -473,13 +473,6 @@ export class MeetingScene extends TalkScene {
 
   // ---- small things ----
 
-  /** He sits on a chair or a bench, and the film leaves his body alone. */
-  private sit(who: Character, at: Point, turned: number): void {
-    this.put(who, at, turned);
-    who.play("sit", 0);
-    this.lies(who);
-  }
-
   /** Behind a cut he has stood up, with a lantern in his hand. */
   private rise(who: Character, at: Point, to: THREE.Vector3, lantern: Lantern): void {
     this.put(who, at, SOUTH);

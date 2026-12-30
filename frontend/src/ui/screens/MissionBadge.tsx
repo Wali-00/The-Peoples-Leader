@@ -19,7 +19,7 @@ export function MissionBadge({ shown, onOpen }: Props) {
   const state = useMissions();
   const { letter, title } = MISSIONS[state.now];
   const step = stepOf(state);
-  const task = `${state.now}/${state.step}`;
+  const task = `${state.now}/${state.step}/${step ? "" : "over"}`;
   const [read, setRead] = useState<string | null>(null);
   const visible = shown && read !== task;
 
@@ -40,7 +40,7 @@ export function MissionBadge({ shown, onOpen }: Props) {
       <span className="mission-letter">{letter}</span>
       <span className="mission-words">
         <b>{title}</b>
-        <span>{step ? step.goal : "এই মিশন শীঘ্রই আসছে"}</span>
+        <span>{step ? step.goal : "গল্প শেষ। গ্রামে ঘুরে বেড়াও, বা যেকোনো মিশন আবার খেলো"}</span>
       </span>
       <kbd>J</kbd>
     </button>

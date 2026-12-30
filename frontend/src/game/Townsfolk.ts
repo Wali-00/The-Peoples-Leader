@@ -30,6 +30,10 @@ const FAR = 44;
 const GLANCE = 3.6;
 /** So wide a way they go round the bicycle. */
 const CLEAR = 1.05;
+/** And so wide round somebody who stands or comes along there. */
+const BERTH = 0.8;
+/** He looks so far ahead for them. */
+const SIGHT = 2.6;
 /** Where a customer stands in front of the goods, from the middle of the road. */
 const COUNTER = 5;
 
@@ -68,8 +72,9 @@ const NOWHERE = new THREE.Vector3(0, -60, 0);
 /** Shanto is this far away when somebody he has taken along goes home, in metres. */
 const GOES_HOME = 45;
 
-/** Passers-by wait so far outside the place of a film. */
+/** Passers-by wait so far outside the place of a film, and so far from everybody who plays in it. */
 const WAITS = 1.4;
+const ACTOR = 1.9;
 
 /** From here on people are not drawn: out of doors, and in the rooms. */
 const SEEN = { outdoor: 85, indoor: 30 };
@@ -106,6 +111,8 @@ export class Townsfolk implements Hosts {
     { home: THREE.Vector3; turn: number; onWay: boolean }
   >();
   private readonly way = new THREE.Vector3();
+  /** The middle of what `within` has found last. */
+  private readonly heart = new THREE.Vector3();
   /** At home they sit. */
   private readonly seated = new Set<Character>();
   /** They play in a film, which moves their heads and hands. */
@@ -124,13 +131,18 @@ export class Townsfolk implements Hosts {
   private roadClear = false;
   /** Where a film plays just now: whoever comes along waits outside. */
   private stage: { at: THREE.Vector3; room: number } | null = null;
+  /** Those whom a mission has brought to the village and moves itself, also villagers who go with them: they are solid. */
+  guests: Character[] = [];
   /** Points of things that stand in the way, e.g. of the bicycle. */
   parked: THREE.Vector3[] = [];
+  private readonly spot = new THREE.Vector3();
   private readonly game: Game;
   private readonly world: ValopurWorld;
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere(undefined, 2.2);
+
+  private ward: Ward | null = null;
 
   private constructor(game: Game, world: ValopurWorld) {
     this.game = game;
@@ -139,6 +151,16 @@ export class Townsfolk implements Hosts {
 
   get people(): THREE.Object3D[] {
     return this.bodies.map(({ root }) => root);
+  }
+
+  /** Those who usually walk along the earth roads, in the order of STROLLS. */
+  get onLanes(): Character[] {
+    return STROLLS.map((plan) => this.strollers.find((s) => s.plan === plan)!.body);
+  }
+
+  /** The sick people of the health centre. */
+  get patients(): Ward {
+    return this.ward!;
   }
 
   static async gather(game: Game, world: ValopurWorld): Promise<Townsfolk> {
@@ -199,6 +221,7 @@ export class Townsfolk implements Hosts {
     folk.tag = tag;
     folk.traffic = traffic;
     folk.boatman = boatman;
+    folk.ward = ward;
     folk.onFoot = [...folk.walkers, ...folk.strollers].map(({ body }) => body);
     folk.friends.push(...folk.onFoot);
     folk.curious = [...folk.bodies];
@@ -251,15 +274,24 @@ export class Townsfolk implements Hosts {
 
   /** hero = where Shanto is; he is pushed aside, not walked through. */
   update(dt: number, hero: THREE.Vector3): void {
-    for (const w of this.walkers) if (!this.away.has(w.body)) this.walk(w, dt, hero);
+    for (const w of this.walkers) {
+      if (this.away.has(w.body)) continue;
+      this.walk(w, dt, hero);
+      this.squeezeBy(w.body);
+      if (w.rest <= 0) this.traffic?.stepAside(w.body.root.position, dt);
+    }
     for (const s of this.strollers) if (!this.away.has(s.body)) this.stroll(s, dt, hero);
     for (const body of this.away.keys()) this.waitThere(body, dt, hero);
     if (!this.night) {
-      if (!this.fieldTaken) this.football?.update(dt, hero);
-      this.tag?.update(dt);
+      if (!this.fieldTaken) {
+        this.football?.update(dt, hero);
+        this.tag?.update(dt);
+        this.playAround();
+      }
       if (!this.roadClear) this.traffic?.update(dt, this.onFoot, hero);
     }
     this.boatman?.update(dt);
+    this.ward?.update(dt);
     this.chatter.update(dt);
     this.hideUnseen();
     this.keepOff(hero, ROOM);
@@ -301,16 +333,21 @@ export class Townsfolk implements Hosts {
     this.fieldTaken = on;
     if (this.night) {
       // in the morning they come back
-      if (!on) for (const body of this.football.bodies) this.asleep.add(body);
+      if (!on) for (const body of this.children) this.asleep.add(body);
       return;
     }
     this.football.setPlaying(!on);
     if (on) this.clearPitch();
-    else for (const body of this.football.bodies) this.bringHome(body);
+    else for (const body of this.children) this.bringHome(body);
+  }
+
+  /** All who play on the field of the school. */
+  private get children(): Character[] {
+    return [...this.football!.bodies, ...this.tag!.bodies];
   }
 
   private clearPitch(): void {
-    for (const body of this.football!.bodies) this.hide(body);
+    for (const body of this.children) this.hide(body);
   }
 
   /** A film or a fight needs the main road for itself. Call it while the picture is black. */
@@ -326,13 +363,33 @@ export class Townsfolk implements Hosts {
 
   /** Moves a point away from everybody who stands or walks nearer than this. */
   private keepOff(at: THREE.Vector3, room: number): void {
-    for (const body of this.bodies) {
-      if (this.away.get(body)?.onWay || this.inside.has(body)) continue;
-      const d = this.way.subVectors(at, body.root.position);
-      if (Math.abs(d.y) > 1.2) continue;
-      const far = d.setY(0).length();
-      if (far < room && far > 1e-4) at.addScaledVector(d, (room - far) / far);
-    }
+    for (const body of this.bodies)
+      if (!this.away.get(body)?.onWay && !this.inside.has(body)) this.push(at, body, room);
+    for (const body of this.guests) this.push(at, body, room);
+  }
+
+  private push(at: THREE.Vector3, body: Character, room: number): void {
+    const d = this.way.subVectors(at, body.root.position);
+    if (Math.abs(d.y) > 1.2) return;
+    const far = d.setY(0).length();
+    if (far < room && far > 1e-4) at.addScaledVector(d, (room - far) / far);
+  }
+
+  /** Nobody on the road walks through somebody else: he is pushed past him. */
+  private squeezeBy(body: Character): void {
+    for (const other of [...this.bodies, ...this.guests])
+      if (other !== body && !this.inside.has(other)) this.push(body.root.position, other, ROOM);
+  }
+
+  /** The children who play on the school field run round everybody else, and round a film. */
+  private playAround(): void {
+    const { hero } = this.game;
+    for (const { bodies } of [this.tag!, this.football!])
+      for (const child of bodies) {
+        if (this.away.has(child) || this.acting.has(child)) continue;
+        const at = child.root.position;
+        for (const other of [...this.guests, ...this.acting, hero!]) if (other !== child) this.push(at, other, ROOM);
+      }
   }
 
   /** People and vehicles are solid for a bicycle, too. */
@@ -436,10 +493,19 @@ export class Townsfolk implements Hosts {
     this.stage = null;
   }
 
-  /** How far somebody is inside the ring round a film; below 0 = outside. */
+  /** How far somebody is inside the ring round a film, or too near to one who plays in it; below 0 = outside. */
   private within(at: THREE.Vector3): number {
     const { stage } = this;
-    return stage ? stage.room + WAITS - Math.hypot(at.x - stage.at.x, at.z - stage.at.z) : -1;
+    if (!stage) return -1;
+    let deep = stage.room + WAITS - Math.hypot(at.x - stage.at.x, at.z - stage.at.z);
+    this.heart.copy(stage.at);
+    for (const { root } of [...this.acting, this.game.hero!]) {
+      const near = ACTOR - Math.hypot(at.x - root.position.x, at.z - root.position.z);
+      if (near <= deep) continue;
+      deep = near;
+      this.heart.copy(root.position);
+    }
+    return deep;
   }
 
   /** Passers-by who are on the stage already go back to where they came from. */
@@ -469,7 +535,7 @@ export class Townsfolk implements Hosts {
   /** One more step this way would bring him onto the stage of a film. */
   private barred(at: THREE.Vector3, dx: number, dz: number): boolean {
     if (this.within(at) < 0) return false;
-    const { x, z } = this.stage!.at;
+    const { x, z } = this.heart;
     return (x - at.x) * dx + (z - at.z) * dz > 0;
   }
 
@@ -508,7 +574,7 @@ export class Townsfolk implements Hosts {
       walk(body, 0, dt);
       if (position.distanceTo(hero) < 2.5) turn(body, wayTo(position, hero), dt, 3);
     }
-    if (this.kept.has(body)) return;
+    if (this.kept.has(body) || (this.roadClear && this.onFoot.includes(body))) return;
     // while he is in a shop `hero` is somewhere else, so ask where he really is
     const shanto = this.game.hero!.root.position;
     if (position.distanceTo(shanto) < GOES_HOME || home.distanceTo(shanto) < GOES_HOME) return;
@@ -665,15 +731,28 @@ export class Townsfolk implements Hosts {
     const u = s.gone / s.long;
     const ahead = s.path.getTangentAt(u, this.way);
     const { x: dx, z: dz } = ahead;
+    const level = at.y;
     s.path.getPointAt(u, at);
     let aside = 0;
-    for (const p of this.parked) {
-      // the bicycle stands on his path
-      const left = (p.x - at.x) * dz - (p.z - at.z) * dx - plan.beside;
-      if (Math.hypot(p.x - at.x, p.z - at.z) < 2.6 && Math.abs(left) < CLEAR)
-        aside = left > 0 ? left - CLEAR : left + CLEAR;
+    const goesRound = (p: THREE.Vector3, clear: number) => {
+      const [x, z] = [p.x - at.x, p.z - at.z];
+      const left = x * dz - z * dx - plan.beside;
+      if (Math.hypot(x, z) > SIGHT + Math.abs(plan.beside) || Math.abs(left) >= clear) return;
+      // on the side where he has the shorter way, unless a wall is there
+      const [near, far] = left > 0 ? [left - clear, left + clear] : [left + clear, left - clear];
+      const free = (to: number) =>
+        this.game.world.depth(this.spot.set(at.x + dz * (plan.beside + to), level, at.z - dx * (plan.beside + to)), 0.25) <= 0;
+      aside = free(near) || !free(far) ? near : far;
+    };
+    for (const p of this.parked) goesRound(p, CLEAR);
+    for (const other of [...this.bodies, ...this.guests]) {
+      const p = other.root.position;
+      // who walks before him in the same direction is not in his way
+      const along = Math.sin(other.root.rotation.y) * dx * s.way + Math.cos(other.root.rotation.y) * dz * s.way;
+      const same = other.going > 0.6 && along > 0.7;
+      if (other !== body && !same && !this.inside.has(other)) goesRound(p, BERTH);
     }
-    s.aside = THREE.MathUtils.damp(s.aside, aside, 2.2, dt);
+    s.aside = THREE.MathUtils.damp(s.aside, aside, 2.6, dt);
     at.x += dz * (plan.beside + s.aside);
     at.z -= dx * (plan.beside + s.aside);
     at.y = this.world.ground(at.x, at.z, 0.6);

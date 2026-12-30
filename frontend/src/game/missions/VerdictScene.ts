@@ -14,7 +14,8 @@ import { HandOver } from "./holding";
 import { SAYS } from "./landLines";
 
 /** On the veranda of the headman, who sits on his bench and looks east. */
-const FROM: Point = [6.35, 30.1];
+/** He comes past Rahim before the picture begins. */
+const FROM: Point = [6.3, 32.0];
 const HERO: Point = [6.3, 32.55];
 const RAHIM: Point = [6.45, 31.4];
 const NEARER: Point = [6.34, 31.94];
@@ -88,7 +89,6 @@ export class VerdictScene extends FilmScene {
     this.put(majhi, MAJHI, -2.2);
     this.put(goon, GOON, -0.3);
     this.put(hero, FROM, 0);
-    hero.root.position.copy(this.on([6.35, 30.75]));
     for (const who of [rahim, majhi, goon]) this.face(who, headman);
     for (const who of [headman, guest]) this.look(who, hero);
     this.look(hero, headman);

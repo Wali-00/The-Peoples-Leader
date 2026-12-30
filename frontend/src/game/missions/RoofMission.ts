@@ -62,6 +62,7 @@ export class RoofMission extends MissionPlay {
   private readonly kalu: Character;
   private readonly given = new Set<Giver>();
   private fund: Fund | null = null;
+  private loading: Promise<void> | null = null;
 
   /** Makes everything that this mission brings to the village, before the graphics card gets it. */
   static prepare(game: Game, world: ValopurWorld, money: Money, posters: FalsePosters): RoofThings {
@@ -152,8 +153,10 @@ export class RoofMission extends MissionPlay {
     if (now === this.index && step > RUIN) await this.load();
   }
 
+  /** Its people come, only once. */
   private load(): Promise<void> {
-    return this.crew.load().then(() => this.host.welcome());
+    this.loading ??= this.crew.load().then(() => this.host.welcome());
+    return this.loading;
   }
 
   // ---- the money ----

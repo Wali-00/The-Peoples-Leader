@@ -33,8 +33,8 @@ const FLOOR = 0.4;
 /** Before the school, when the bell rings. */
 const RINGS: { teacher: Point; hero: Point; mitu: Point } = {
   teacher: [-19.75, -50.2],
-  hero: [-18.1, -51.3],
-  mitu: [-17.5, -52.2],
+  hero: [-18.1, -52.0],
+  mitu: [-17.5, -52.9],
 };
 const RUN: { from: Point; to: Point }[] = [
   { from: [-12.6, -46.6], to: [-20.0, -51.2] },
@@ -42,7 +42,7 @@ const RUN: { from: Point; to: Point }[] = [
 ];
 /** In the class room. */
 const CLASS: { teacher: Point; hero: Point; mitu: Point; villager: Point } = {
-  teacher: [-26.5, -51.3],
+  teacher: [-26.2, -51.3],
   hero: [-24.4, -51.5],
   mitu: [-23.6, -52.0],
   villager: [-23.5, -51.2],
@@ -154,7 +154,7 @@ export class OpenScene extends TalkScene {
     this.axis.set(0, 0, -1);
     this.put(hero, RINGS.hero, WEST);
     this.put(mitu, RINGS.mitu, WEST);
-    this.put(villager, [-17.3, -53.2], WEST);
+    this.put(villager, [-17.2, -53.9], WEST);
     this.put(teacher, RINGS.teacher, -WEST);
     RUN.forEach(({ from }, i) => this.put(children[i], from, WEST));
     children.slice(2).forEach((child) => this.folk.hide(child));
@@ -233,7 +233,7 @@ export class OpenScene extends TalkScene {
     this.outside = false;
     // up to the new tin and the beams
     this.look(mitu, above);
-    film.shoot([-26.2, 1.75, -51.3], [-26.1, 1.8, -51.5], [-24.0, 3.85, -54.2], 56, 5, INSIDE);
+    film.shoot([-25.5, 1.75, -52.0], [-25.4, 1.8, -52.2], [-24.0, 3.85, -54.2], 56, 5, INSIDE);
     yield* wait(1.2);
     if (!dry) {
       this.leaks = 0.62;

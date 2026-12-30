@@ -49,15 +49,16 @@ export abstract class MissionPlay {
 
   /** Every frame, before any mission goes on: one that is over tidies up. */
   close(): void {
-    if (this.step === null || useMissions.getState().now === this.index) return;
+    const { now, over } = useMissions.getState();
+    if (this.step === null || (now === this.index && !over)) return;
     this.step = null;
     this.end();
   }
 
   /** Every frame: brings everything into the state of the present step. */
   update(): void {
-    const { now, step } = useMissions.getState();
-    if (now === this.index) {
+    const { now, step, over } = useMissions.getState();
+    if (now === this.index && !over) {
       this.game.mission = now + 1;
       if (step !== this.step) {
         this.step = step;

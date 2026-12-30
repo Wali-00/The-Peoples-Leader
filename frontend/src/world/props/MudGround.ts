@@ -1,8 +1,11 @@
 import * as THREE from "three";
 import { freeMemory } from "../../engine/freeMemory";
 
-/** Soft places in the lanes after the flood: middle and size in metres. One can always drive past them. */
-const MUD: [x: number, z: number, wide: number, long: number][] = [
+/** A soft place in a lane: its middle, and half its size in metres. */
+export type MudPatch = [x: number, z: number, wide: number, long: number];
+
+/** Soft places in the lanes after the flood. One can always drive past them. */
+const MUD: MudPatch[] = [
   [15.4, -3.2, 1.35, 1.9],
   [17.9, -13.2, 1.3, 2.1],
   [16.6, -21.6, 1.3, 1.9],
@@ -10,13 +13,15 @@ const MUD: [x: number, z: number, wide: number, long: number][] = [
   [18.6, -38.6, 1.35, 2],
 ];
 
-/** Mud and water on the way from the bazaar to the school, on the morning after the storm. */
+/** Mud and water in a lane; first on the way from the bazaar to the school, on the morning after the storm. */
 export class MudGround {
   readonly root = new THREE.Group();
+  private readonly patches: MudPatch[];
 
-  constructor() {
+  constructor(patches = MUD, color = "#3d2e1e") {
+    this.patches = patches;
     const mud = new THREE.MeshStandardMaterial({
-      color: "#3d2e1e",
+      color,
       roughness: 0.22,
       transparent: true,
       depthWrite: false,
@@ -28,7 +33,7 @@ export class MudGround {
     const water = mud.clone();
     water.color.set("#5a5348");
     water.roughness = 0.03;
-    MUD.forEach(([x, z, wide, long], n) => {
+    patches.forEach(([x, z, wide, long], n) => {
       for (const [part, material, high] of [[1.25, mud, 0.014], [0.72, water, 0.018]] as const) {
         const patch = new THREE.Mesh(blot(wide * part, long * part, n * 3.7 + part), material);
         patch.position.set(x, high, z);
@@ -43,7 +48,7 @@ export class MudGround {
   /** How deep a wheel at this point is in the mud, 0..1. */
   at(x: number, z: number): number {
     let deep = 0;
-    for (const [mx, mz, wide, long] of MUD) {
+    for (const [mx, mz, wide, long] of this.patches) {
       const away = Math.hypot((x - mx) / wide, (z - mz) / long);
       deep = Math.max(deep, 1 - THREE.MathUtils.smoothstep(away, 0.6, 1.1));
     }

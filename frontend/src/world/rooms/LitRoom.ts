@@ -229,9 +229,12 @@ export abstract class LitRoom extends AirRoom {
   /** 0 in the street, 1 under the roof of the shop. p is measured from the shop. */
   shelter(p: THREE.Vector3): number {
     const { x, z } = this.spec.roof;
+    // whoever is behind the shop is out of doors again
+    const last = this.data.y[this.data.y.length - 1];
     return (
       (1 - THREE.MathUtils.smoothstep(Math.abs(p.x), ...x)) *
-      (1 - THREE.MathUtils.smoothstep(p.z, ...z))
+      (1 - THREE.MathUtils.smoothstep(p.z, ...z)) *
+      (1 - THREE.MathUtils.smoothstep(-p.z, last + 1.1, last + 1.6))
     );
   }
 

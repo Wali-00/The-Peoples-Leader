@@ -1,6 +1,5 @@
+import { TEAM } from '../team';
 import { Panel } from './Panel';
-
-const TEAM = ['Wali', 'Tanvir', 'Israt', 'Onik'];
 
 export function CreditsPanel() {
   return (

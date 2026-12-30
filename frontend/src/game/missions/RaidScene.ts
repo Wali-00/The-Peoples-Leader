@@ -24,8 +24,8 @@ const FRUITERER: Point = [22.4, 12.4];
 const KALU: Point = [22.45, 11.2];
 /** Behind him, if they stand together. */
 const HELPERS: { ironman: Place; druggist: Place } = {
-  ironman: [21.6, 13.6, NORTH],
-  druggist: [23.2, 13.65, NORTH],
+  ironman: [21.6, 13.4, NORTH],
+  druggist: [23.2, 13.4, NORTH],
 };
 /** Kalu's men: where they come from, and where they stop. The second one stands at the fruit. */
 const FROM: Point[] = [[27.6, 9.5], [28.9, 10.3], [28.5, 8.6], [29.9, 9.5]];

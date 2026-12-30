@@ -1,5 +1,5 @@
 /** The keys that are explained: sit down, get up from bed, get on the bicycle, ride it... */
-export type Skill = "sit" | "rise" | "mount" | "cycle" | "call" | "guest" | "fetch" | "dig" | "fight" | "row" | "haul" | "nail";
+export type Skill = "sit" | "rise" | "mount" | "cycle" | "call" | "guest" | "fetch" | "dig" | "fight" | "row" | "haul" | "nail" | "balance" | "shove";
 
 const KEY = "tpl.learned";
 /** Without these he cannot go on, so they are explained until he has used them once. */

@@ -186,7 +186,6 @@ export function createStructures(
 ): THREE.Group {
   const kit = new Kit();
   mainBridge(kit);
-  bambooBridge(kit);
   jetty(kit);
   poles(kit);
   streetLamps(kit, lamps);
@@ -386,34 +385,6 @@ function jetty(kit: Kit): void {
   // two bars across the end, so nobody walks into the river
   for (const y of [0.34, 0.62])
     kit.bar("shiny", [x1 - 0.12, y, z0 - 0.2], [x1 - 0.12, y, z1 + 0.2], 0.032, BAMBOO);
-}
-
-/** The sako: bamboo poles, a woven way to walk on, and a rail for the hands. */
-function bambooBridge(kit: Kit): void {
-  const r = seededRandom(5);
-  const [x0, z0, x1, z1] = BAMBOO_BRIDGE;
-  const mz = (z0 + z1) / 2;
-  const y = 0.08;
-  for (const z of [z0 + 0.15, mz, z1 - 0.15])
-    kit.bar("shiny", [x0, y - 0.09, z], [x1, y - 0.09, z], 0.05, BAMBOO);
-  for (let x = x0 + 0.05; x < x1; x += 0.105)
-    kit.bar(
-      "shiny",
-      [x, y - 0.01 + r() * 0.012, z0 - 0.02 - r() * 0.08],
-      [x + (r() - 0.5) * 0.03, y - 0.01 + r() * 0.012, z1 + 0.02 + r() * 0.08],
-      0.03 + r() * 0.012,
-      new THREE.Color(BAMBOO).multiplyScalar(0.72 + r() * 0.42),
-      6,
-    );
-  for (let x = x0 + 0.6; x < x1; x += 2.05)
-    for (const s of [-1, 1]) {
-      const z = mz + s * 0.72;
-      kit.bar("shiny", [x, -3, z + s * 0.35], [x + 0.05, 1.12, z], 0.045, "#b79c5e");
-      kit.bar("shiny", [x + 0.3, -3, z - s * 1.2], [x, 0.4, z], 0.038, "#a98f55");
-    }
-  for (const s of [-1, 1])
-    for (const h of [0.6, 1.02])
-      kit.bar("shiny", [x0 + 0.5, h, mz + s * 0.72], [x1 - 0.5, h, mz + s * 0.72], 0.032, BAMBOO);
 }
 
 /** Concrete poles with wires, beside the main road and the lane to the school. */

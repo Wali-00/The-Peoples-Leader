@@ -14,7 +14,7 @@ import { SAYS } from "./roofLines";
 const DOOR: Point = [-23.45, -51.6];
 const HERO: Point = [-25.3, -51.9];
 const MITU: Point = [-23.9, -52.1];
-const TEACHER: Point = [-26.55, -51.35];
+const TEACHER: Point = [-26.2, -51.35];
 /** Afterwards he stands before the school. */
 const OUTSIDE: Point = [-17.2, -53.4];
 const WEST = -Math.PI / 2;

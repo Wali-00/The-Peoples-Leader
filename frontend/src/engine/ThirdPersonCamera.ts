@@ -12,6 +12,9 @@ export class ThirdPersonCamera {
   /** Up/down angle in radians. */
   pitch = 0.25;
   private distance = 4;
+  /** Metres that a mission moves it farther back, to show more; it also looks from higher up then. */
+  back = 0;
+  private moved = 0;
   /** It looks at this height above the feet: at the shoulders, or lower if he sits. */
   height = 1.55;
   /** Lowest camera height at a place, e.g. above tall crops; feet = height of the hero. */
@@ -29,6 +32,8 @@ export class ThirdPersonCamera {
   private static readonly MAX_PITCH = 1.1;
   private static readonly MIN_DIST = 2;
   private static readonly MAX_DIST = 7;
+  /** Radians higher for each metre that it is moved back. */
+  private static readonly RISE = 0.035;
 
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera;
@@ -61,10 +66,13 @@ export class ThirdPersonCamera {
   /** Moves the camera smoothly toward its place behind the target. */
   update(dt: number, target: THREE.Vector3, snap = false): void {
     this.focus.set(target.x, target.y + this.height, target.z);
-    const horizontal = Math.cos(this.pitch) * this.distance;
+    this.moved = snap ? this.back : THREE.MathUtils.damp(this.moved, this.back, 1.6, dt);
+    const distance = this.distance + this.moved;
+    const pitch = Math.min(this.pitch + this.moved * ThirdPersonCamera.RISE, ThirdPersonCamera.MAX_PITCH);
+    const horizontal = Math.cos(pitch) * distance;
     this.wanted.set(
       this.focus.x + Math.sin(this.yaw) * horizontal,
-      this.focus.y + Math.sin(this.pitch) * this.distance,
+      this.focus.y + Math.sin(pitch) * distance,
       this.focus.z + Math.cos(this.yaw) * horizontal,
     );
     this.wanted.y = Math.max(

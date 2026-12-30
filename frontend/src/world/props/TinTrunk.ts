@@ -166,7 +166,7 @@ function foldedCloth(wide: number, high: number, deep: number): THREE.Mesh {
 }
 
 /** Green paint, scratched, with rust where it has come off. */
-function paintedTin(): THREE.CanvasTexture {
+export function paintedTin(): THREE.CanvasTexture {
   return picture(512, 256, "#2f6a5a", (c) => {
     c.strokeStyle = "#d9b04a";
     c.lineWidth = 6;

@@ -1,6 +1,11 @@
 import { create } from "zustand";
+import { type Campaign, readCampaign } from "./missions/campaign";
+import { REFUSALS, type Refusal } from "./missions/bribe";
+import { WORKS, type Work } from "./missions/choice";
 import type { Guest } from "./missions/guests";
-import { MISSIONS, type Mission, type Step } from "./missions/missions";
+import { type ElectionSymbol, type Signer, SYMBOLS, readSigned } from "./missions/nomination";
+import { MISSIONS, type Mission, type Step, siteOf } from "./missions/missions";
+import { readSigns } from "./missions/peace";
 import { type RoofWork, readWork } from "./missions/roofWork";
 import { SENTENCES, SUSPECTS, type Sentence, type Suspect, TRAITOR, type Trap, readTrap } from "./missions/trap";
 
@@ -50,6 +55,26 @@ export interface MissionProgress {
   wronged?: Suspect;
   /** What happened to the ironmonger there; missing = he has not decided yet. */
   sentence?: Sentence;
+  /** What stands on the placards in mission ঠ; missing = nothing yet. */
+  signs?: number[];
+  /** So many have marched with him there; the election remembers it. */
+  marchers?: number;
+  /** What is done for the form of a candidate in mission ড. */
+  signed?: Signer[];
+  /** His symbol in the election, from the end of that mission on. */
+  symbol?: ElectionSymbol;
+  /** What he has promised and shown in mission ঢ; the election counts it. */
+  campaign?: Campaign;
+  /** So many false voters he has found in mission ণ; the result depends on it. */
+  caught?: number;
+  /** What he builds with the money of the first year, in mission ত; missing = he has not decided yet. */
+  built?: Work;
+  /** What he has done with the envelope of the contractor in mission থ; missing = he has not got it yet. */
+  bribe?: Refusal;
+  /** So many honest answers he has given before the big election of mission ন; its result depends on them. */
+  honest?: number;
+  /** The last mission is done: he walks about, until he plays one of them again. */
+  over?: boolean;
 }
 
 /** 2: mission খ begins with a night, and in mission গ he talks to Rahim once more. */
@@ -90,7 +115,19 @@ function complete(saved: Partial<MissionProgress> = {}): MissionProgress {
   const trap = readTrap(saved.trap);
   const wronged = SUSPECTS.find((one) => one === saved.wronged && one !== TRAITOR);
   const sentence = SENTENCES.find((one) => one === saved.sentence);
-  const choices = { united, promise, relief, kalu, roof, mercy, trap, wronged, sentence };
+  const signs = readSigns(saved.signs);
+  const marchers = typeof saved.marchers === "number" ? saved.marchers : undefined;
+  const signed = readSigned(saved.signed);
+  const symbol = SYMBOLS.find((one) => one === saved.symbol);
+  const campaign = readCampaign(saved.campaign);
+  const caught = typeof saved.caught === "number" ? saved.caught : undefined;
+  const built = WORKS.find((one) => one === saved.built);
+  const bribe = REFUSALS.find((one) => one === saved.bribe);
+  const honest = typeof saved.honest === "number" ? saved.honest : undefined;
+  const choices = {
+    united, promise, relief, kalu, roof, mercy, trap, wronged, sentence, signs, marchers, signed, symbol, campaign,
+    caught, built, bribe, honest, over: saved.over === true && done === MISSIONS.length,
+  };
   return { now, done, step: step < mission.steps.length ? step : 0, shown, plan: PLAN, ...choices };
 }
 
@@ -135,6 +172,24 @@ interface MissionStore extends MissionProgress {
   blame: (wronged?: Suspect) => void;
   /** What happens to the traitor. */
   sentenceTo: (sentence: Sentence) => void;
+  /** What Mitu paints on the placards. */
+  setSigns: (signs: number[]) => void;
+  /** So many have marched. */
+  march: (marchers: number) => void;
+  /** So much stands on the form of the candidate. */
+  signForm: (signed: Signer[]) => void;
+  /** What he takes as his symbol. */
+  elect: (symbol: ElectionSymbol) => void;
+  /** How his campaign goes. */
+  canvass: (campaign: Campaign) => void;
+  /** So many false voters are found. */
+  catchFalse: (caught: number) => void;
+  /** What is built first. */
+  startWork: (built: Work) => void;
+  /** What he does with the envelope. */
+  refuse: (bribe: Refusal) => void;
+  /** So many of his answers before the village were honest. */
+  answerFor: (honest: number) => void;
   /** A mission from its beginning. */
   restart: (now: number) => void;
   /** From a save, or the start of a new game. */
@@ -148,7 +203,11 @@ interface MissionStore extends MissionProgress {
 export const useMissions = create<MissionStore>((set, get) => {
   const toSave = (): MissionProgress => {
     const { now, done, step, shown, united, promise, relief, kalu, roof, mercy, trap, wronged, sentence } = get();
-    const choices = { united, promise, relief, kalu, roof, mercy, trap, wronged, sentence };
+    const { signs, marchers, signed, symbol, campaign, caught, built, bribe, honest, over } = get();
+    const choices = {
+      united, promise, relief, kalu, roof, mercy, trap, wronged, sentence, signs, marchers, signed, symbol, campaign,
+      caught, built, bribe, honest, over,
+    };
     return { now, done, step, shown, plan: PLAN, ...choices };
   };
   const change = (part: Partial<MissionStore>) => {
@@ -171,6 +230,7 @@ export const useMissions = create<MissionStore>((set, get) => {
         now: Math.min(done, MISSIONS.length - 1),
         done,
         step: 0,
+        over: done === MISSIONS.length,
         finished: mission,
       });
     },
@@ -186,13 +246,22 @@ export const useMissions = create<MissionStore>((set, get) => {
     setTrap: (trap) => change({ trap }),
     blame: (wronged) => change({ wronged }),
     sentenceTo: (sentence) => change({ sentence }),
-    restart: (now) => change({ now, step: 0, finished: null, invited: [] }),
+    setSigns: (signs) => change({ signs }),
+    march: (marchers) => change({ marchers }),
+    signForm: (signed) => change({ signed }),
+    elect: (symbol) => change({ symbol }),
+    canvass: (campaign) => change({ campaign }),
+    catchFalse: (caught) => change({ caught }),
+    startWork: (built) => change({ built }),
+    refuse: (bribe) => change({ bribe }),
+    answerFor: (honest) => change({ honest }),
+    restart: (now) => change({ now, step: 0, over: false, finished: null, invited: [] }),
     restore: (saved) => change({ ...complete(saved), open: false, finished: null, invited: [] }),
     forget: () => set({ finished: null }),
     toSave,
   };
 });
 
-/** What he has to do now; null = the next mission is not built yet. */
-export const stepOf = ({ now, step }: MissionProgress): Step | null =>
-  MISSIONS[now].steps[step] ?? null;
+/** What he has to do now; null = all missions are done. */
+export const stepOf = ({ now, step, built, over }: MissionProgress): Step | null =>
+  !over && MISSIONS[now].steps[step] ? siteOf(now, step, built) : null;

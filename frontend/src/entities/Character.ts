@@ -129,6 +129,8 @@ export class Character {
   private standing = 0;
   /** The bamboo stick, if this character carries one. */
   protected stick: THREE.Object3D | null = null;
+  /** The stick that he has dropped, and how he held it. */
+  private lost: { stick: THREE.Object3D; place: THREE.Vector3; turn: THREE.Quaternion; size: THREE.Vector3 } | null = null;
   private readonly feet = { Left: 1, Right: 1 };
   /** How much higher or lower than under his body the ground is below each foot. */
   private readonly rise = { Left: 0, Right: 0 };
@@ -293,6 +295,28 @@ export class Character {
     stick.updateMatrixWorld(true);
     pose.bone("RightHand").attach(stick);
     this.stick = stick;
+  }
+
+  /** The stick leaves his hand; whoever asks for it lets it fall. */
+  dropLathi(into: THREE.Object3D): THREE.Object3D | null {
+    const { stick } = this;
+    if (!stick) return null;
+    this.lost = { stick, place: stick.position.clone(), turn: stick.quaternion.clone(), size: stick.scale.clone() };
+    into.attach(stick);
+    this.stick = null;
+    return stick;
+  }
+
+  /** He has it in his hand again; nobody may see how. */
+  takeLathi(): void {
+    if (!this.lost) return;
+    const { stick, place, turn, size } = this.lost;
+    this.pose.bone("RightHand").add(stick);
+    stick.position.copy(place);
+    stick.quaternion.copy(turn);
+    stick.scale.copy(size);
+    this.stick = stick;
+    this.lost = null;
   }
 
   /** Hand, head and finger corrections. Only after load(). */

@@ -16,6 +16,9 @@ const MOODS = {
   sad: { browSad: 1.8, frown: 1.5, blink: 0.2 },
   angry: { browDown: 1.8, sneer: 0.7, frown: 0.7, blink: 0.12 },
   doubtful: { browDown: 1.1, pucker: 0.3, frown: 0.5, blink: 0.2 },
+  /** His eyes begin to close. */
+  fading: { browSad: 0.9, blink: 0.5, jawOpen: 0.06 },
+  asleep: { blink: 1.1, jawOpen: 0.05 },
   scornful: { sneer: 1.3, browDown: 0.8, frown: 0.4, blink: 0.15 },
 } satisfies Record<string, Partial<Record<FaceShape, number>>>;
 

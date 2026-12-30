@@ -16,6 +16,8 @@ export function MainMenu() {
   const { panel, openPanel, startNewGame, enterVillage } = useUi();
   const begun = useMissions(hasBegun);
   const mission = MISSIONS[useMissions((s) => s.now)];
+  const over = useMissions((s) => s.over === true);
+  const place = over ? 'গল্প শেষ, ঘুরে দেখো' : begun ? `মিশন ${mission.letter} · ${mission.title}` : 'Village';
   const { status, profile, check } = useAccount();
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function MainMenu() {
 
         <nav className="menu-list">
           <MenuButton bn="নতুন খেলা" en="New Game" onClick={begun ? () => openPanel('newGame') : startNewGame} />
-          <MenuButton bn="ভালোপুর গ্রাম" en={begun ? `মিশন ${mission.letter} · ${mission.title}` : 'Village'} onClick={enterVillage} />
+          <MenuButton bn="ভালোপুর গ্রাম" en={place} onClick={enterVillage} />
           <MenuButton bn="লোড গেম" en="Load Game" onClick={() => openPanel('load')} />
           <MenuButton bn="প্লেয়ার" en="Player" onClick={() => openPanel('player')} />
           <MenuButton bn="সেটিংস" en="Settings" onClick={() => openPanel('settings')} />

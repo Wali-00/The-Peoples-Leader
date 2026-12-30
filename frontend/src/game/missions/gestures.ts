@@ -69,6 +69,18 @@ export function touchShoulder(who: Character, side: Side, other: Character, weig
   who.pose.curlFingers(side, 0.22, weight);
 }
 
+/** He kneels before somebody who sits, and lays his hand on the knee that is on this side. */
+export function touchKnee(who: Character, side: Side, other: Character, weight: number): void {
+  if (weight < 0.02) return;
+  const { ahead, right } = axes(who.root.rotation.y);
+  const out = right.clone().multiplyScalar(side === "Left" ? -1 : 1);
+  const wrist = other.pose.worldPosition(side === "Left" ? "RightLeg" : "LeftLeg").addScaledVector(ahead, -0.03);
+  wrist.y += 0.1;
+  who.pose.reach(side, wrist, out.clone().multiplyScalar(0.7).setY(-0.7).normalize(), weight);
+  who.pose.aimHand(side, { fingers: ahead.clone().setY(-0.2), palm: new THREE.Vector3(0, -1, 0) }, weight);
+  who.pose.curlFingers(side, 0.25, weight);
+}
+
 /** He stretches out his arm and points at a place far away. */
 export function pointAt(who: Character, side: Side, at: THREE.Vector3, weight: number): void {
   if (weight < 0.02) return;
@@ -137,4 +149,40 @@ export function holdArm(who: Character, other: Character, weight: number): void 
   const fingers = ahead.clone().setY(0.25);
   pose.aimHand("Right", { fingers, palm: right.clone().negate() }, weight);
   pose.curlFingers("Right", 0.3, weight);
+}
+
+/** He holds something flat up in his right hand, so that also those behind can see it. Its front is +Z. */
+export function holdUp(who: Character, thing: THREE.Object3D, up: number): void {
+  thing.visible = up > 0.05;
+  if (!thing.visible) return;
+  const { pose, root } = who;
+  const { ahead, right } = axes(root.rotation.y);
+  const shoulder = pose.worldPosition("RightArm", new THREE.Vector3());
+  const wrist = shoulder.clone().addScaledVector(ahead, 0.3).addScaledVector(right, 0.16);
+  wrist.y += 0.1;
+  pose.reach("Right", wrist, right.clone().multiplyScalar(0.8).setY(-0.7).normalize(), up);
+  pose.aimHand("Right", { fingers: new THREE.Vector3(0, 0.95, 0).addScaledVector(right, -0.3), palm: ahead }, up);
+  pose.curlFingers("Right", 0.02, up);
+  root.updateMatrixWorld(true);
+  const palm = pose.worldPosition("RightHandMiddle1", new THREE.Vector3());
+  // its back lies in his hand, the front looks to the people
+  thing.position.copy(palm).addScaledVector(ahead, 0.055);
+  thing.position.y += 0.05;
+  thing.rotation.set(0, root.rotation.y, 0);
+}
+
+/** He holds a phone at his left ear. */
+export function telephone(who: Character, phone: THREE.Object3D, weight: number): void {
+  const { pose, root } = who;
+  const { ahead, right } = axes(root.rotation.y);
+  const ear = pose.worldPosition("Head", new THREE.Vector3()).addScaledVector(right, -0.088).addScaledVector(ahead, 0.045);
+  ear.y += 0.045;
+  phone.position.copy(ear);
+  phone.rotation.set(0, root.rotation.y - Math.PI / 2, 0);
+  phone.rotateZ(0.5);
+  const wrist = ear.clone().addScaledVector(right, -0.055).addScaledVector(ahead, 0.02);
+  wrist.y -= 0.115;
+  pose.reach("Left", wrist, right.clone().multiplyScalar(-0.75).setY(-0.65).normalize(), weight);
+  pose.aimHand("Left", { fingers: ahead.clone().multiplyScalar(-0.35).setY(0.93), palm: right }, weight);
+  pose.curlFingers("Left", 0.35, weight);
 }

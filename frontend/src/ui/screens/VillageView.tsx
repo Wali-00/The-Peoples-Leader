@@ -7,16 +7,23 @@ import type { VillageLife } from "../../game/VillageLife";
 import { openValopur } from "../../game/openValopur";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
 import { useMissions } from "../../game/missionStore";
+import { bangla } from "../../game/styles";
 import { useNoCursor } from "../useNoCursor";
 import { useUi } from "../uiStore";
 import { AnswerMenu } from "./AnswerMenu";
+import { DamMeter } from "./DamMeter";
+import { BalanceMeter } from "./BalanceMeter";
+import { BallotPaper } from "./BallotPaper";
 import { BudgetMenu } from "./BudgetMenu";
 import { ChaseMeter } from "./ChaseMeter";
 import { ClothMenu } from "./ClothMenu";
 import { DayClock } from "./DayClock";
 import { DeskPointer } from "./DeskPointer";
+import { EndingScreen } from "./EndingScreen";
+import { FormPaper } from "./FormPaper";
 import { FundPanel } from "./FundPanel";
 import { HealthBar } from "./HealthBar";
+import { LockDial } from "./LockDial";
 import { LoadMeter } from "./LoadMeter";
 import { MenuButton } from "./MenuButton";
 import { LoadingCurtain } from "./LoadingCurtain";
@@ -31,9 +38,14 @@ import { PhotoFinder } from "./PhotoFinder";
 import { RescuePanel } from "./RescuePanel";
 import { SalonMenu } from "./SalonMenu";
 import { ShoeMenu } from "./ShoeMenu";
+import { SignMenu } from "./SignMenu";
 import { SneakMeter } from "./SneakMeter";
+import { TallyPanel } from "./TallyPanel";
 import { TeaMenu } from "./TeaMenu";
+import { TourPanel } from "./TourPanel";
 import { TrapMenu } from "./TrapMenu";
+import { VoterCard } from "./VoterCard";
+import { WorkMenu } from "./WorkMenu";
 
 /** About so many files make the village. */
 const FILES = 500;
@@ -62,7 +74,8 @@ export function VillageView() {
   const list = useMissions((s) => s.open);
   const busy = view !== null && view.part !== "walk";
   /** Only something to click on brings the cursor: a shop, an answer, the map, a menu. */
-  const clicks = view?.part === "menu" || paused || map || list || dead;
+  const ending = view?.ending === true;
+  const clicks = view?.part === "menu" || ending || paused || map || list || dead;
   /** The mouse belongs to the game: he walks, or a film runs. */
   const plays = village !== null && !clicks;
   const playsRef = useRef(plays);
@@ -101,18 +114,20 @@ export function VillageView() {
   }, []);
 
   useEffect(() => {
-    gameRef.current?.setPaused(paused || map || list);
+    gameRef.current?.setPaused(paused || map || list || ending);
     AudioManager.get().pauseVoice(paused);
-    if (paused) AudioManager.get().hushPlaces();
-  }, [paused, map, list]);
+    if (paused || ending) AudioManager.get().hushPlaces();
+  }, [paused, map, list, ending]);
 
   const lifeRef = useRef<VillageLife | null>(null);
   const busyRef = useRef(busy);
   const mapRef = useRef(map);
+  const endingRef = useRef(ending);
   useEffect(() => {
-    busyRef.current = busy || dead;
+    endingRef.current = ending;
+    busyRef.current = busy || dead || ending;
     mapRef.current = map;
-  }, [busy, map, dead]);
+  }, [busy, map, dead, ending]);
 
   useEffect(() => {
     playsRef.current = plays;
@@ -159,7 +174,7 @@ export function VillageView() {
         if (playsRef.current) gameRef.current?.input.lockMouse();
         return;
       }
-      if (!gameRef.current?.director) return; // still loading
+      if (!gameRef.current?.director || endingRef.current) return; // still loading, or the story is over
       if (mapRef.current) return openMap(false);
       if (useMissions.getState().open) return openList(false);
       const ui = useUi.getState();
@@ -195,7 +210,7 @@ export function VillageView() {
       {village && view && !paused && (
         <>
           {view.hint && (
-            <div className="tutorial">
+            <div className={view.film ? "tutorial in-film" : "tutorial"}>
               {view.hint.split(KEY_NAME).map((part, i) => (i % 2 ? <kbd key={i}>{part}</kbd> : part))}
             </div>
           )}
@@ -203,6 +218,7 @@ export function VillageView() {
           {view.part === "menu" && view.answers && (
             <AnswerMenu
               answers={view.answers}
+              ask={view.ask}
               onSay={(i) => village.life.answer(i)}
             />
           )}
@@ -212,6 +228,21 @@ export function VillageView() {
           {view.part === "menu" && view.trap && (
             <TrapMenu first={view.trap} onLay={(trap) => village.life.lay(trap)} />
           )}
+          {view.part === "menu" && view.signs && (
+            <SignMenu first={view.signs} onPaint={(signs) => village.life.paint(signs)} />
+          )}
+          {view.form && <FormPaper form={view.form} onElect={(symbol) => village.life.elect(symbol)} />}
+          {view.part === "menu" && view.ballot && (
+            <BallotPaper symbol={view.ballot} onVote={(i) => village.life.answer(i)} />
+          )}
+          {view.part === "menu" && view.offers && (
+            <WorkMenu offers={view.offers} onChoose={(i) => village.life.answer(i)} />
+          )}
+          {view.part === "menu" && view.lock && (
+            <LockDial wrong={view.lock.wrong} onTry={(code) => village.life.answer(code)} />
+          )}
+          {view.voter && <VoterCard {...view.voter} />}
+          {view.tally && <TallyPanel shares={view.tally} />}
           {view.map && (
             <figure className="deed-map">
               <img src={view.map} alt="দলিলের নকশা" />
@@ -235,13 +266,17 @@ export function VillageView() {
       {village && !busy && !paused && !dead && (
         <>
           <MiniMap {...village} open={map} onOpen={openMap} />
-          {view?.clock != null && <DayClock minutes={view.clock} />}
+          {view?.clock != null && <DayClock minutes={view.clock} hours={view.hours} riders={view.riders} />}
           {view?.gap != null && <ChaseMeter gap={view.gap} watched={view.watched} />}
           {view?.rescue && <RescuePanel {...view.rescue} />}
           {view?.fund && <FundPanel {...view.fund} />}
           {view?.load && <LoadMeter {...view.load} />}
+          {view?.tour && <TourPanel {...view.tour} />}
           {view?.nailing && <NailMeter {...view.nailing} />}
+          {view?.balance && <BalanceMeter {...view.balance} />}
+          {view?.dam && <DamMeter {...view.dam} />}
           {view?.sneak && <SneakMeter {...view.sneak} />}
+          {view?.march != null && <div className="day-clock march">মিছিলে {bangla(view.march)} জন</div>}
           <MissionDone />
         </>
       )}
@@ -271,6 +306,7 @@ export function VillageView() {
       <div className={view?.black ? "film-black on" : "film-black"}>
         {view?.card && <span>{view.card}</span>}
       </div>
+      {ending && <EndingScreen />}
       {paused && (
         <PauseMenu
           getState={() => gameRef.current!.getSaveState()}

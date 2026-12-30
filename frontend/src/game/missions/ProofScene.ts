@@ -4,6 +4,7 @@ import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
 import type { Player } from "../../entities/Player";
 import { freeMemory } from "../../engine/freeMemory";
+import { closedBook } from "../../world/props/ClosedBook";
 import { CHAIRS, type MeetingGround } from "../../world/props/MeetingGround";
 import { Television } from "../../world/props/Television";
 import type { Point } from "../../world/valopur/plan";
@@ -18,8 +19,7 @@ import type { Line } from "./Film";
 import { Action } from "./FilmScene";
 import type { PosterCrew } from "./PosterCrew";
 import { TalkScene } from "./TalkScene";
-import { axes } from "./body";
-import { applaud, touchShoulder } from "./gestures";
+import { applaud, holdUp, touchShoulder } from "./gestures";
 import { SAYS } from "./posterLines";
 
 /** Shanto before the first bench, the television beside him. */
@@ -95,7 +95,7 @@ export class ProofScene extends TalkScene {
     this.stage.room = 11;
     this.marker.reach = 1.9;
     this.axis.set(0.35, 0, 1).normalize();
-    this.book = accountBook();
+    this.book = closedBook();
     game.scene.add(this.book);
     const [x, z] = TV;
     tv.root.position.set(x, game.groundAt(x, z), z);
@@ -145,7 +145,7 @@ export class ProofScene extends TalkScene {
     audience.gather();
     audience.target = new THREE.Vector3(HERO[0], 1.6, HERO[1]);
     this.stands(headman);
-    this.sit(headman, CHAIRS[0]);
+    this.sit(headman, CHAIRS[0], SOUTH);
     this.put(teacher, TEACHER, SOUTH);
     this.put(hero, HERO, SOUTH);
     this.put(rahim, RAHIM, Math.PI);
@@ -369,12 +369,6 @@ export class ProofScene extends TalkScene {
     super.portrait(who, other, seconds, fov, dark ? AGAINST_SUN : 1);
   }
 
-  private sit(who: Character, at: Point): void {
-    this.put(who, at, SOUTH);
-    who.play("sit", 0);
-    this.lies(who);
-  }
-
   /** Behind a cut he has stood up. */
   private rise(who: Character, at: Point): void {
     this.put(who, at, SOUTH);
@@ -408,59 +402,12 @@ export class ProofScene extends TalkScene {
     touchShoulder(people.headman, "Right", hero, this.blesses.update(dt, 4));
     const claps = this.claps.update(dt, 5);
     [people.teacher, people.rahim, people.mitu, people.crew.villager].forEach((who, i) => applaud(who, this.time + i * 0.21, claps));
-    this.showBook(this.raises.update(dt, 4));
+    holdUp(hero, this.book, this.raises.update(dt, 4));
     AudioManager.get().playNearby("murmur.mp3", this.murmur);
-  }
-
-  /** He holds the closed book up, so that also those behind can see it. */
-  private showBook(up: number): void {
-    const { hero, book } = this;
-    book.visible = up > 0.05;
-    if (!book.visible) return;
-    const { pose, root } = hero;
-    const { ahead, right } = axes(root.rotation.y);
-    const shoulder = pose.worldPosition("RightArm", new THREE.Vector3());
-    const wrist = shoulder.clone().addScaledVector(ahead, 0.3).addScaledVector(right, 0.16);
-    wrist.y += 0.1;
-    pose.reach("Right", wrist, right.clone().multiplyScalar(0.8).setY(-0.7).normalize(), up);
-    pose.aimHand("Right", { fingers: new THREE.Vector3(0, 0.95, 0).addScaledVector(right, -0.3), palm: ahead }, up);
-    pose.curlFingers("Right", 0.02, up);
-    root.updateMatrixWorld(true);
-    const palm = pose.worldPosition("RightHandMiddle1", new THREE.Vector3());
-    // its back lies in his hand, the cover looks to the people
-    book.position.copy(palm).addScaledVector(ahead, 0.055);
-    book.position.y += 0.05;
-    book.rotation.set(0, root.rotation.y, 0);
   }
 
   override dispose(): void {
     super.dispose();
     freeMemory(this.book);
   }
-}
-
-/** Mitu's account book, closed. */
-function accountBook(): THREE.Mesh {
-  const canvas = document.createElement("canvas");
-  canvas.width = 420;
-  canvas.height = 600;
-  const c = canvas.getContext("2d")!;
-  c.fillStyle = "#1f4a3a";
-  c.fillRect(0, 0, 420, 600);
-  c.fillStyle = "#efe6cc";
-  c.fillRect(70, 130, 280, 170);
-  c.fillStyle = "#6b2320";
-  c.textAlign = "center";
-  c.font = '700 58px "Hind Siliguri", sans-serif';
-  c.fillText("হিসাবের", 210, 205);
-  c.fillText("খাতা", 210, 270);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const cover = new THREE.MeshStandardMaterial({ map, roughness: 0.7 });
-  const side = new THREE.MeshStandardMaterial({ color: "#e6dcc0", roughness: 0.95 });
-  const book = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.3, 0.022), [side, side, side, side, cover, cover]);
-  book.castShadow = true;
-  book.visible = false;
-  book.userData.moves = true;
-  return book;
 }

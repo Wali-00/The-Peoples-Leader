@@ -77,6 +77,8 @@ export class TraitorMission extends MissionPlay {
   private readonly asked = new Set<Suspect>();
   /** Places where nobody has come this night. */
   private readonly empty = new Set<Spot>();
+  /** Its people come, only once. */
+  private loading: Promise<void> | null = null;
   /** What the screen says for some seconds. */
   private news: { text: string; left: number } | null = null;
   private readonly before = new THREE.Vector3();
@@ -153,7 +155,8 @@ export class TraitorMission extends MissionPlay {
   }
 
   load(): Promise<void> {
-    return this.crew.load().then(() => this.host.welcome());
+    this.loading ??= this.crew.load().then(() => this.host.welcome());
+    return this.loading;
   }
 
   override get hint(): string | null {

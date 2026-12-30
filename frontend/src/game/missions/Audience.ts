@@ -11,9 +11,7 @@ import { applaud } from "./gestures";
 const SEATED: [who: Villager, near: Point, row: number, seat: number][] = [
   ["apa1", [8.9, 2.65], 0, 4],
   ["apa2", [-14.6, -15.1], 0, 5],
-  ["imam_chacha", [2.6, 13.4], 1, 0],
   ["sohel", [-3.2, 16.95], 1, 1],
-  ["neta", [-14.5, 4.5], 1, 2],
   ["meye1", [17, -20], 1, 3],
   ["apa1", [-47.6, 56.9], 1, 5],
   ["rickshawala", [-62.8, 52.3], 2, 0],
@@ -28,6 +26,8 @@ const STANDS: [who: Villager, near: Point, at: Point][] = [
   ["sohel", [-17.9, -9.1], [-7.9, -56.2]],
   ["majhi", [3.2, 16.95], [-6.4, -55.9]],
   ["dokandar", [110.4, 26.4], [-1.2, -56]],
+  ["imam_chacha", [2.6, 13.4], [-3.1, -55.7]],
+  ["neta", [-14.5, 4.5], [-4.8, -55.5]],
 ];
 
 /** One of the crowd. */

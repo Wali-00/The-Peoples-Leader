@@ -1,7 +1,14 @@
 import { useEffect, useRef } from "react";
 import type { Nailing } from "../../game/ShopVisit";
+import { PUSHES } from "../../game/missions/choice";
 import { bangla } from "../../game/styles";
 import { ROWS, SHEETS } from "../../world/props/RoofGround";
+
+const TITLES: Record<Nailing["part"], string> = {
+  sheet: "টিনটা জায়গামতো বসাও",
+  nail: "পেরেক মারো",
+  push: "একসাথে ঠেলা দাও",
+};
 
 const percent = (part: number) => `${part * 100}%`;
 
@@ -21,22 +28,31 @@ export function NailMeter({ part, needle, green, sheets, nails, bent }: Nailing)
 
   return (
     <div className="nail-meter">
-      <b>{part === "sheet" ? "টিনটা জায়গামতো বসাও" : "পেরেক মারো"}</b>
+      <b>{TITLES[part]}</b>
       <div className="nail-bar">
         <i style={{ left: percent(green.at - green.half), width: percent(green.half * 2) }} />
         <u ref={mark} />
       </div>
-      <p>
-        <span>
-          টিন {bangla(sheets)}/{bangla(SHEETS)}
-        </span>
-        <span className="nails">
-          {ROWS.map((_, i) => (
-            <i key={i} className={i < nails ? "in" : ""} />
-          ))}
-        </span>
-        <span className={bent > 0 ? "danger" : ""}>বাঁকা {bangla(bent)}</span>
-      </p>
+      {part === "push" ? (
+        <p>
+          <span>
+            ভালো ঠেলা {bangla(nails)}/{bangla(PUSHES)}
+          </span>
+          <span className={bent > 0 ? "danger" : ""}>পিছলেছে {bangla(bent)}</span>
+        </p>
+      ) : (
+        <p>
+          <span>
+            টিন {bangla(sheets)}/{bangla(SHEETS)}
+          </span>
+          <span className="nails">
+            {ROWS.map((_, i) => (
+              <i key={i} className={i < nails ? "in" : ""} />
+            ))}
+          </span>
+          <span className={bent > 0 ? "danger" : ""}>বাঁকা {bangla(bent)}</span>
+        </p>
+      )}
     </div>
   );
 }

@@ -3,10 +3,22 @@ import { AudioManager } from "../audio/AudioManager";
 import type { CollisionWorld } from "../engine/Collision";
 import type { Input } from "../engine/Input";
 import type { Player } from "../entities/Player";
-import type { MudGround } from "../world/props/MudGround";
-import type { TinVan } from "../world/props/TinVan";
+import type { Tricycle } from "../world/bazaar/vehicles";
 import { type Build, CycleDrive, type Land } from "./CycleDrive";
 import { pedalVan, sitOnSaddle } from "./missions/onVan";
+
+/** A van that Shanto can drive. */
+export interface Hauled {
+  readonly root: THREE.Object3D;
+  readonly body: Tricycle;
+  /** Its load takes part in every bend. */
+  sway(lean: number, loose: number, time: number): void;
+}
+
+/** How deep the mud is somewhere, 0..1. */
+export interface Mud {
+  at(x: number, z: number): number;
+}
 
 /** The hind wheels of the van are so far behind its middle. */
 const AXLE = 0.38;
@@ -23,6 +35,8 @@ const VAN: Build = {
     [-1.9, 0.45],
   ],
 };
+/** Two who sit on its edges let their legs hang down there: how far before the hind wheels, and how wide. */
+const LEGS: [number, number] = [0.39, 0.85];
 /** What makes the load restless: bends, holes in the road, and speed alone. */
 const RESTLESS = { bend: 0.42, mud: 1.15, fast: 0.32, brake: 0.05 };
 /** From here on each of them counts: m/s² to the side, and m/s in the mud and on the road. */
@@ -32,15 +46,17 @@ const SETTLES = 0.3;
 /** Somebody holds the sheets from behind. */
 const HELD = 0.72;
 
-/** Shanto drives the van with the tin: W and S, A and D steer, Shift is quicker. Fast bends and mud shake the load. */
+/** Shanto drives a van with a load: W and S, A and D steer, Shift is quicker. Fast bends and mud shake the load. */
 export class Hauling {
   /** 0 = the tin lies still, 1 = a sheet falls. */
   loose = 0;
+  /** Speed alone makes the load restless, too, not only bends and holes. */
+  rushes = true;
   /** Seconds since the player has moved the camera himself. */
   private looked = 9;
-  private readonly van: TinVan;
+  private readonly van: Hauled;
   private readonly hero: Player;
-  private readonly mud: MudGround;
+  private readonly mud: Mud;
   private readonly drive: CycleDrive;
   /** The van as the wheels feel it: the origin is between the hind wheels. */
   private readonly chassis = new THREE.Object3D();
@@ -51,7 +67,8 @@ export class Hauling {
   private splashes = 0;
   private heavy = 1;
 
-  constructor(van: TinVan, hero: Player, world: CollisionWorld, land: Land, mud: MudGround, others: (at: THREE.Vector3, radius: number) => void) {
+  /** riders = somebody sits on both of its edges. */
+  constructor(van: Hauled, hero: Player, world: CollisionWorld, land: Land, mud: Mud, others: (at: THREE.Vector3, radius: number) => void, riders = false) {
     this.van = van;
     this.hero = hero;
     this.mud = mud;
@@ -65,7 +82,7 @@ export class Hauling {
         // its fork does not turn
       },
     };
-    this.drive = new CycleDrive(wheels, world, land, others, VAN);
+    this.drive = new CycleDrive(wheels, world, land, others, riders ? { ...VAN, room: [...VAN.room, LEGS] } : VAN);
   }
 
   get speed(): number {
@@ -123,7 +140,7 @@ export class Hauling {
     const wild =
       Math.max(0, Math.abs(press) - CALM.press) * RESTLESS.bend +
       deep * Math.max(0, pace - CALM.mud) * RESTLESS.mud +
-      Math.max(0, pace - CALM.pace) * RESTLESS.fast +
+      (this.rushes ? Math.max(0, pace - CALM.pace) * RESTLESS.fast : 0) +
       Math.min(4, slows) * RESTLESS.brake;
     this.loose = THREE.MathUtils.clamp(this.loose + (wild * this.heavy - SETTLES) * dt, 0, 1);
     // in the mud one wheel is lower than the other

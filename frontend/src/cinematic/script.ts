@@ -50,6 +50,9 @@ export const NAMES = {
   vanman: "ভ্যানচালক",
   mother: "বাচ্চার মা",
   printer: "ছাপাখানার চাচা",
+  mason: "রাজমিস্ত্রি",
+  contractor: "ঠিকাদার",
+  crowd: "সবাই",
 } as const;
 
 export const FILM_LENGTH = 56;

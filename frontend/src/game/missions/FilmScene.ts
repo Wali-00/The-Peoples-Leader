@@ -211,6 +211,13 @@ export abstract class FilmScene extends ShopVisit {
     this.cast.get(who)!.lies = true;
   }
 
+  /** He sits on a chair or a bench, and the film leaves his body alone. */
+  protected sit(who: Character, at: Point, turned: number): void {
+    this.put(who, at, turned);
+    who.play("sit", 0);
+    this.lies(who);
+  }
+
   /** He is on his feet again. */
   protected stands(who: Character): void {
     this.cast.get(who)!.lies = false;
