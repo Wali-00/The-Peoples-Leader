@@ -75,14 +75,14 @@ const PUBLIC: Standing[] = [
   // a relative beside a bed of the ward
   { who: "apa1", height: 1.56, at: [-72.35, -16.9], turn: EAST, does: "stands", indoor: true, late: true },
   // the teacher in front of the school
-  { who: "master_moshai", height: 1.69, at: [11.2, -57.4], turn: 0.9, does: "stands", fine: true, called: true },
+  { who: "master_moshai", height: 1.69, at: [11.2, -57.4], turn: 0.9, does: "stands", fine: true, called: true, more: ["run", "crouch"] },
   // the temple; the mosque stays empty
   { who: "apa1", height: 1.56, at: [49.5, -53.2], turn: Math.PI + 0.35, does: "stands", indoor: true },
 ];
 
 const HAMLETS: Standing[] = [
   // Mitu and her mother in front of their house
-  { who: "mitu", height: 1.6, at: [-49.9, 23.9], turn: 0.1, does: "stands", late: true, more: ["crouch"] },
+  { who: "mitu", height: 1.6, at: [-49.9, 23.9], turn: 0.1, does: "stands", late: true, more: ["crouch", "run"] },
   { who: "apa1", height: 1.56, at: [-49.7, 25.2], turn: -2.95, does: "talks" },
   // the headman on his veranda, with a guest
   { who: "matbor", height: 1.7, at: [5.14, 32.65], turn: EAST, does: "sits", fine: true, more: ["walk"] },
@@ -104,7 +104,7 @@ const HAMLETS: Standing[] = [
   { who: "chele1", height: 1.36, at: [49.2, 25.7], turn: -1.8, does: "stands" },
   { who: "majhi", height: 1.66, at: [81.4, -48.6], turn: 1.2, does: "stands", fine: true, called: true },
   // he comes only when the story needs him
-  { who: "goon2", height: 1.74, at: [12.5, 34.5], turn: WEST, does: "stands", called: true, more: ["run"] },
+  { who: "goon2", height: 1.74, at: [12.5, 34.5], turn: WEST, does: "stands", called: true, more: ["run", "sneak", "death_forward", "death_backward"] },
 ];
 
 export const STANDING: Standing[] = [...BAZAAR, ...PUBLIC, ...HAMLETS];

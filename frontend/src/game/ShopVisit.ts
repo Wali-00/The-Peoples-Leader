@@ -46,8 +46,8 @@ export type DamStep = "dam" | "breach" | "fireside";
 export type FileStep = "clues" | "lock" | "eaten" | "threat";
 /** The scenes of the nineteenth mission. */
 export type MpStep = "rally" | "ride" | "won" | "hearth";
-/** The scenes of the last mission. */
-export type EndStep = "tracks" | "captive" | "freed" | "orphaned" | "ending";
+/** The film of the last mission. */
+export type EndStep = "ending";
 export type ChoiceStep = "funds" | "sako" | "mud" | "decide";
 /** Places where a mission goes on. */
 export type SceneName =

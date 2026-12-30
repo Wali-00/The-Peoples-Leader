@@ -4,6 +4,7 @@ import { freeMemory } from "../../engine/freeMemory";
 import { Halos } from "../bazaar/Halos";
 import { Kit, type Look, turned } from "../bazaar/Kit";
 import { Cloth, cotton } from "./Cloth";
+import { SpeechStage } from "./SpeechStage";
 import type { Switched } from "../bazaar/LampLight";
 import type { Point } from "../valopur/plan";
 
@@ -79,14 +80,21 @@ export class MeetingGround implements Obstacle {
   private readonly shine: THREE.Group;
   private readonly whole: THREE.Object3D;
   private readonly severed: THREE.Object3D;
+  /** Chairs, table and microphone: they stand on the field, or on the stage. */
+  private readonly front: THREE.Group;
+  private readonly stage: SpeechStage;
 
   constructor(surfaces: Record<Look, THREE.Material>, ground: (x: number, z: number) => number) {
     this.ground = ground;
     const kit = new Kit();
     for (const z of ROWS) for (const x of SIDES) this.bench(kit, x, z);
-    for (const [x, z] of CHAIRS) this.chair(kit, x, z);
-    this.table(kit);
-    this.microphone(kit);
+    const front = new Kit();
+    for (const [x, z] of CHAIRS) this.chair(front, x, z);
+    this.table(front);
+    this.microphone(front);
+    this.cable(kit);
+    this.front = front.build(surfaces);
+    this.stage = new SpeechStage(surfaces, ground(...MICROPHONE));
     for (const s of [-1, 1]) {
       const x = BANNER.x + s * (BANNER.wide / 2 + 0.12);
       kit.bar("shiny", this.up(x, BANNER.z, -0.3), this.up(x, BANNER.z, 3.25), 0.034, BAMBOO);
@@ -100,7 +108,7 @@ export class MeetingGround implements Obstacle {
     }
     this.horn(kit);
     const bulbs = this.strings(kit);
-    this.root.add(kit.build(surfaces), this.bulbs(bulbs));
+    this.root.add(kit.build(surfaces), this.front, this.stage.root, this.bulbs(bulbs));
     this.shine = this.halos.around(bulbs.map((at) => ({ at, color: BULB_LIGHT, size: 1.5 })));
     this.whole = this.wire(surfaces, false);
     this.severed = this.wire(surfaces, true);
@@ -167,11 +175,25 @@ export class MeetingGround implements Obstacle {
   /** The things stand on the field. */
   set here(on: boolean) {
     this.root.visible = on;
-    if (!on) this.light(0, 0);
+    if (!on) {
+      this.light(0, 0);
+      this.raised = false;
+    }
   }
 
   get here(): boolean {
     return this.root.visible;
+  }
+
+  /** Those who speak stand on a wooden stage. */
+  set raised(on: boolean) {
+    this.stage.root.visible = on;
+    this.front.position.y = on ? SpeechStage.high : 0;
+  }
+
+  /** So much higher than the field one stands here. */
+  over(x: number, z: number): number {
+    return this.stage.over(x, z);
   }
 
   /** How strongly the bulbs and the lanterns shine, 0..1. */
@@ -277,12 +299,16 @@ export class MeetingGround implements Obstacle {
     const [from, to]: Vec[] = [[x, y + 1.35, z + 0.01], [x, y + 1.43, z - 0.1]];
     kit.bar("paint", from, to, 0.016, black, 12);
     kit.add("metal", new THREE.SphereGeometry(0.029, 16, 12), { at: [x, y + 1.445, z - 0.118], color: "#74787c" });
-    // its cable runs along the ground to the pole with the loudspeaker
+    this.blocks.push({ x, z, wide: 0.1, deep: 0.1 });
+  }
+
+  /** From the microphone it runs along the ground to the pole with the loudspeaker. */
+  private cable(kit: Kit): void {
+    const [x, z] = MICROPHONE;
     const down: Vec[] = [[x, 0.01, z + 0.1], [x + 1.6, 0.012, z + 0.4], [x + 4, 0.012, z - 0.6], [2.2, 0.012, -66.3]].map(
       ([a, h, b]) => this.up(a, b, h),
     );
-    kit.tube("paint", down, 0.006, black, 5, 30);
-    this.blocks.push({ x, z, wide: 0.1, deep: 0.1 });
+    kit.tube("paint", down, 0.006, "#1b1b1d", 5, 30);
   }
 
   /** মাইক: the grey horn of a loudspeaker, on the pole beside the banner. */

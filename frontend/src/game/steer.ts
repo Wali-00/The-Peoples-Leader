@@ -35,11 +35,12 @@ export function walk(
   pace: number,
   dt: number,
   onPath = false,
+  how: "walk" | "sneak" = "walk",
 ): void {
   const quick = pace > body.going ? 3.5 : 6;
   body.going = THREE.MathUtils.damp(body.going, pace, quick, dt);
   if (body.going < 0.03 && pace === 0) body.going = 0;
-  body.stride(body.going, dt);
+  body.stride(body.going, dt, "idle", 0.3, how);
   if (!onPath) step(body, body.going * dt);
 }
 

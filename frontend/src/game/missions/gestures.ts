@@ -69,18 +69,6 @@ export function touchShoulder(who: Character, side: Side, other: Character, weig
   who.pose.curlFingers(side, 0.22, weight);
 }
 
-/** He kneels before somebody who sits, and lays his hand on the knee that is on this side. */
-export function touchKnee(who: Character, side: Side, other: Character, weight: number): void {
-  if (weight < 0.02) return;
-  const { ahead, right } = axes(who.root.rotation.y);
-  const out = right.clone().multiplyScalar(side === "Left" ? -1 : 1);
-  const wrist = other.pose.worldPosition(side === "Left" ? "RightLeg" : "LeftLeg").addScaledVector(ahead, -0.03);
-  wrist.y += 0.1;
-  who.pose.reach(side, wrist, out.clone().multiplyScalar(0.7).setY(-0.7).normalize(), weight);
-  who.pose.aimHand(side, { fingers: ahead.clone().setY(-0.2), palm: new THREE.Vector3(0, -1, 0) }, weight);
-  who.pose.curlFingers(side, 0.25, weight);
-}
-
 /** He stretches out his arm and points at a place far away. */
 export function pointAt(who: Character, side: Side, at: THREE.Vector3, weight: number): void {
   if (weight < 0.02) return;

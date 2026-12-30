@@ -38,7 +38,7 @@ export class Film {
   private shot: Shot | null = null;
   private shotTime = 0;
   private time = 0;
-  private speaker: { who: Character; line: Line; time: number } | null = null;
+  private speaker: { who: Character | null; line: Line; time: number } | null = null;
 
   constructor(game: Game, screen: Screen, actors: Character[]) {
     this.game = game;
@@ -57,8 +57,8 @@ export class Film {
     this.faces.get(who)!.feel(mood, 1);
   }
 
-  /** Somebody begins to speak; the story goes on meanwhile. */
-  speak(who: Character, line: Line): void {
+  /** Somebody begins to speak; the story goes on meanwhile. null = one hears only his voice, e.g. in a phone. */
+  speak(who: Character | null, line: Line): void {
     if (line.file) AudioManager.get().playVoice(line.file);
     this.speaker = { who, line, time: 0 };
     this.screen.set({ line: { name: line.name, text: line.text } });
@@ -70,7 +70,7 @@ export class Film {
   }
 
   /** Somebody speaks, and the others wait until he has finished. */
-  *say(who: Character, line: Line): Story {
+  *say(who: Character | null, line: Line): Story {
     this.speak(who, line);
     yield* wait(line.length + 0.15);
     this.silence();

@@ -1,43 +1,59 @@
 import * as THREE from "three";
 import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
+import type { HeroClothes } from "../../entities/HeroClothes";
+import { Blood } from "../../world/props/Blood";
+import type { CampFire } from "../../world/props/CampFire";
 import { DriftingGamcha } from "../../world/props/DriftingGamcha";
-import { Lantern } from "../../world/props/Lantern";
-import type { VideoCamera } from "../../world/props/VideoCamera";
+import { FaceMask } from "../../world/props/FaceMask";
+import { NightCar } from "../../world/props/NightCar";
+import type { Phone } from "../../world/props/Phone";
 import { TiedChair } from "../../world/props/TiedChair";
-import { TyreMarks } from "../../world/props/TyreMarks";
+import type { VideoCamera } from "../../world/props/VideoCamera";
+import { Knife, Pistol } from "../../world/props/Weapons";
 import { WrappedRifle } from "../../world/props/WrappedRifle";
 import type { ValopurWorld } from "../../world/valopur/ValopurWorld";
-import { Action } from "./FilmScene";
-import { WHEELS } from "./end";
-import { carryBefore } from "./gestures";
 
-/** So many people hold a lantern in the last night. */
-export const LANTERNS = 19;
+/** What other missions have made, and this one needs once more. */
+export interface Borrowed {
+  /** The camera of Mitu. */
+  camera: VideoCamera;
+  fire: CampFire;
+  phone: Phone;
+  /** Everything that Shanto can wear. */
+  clothes: HeroClothes;
+}
 
 /** Everything that mission প brings to the village. */
 export class EndThings {
-  readonly chair: TiedChair;
-  readonly marks: TyreMarks;
-  /** The camera of Mitu. */
   readonly camera: VideoCamera;
+  readonly fire: CampFire;
+  readonly phone: Phone;
+  readonly clothes: HeroClothes;
+  readonly car: NightCar;
+  readonly chair: TiedChair;
+  readonly blood: Blood;
+  readonly knife = new Knife();
+  readonly pistol = new Pistol();
+  /** Over the mouth of Mitu. */
+  readonly gag: FaceMask;
   /** Where the gamcha of Kalu floats; null = it is not there. */
   floats: THREE.Vector3 | null = null;
-  readonly raised = new Action();
   private readonly gamcha = new DriftingGamcha();
-  private readonly rifle: WrappedRifle;
-  private readonly lanterns: Lantern[];
-  private bearers: Character[] = [];
-  private time = 0;
+  private readonly rifle = new WrappedRifle();
 
-  constructor(game: Game, world: ValopurWorld, camera: VideoCamera) {
-    this.camera = camera;
+  static async bring(game: Game, world: ValopurWorld, mitu: Character, borrowed: Borrowed): Promise<EndThings> {
+    return new EndThings(game, world, mitu, borrowed, await NightCar.load((x, z) => world.ground(x, z)));
+  }
+
+  private constructor(game: Game, world: ValopurWorld, mitu: Character, borrowed: Borrowed, car: NightCar) {
+    ({ camera: this.camera, fire: this.fire, phone: this.phone, clothes: this.clothes } = borrowed);
+    this.car = car;
     this.chair = new TiedChair(world.surfaces);
-    this.marks = new TyreMarks(WHEELS, (x, z) => world.ground(x, z));
-    this.rifle = new WrappedRifle();
-    this.lanterns = Array.from({ length: LANTERNS }, () => new Lantern(world.surfaces));
-    const { chair, marks, gamcha, rifle, lanterns } = this;
-    for (const { root } of [chair, marks, gamcha, rifle, ...lanterns]) {
+    this.blood = new Blood((x, z) => world.ground(x, z));
+    this.gag = new FaceMask(mitu, "gag");
+    const { chair, blood, knife, pistol, gamcha, rifle } = this;
+    for (const { root } of [car, chair, blood, knife, pistol, gamcha, rifle]) {
       game.scene.add(root);
       world.air.follow(root);
     }
@@ -49,18 +65,9 @@ export class EndThings {
     this.rifle.holder = who;
   }
 
-  /** Everybody here has a lantern in his right hand. */
-  carried(by: Character[]): void {
-    this.bearers = by.slice(0, LANTERNS);
-    this.lanterns.forEach((lantern, i) => {
-      lantern.root.visible = lantern.burning = i < this.bearers.length;
-    });
-  }
-
   /** After everybody moved. */
   finish(dt: number): void {
-    const { gamcha, floats, rifle, lanterns } = this;
-    this.time += dt;
+    const { gamcha, floats, rifle, knife, pistol, blood } = this;
     gamcha.root.visible = floats !== null;
     if (floats) {
       // the river takes it along
@@ -68,26 +75,24 @@ export class EndThings {
       gamcha.float(dt, floats);
     }
     rifle.finish();
-    const up = this.raised.update(dt, 1.6);
-    this.bearers.forEach((who, i) => {
-      // nobody lifts it at the same moment, and not equally high
-      const own = 0.36 + ((i * 7) % 5) * 0.05;
-      const high = own + (1.02 - own) * THREE.MathUtils.smoothstep(up, ((i * 3) % 7) * 0.05, 0.7 + ((i * 3) % 7) * 0.04);
-      lanterns[i].hang(carryBefore(who, high), who.root.rotation.y);
-      lanterns[i].root.rotation.z = Math.sin(this.time * 1.9 + i) * 0.05;
-    });
+    knife.finish();
+    pistol.finish();
+    pistol.update(dt);
+    blood.finish(dt);
   }
 
   clear(): void {
     this.floats = null;
-    this.gamcha.root.visible = false;
+    this.gamcha.root.visible = this.car.root.visible = this.chair.root.visible = this.phone.root.visible = false;
+    this.knife.holder = this.pistol.holder = null;
     this.stands(null);
-    this.rifle.finish();
-    this.carried([]);
-    this.raised.stop();
+    this.gag.on = false;
+    this.fire.gather(null);
+    this.blood.clear();
+    this.finish(0);
   }
 
   dispose(): void {
-    for (const thing of [this.chair, this.marks, this.gamcha, this.rifle, ...this.lanterns]) thing.dispose();
+    for (const thing of [this.car, this.chair, this.blood, this.knife, this.pistol, this.gag, this.gamcha, this.rifle]) thing.dispose();
   }
 }
