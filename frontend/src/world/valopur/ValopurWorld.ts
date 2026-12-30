@@ -27,6 +27,7 @@ import { LitRoom } from "../rooms/LitRoom";
 import { RoomAir } from "../rooms/RoomAir";
 import { Salon } from "../salon/Salon";
 import { Building, BuildingKit, loadBuilding } from "./Building";
+import { BambooBridge } from "./BambooBridge";
 import { Boats } from "./Boats";
 import { Greenery } from "./Greenery";
 import { Petals } from "./Petals";
@@ -234,6 +235,7 @@ export class ValopurWorld implements Place {
   readonly water: Water;
   readonly buildings: Building[];
   readonly boats: Boats;
+  readonly bamboo: BambooBridge;
   readonly animals: Animals;
   /** Benches, chairs and beds. */
   readonly rests: RestPlace[];
@@ -456,6 +458,7 @@ export class ValopurWorld implements Place {
       bench(CLOTH_X - 1.98, 0.48, 1.22, 0, 0.9),
       bench(SHOES_X - 1.98, 0.48, 1.22, 0, 0.9),
     ];
+    this.bamboo = new BambooBridge(surfaces);
     const structures = createStructures(surfaces, this.floors, this.walls, lamps);
     lightHouses(buildings, surfaces, lamps);
     this.meeting = new MeetingGround(surfaces, (x, z) => this.ground(x, z));
@@ -482,7 +485,7 @@ export class ValopurWorld implements Place {
       this.walls,
     );
     this.laundry = new Laundry(surfaces, (x, z) => this.ground(x, z));
-    this.walls.push((world) => this.laundry.solidify(world));
+    this.walls.push((world) => this.laundry.solidify(world), (world) => world.addObstacle(this.bamboo));
     const post = createNamePost(surfaces, kit.material("art"), "rahim");
     post.position.set(...NAME_POST);
     post.rotation.y = -Math.PI / 2;
@@ -506,6 +509,7 @@ export class ValopurWorld implements Place {
       ...rows,
       ...buildings.map((b) => b.root),
       structures,
+      this.bamboo.root,
       yard,
       post,
       gate,

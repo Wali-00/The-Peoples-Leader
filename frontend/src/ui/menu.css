@@ -1172,6 +1172,80 @@ body.no-cursor button {
   text-decoration: line-through;
   cursor: default;
 }
+.lock-dial {
+  position: fixed;
+  right: 5vw;
+  top: 50%;
+  z-index: 7;
+  display: grid;
+  gap: 12px;
+  width: 292px;
+  padding: 18px 20px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(243, 212, 138, 0.5);
+  border-radius: 10px;
+  background: rgba(10, 9, 7, 0.82);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  text-align: center;
+  animation: fade-in 0.4s ease-out;
+}
+.lock-dial h2,
+.lock-dial p {
+  margin: 0;
+}
+.lock-dial h2 {
+  color: var(--gold);
+  font-size: 20px;
+}
+.lock-dial p {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.lock-dial > div {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.lock-dial span {
+  display: grid;
+  gap: 5px;
+  width: 64px;
+}
+.lock-dial b {
+  padding: 4px 0;
+  border-radius: 6px;
+  background: #e9dfc4;
+  box-shadow: inset 0 9px 10px -6px rgba(0, 0, 0, 0.55), inset 0 -9px 10px -6px rgba(0, 0, 0, 0.55);
+  color: #1b1712;
+  font-size: 40px;
+  line-height: 1.25;
+}
+.lock-dial button {
+  padding: 5px 0;
+  border: 1px solid rgba(232, 196, 106, 0.45);
+  border-radius: 6px;
+  background: rgba(40, 32, 18, 0.9);
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+.lock-dial button:hover,
+.lock-dial button:focus-visible {
+  border-color: var(--gold);
+  background: rgba(82, 62, 24, 0.95);
+}
+.lock-dial .lock-pull {
+  padding: 10px 0;
+  background: #7a5a1e;
+  font-weight: 700;
+}
+.lock-dial .lock-away {
+  border-color: transparent;
+  background: none;
+  font-size: 15px;
+}
 .deed-map {
   position: fixed;
   right: 22px;
@@ -1864,6 +1938,14 @@ body.no-cursor button {
 .budget footer {
   margin-top: 12px;
 }
+.budget.signs section > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.budget .buy:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .budget .strong {
   margin-left: 9px;
 }
@@ -1914,6 +1996,9 @@ body.no-cursor button {
 }
 .sneak.danger .load-bar:not(.notices) i {
   background: #5fae69;
+}
+.chase-meter.flood:not(.danger) .load-bar i {
+  background: #5b94bd;
 }
 .nail-meter {
   position: fixed;
@@ -1979,4 +2064,414 @@ body.no-cursor button {
 }
 .nail-meter .nails i.in {
   background: #cfd4d8;
+}
+
+/* ---------- Mission ড: the nomination paper ---------- */
+.day-clock:has(li:nth-child(3):last-child) {
+  width: 214px;
+}
+.form-paper {
+  position: fixed;
+  top: 50%;
+  right: 6vw;
+  z-index: 7;
+  width: min(400px, 44vw);
+  padding: 18px 26px 20px;
+  transform: translateY(-50%) rotate(-1deg);
+  background: linear-gradient(160deg, #f7efd9, #eadfc0);
+  color: #33291a;
+  font-family: "Hind Siliguri", sans-serif;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  animation: form-in 0.35s ease-out;
+}
+@keyframes form-in {
+  from {
+    opacity: 0;
+    transform: translateY(-44%) rotate(1deg);
+  }
+}
+.form-paper header {
+  padding-bottom: 8px;
+  border-bottom: 2px solid #33291a;
+  text-align: center;
+}
+.form-paper h2 {
+  margin: 0;
+  font-size: 27px;
+  line-height: 1.3;
+}
+.form-paper small {
+  font-size: 15px;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: 82px 1fr 74px;
+  align-items: center;
+  height: 50px;
+  border-bottom: 1px dashed rgba(51, 41, 26, 0.45);
+  font-size: 18px;
+}
+.form-row span {
+  font-size: 15px;
+  opacity: 0.75;
+}
+.form-row i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+}
+.form-row em {
+  color: #22347a;
+  font-size: 21px;
+  rotate: -6deg;
+}
+.form-row strong {
+  padding: 0 8px;
+  border: 2px solid #9c2b22;
+  border-radius: 4px;
+  color: #9c2b22;
+  font-size: 15px;
+  rotate: -8deg;
+}
+.thumb-mark {
+  height: 46px;
+  fill: none;
+  stroke: #2d3a8c;
+  stroke-width: 1.5;
+}
+/* what has just come onto the paper is stamped there */
+.form-row i > * {
+  animation: stamp 0.3s 0.45s ease-in backwards;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+.form-paper footer p {
+  margin: 10px 0 6px;
+  text-align: center;
+  font-size: 17px;
+}
+.form-paper footer div {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.form-paper button {
+  display: grid;
+  justify-items: center;
+  width: 104px;
+  padding: 8px 0 5px;
+  border: 2px solid #33291a;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: 600 18px "Hind Siliguri", sans-serif;
+}
+.form-paper button:enabled:hover {
+  background: #f3d48a;
+}
+.symbol-icon {
+  height: 58px;
+  fill: #33291a;
+  stroke: none;
+}
+.symbol-icon .bare {
+  fill: #f3e8cc;
+  stroke: #33291a;
+  stroke-width: 2.5;
+}
+.symbol-icon .line {
+  fill: none;
+  stroke: #f3e8cc;
+  stroke-width: 2.4;
+}
+.symbol-icon .stick {
+  fill: none;
+  stroke: #33291a;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+/* ---------- Mission ঢ: the campaign van ---------- */
+.chase-meter.tour .load-bar i {
+  transition: width 0.8s ease-out;
+}
+
+/* ---------- Mission ণ: the election ---------- */
+.ballot-paper {
+  right: 50%;
+  width: min(430px, 60vw);
+  translate: 50% 0;
+}
+.ballot-paper > p {
+  margin: 10px 0;
+  text-align: center;
+  font-size: 17px;
+}
+.ballot-paper button {
+  grid-template-columns: 1fr 70px 78px;
+  align-items: center;
+  width: 100%;
+  height: 78px;
+  margin-top: -2px;
+  padding: 0;
+  border-radius: 0;
+  font-size: 23px;
+}
+.ballot-paper button > * {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.ballot-paper button > b {
+  justify-self: start;
+  padding-left: 18px;
+}
+.ballot-paper button > span {
+  width: 100%;
+  border-left: 2px solid #33291a;
+}
+.ballot-paper .symbol-icon {
+  height: 54px;
+}
+.ballot-stamp {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 4px double #37358c;
+  border-radius: 50%;
+  color: #37358c;
+  font: 700 30px/1 sans-serif;
+  rotate: -12deg;
+  animation: stamp 0.18s ease-in backwards;
+}
+.ballot-paper .ballot-fold {
+  display: block;
+  height: 46px;
+  margin-top: 14px;
+  border-radius: 6px;
+  background: #14563c;
+  color: #fff;
+  font-size: 19px;
+}
+.ballot-paper .ballot-fold:enabled:hover {
+  background: #1b7350;
+}
+.ballot-paper .ballot-fold:disabled {
+  opacity: 0.35;
+}
+.voter-card {
+  width: min(330px, 34vw);
+  top: 40%;
+}
+.voter-card img {
+  display: block;
+  width: 150px;
+  height: 180px;
+  margin: 12px auto 6px;
+  border: 5px solid #fff;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.voter-card dl {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 19px;
+}
+.voter-card dt {
+  opacity: 0.7;
+}
+.voter-card dd {
+  margin: 0;
+  font-weight: 600;
+}
+.voter-card strong {
+  color: #9c2b22;
+}
+/* a hint during a film lies below the black bar */
+.tutorial.in-film {
+  top: 12.5vh;
+}
+.tally {
+  position: fixed;
+  top: 13vh;
+  right: 5vw;
+  z-index: 7;
+  width: min(460px, 46vw);
+  padding: 14px 22px 18px;
+  border-radius: 10px;
+  background: rgba(16, 20, 16, 0.8);
+  color: #fff;
+  font-family: "Hind Siliguri", sans-serif;
+}
+.tally h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.tally > div {
+  display: grid;
+  grid-template-columns: 38px 118px 1fr 52px;
+  white-space: nowrap;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  font-size: 19px;
+}
+.tally .symbol-icon {
+  height: 38px;
+  padding: 3px;
+  border-radius: 5px;
+  background: #f3e8cc;
+}
+.tally span {
+  text-align: right;
+}
+
+/* ---------- Mission ত: the bridge that sways, and what is built first ---------- */
+.nail-meter.balance .nail-bar {
+  background: linear-gradient(90deg, #a8321f, #c9772c 18%, #4fae5c 38%, #4fae5c 62%, #c9772c 82%, #a8321f);
+}
+.works {
+  position: fixed;
+  left: 50%;
+  bottom: 5vh;
+  z-index: 7;
+  width: min(860px, 92vw);
+  padding: 14px 20px 18px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(232, 196, 106, 0.4);
+  border-radius: 10px;
+  background: rgba(10, 9, 7, 0.86);
+  color: #f3e6c8;
+  font-family: "Hind Siliguri", sans-serif;
+  animation: fade-in 0.4s;
+}
+.works h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 24px;
+}
+.works p {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.works > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.works button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 14px 12px;
+  border: 1px solid rgba(232, 196, 106, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.works button:hover,
+.works button:focus-visible {
+  border-color: var(--gold);
+  background: rgba(150, 108, 30, 0.42);
+}
+.works button b {
+  font-size: 20px;
+}
+.works button span {
+  color: var(--gold);
+  font-size: 18px;
+}
+.works button small {
+  font-size: 16px;
+}
+.works .helps::before {
+  content: "✔ ";
+  color: #7bd08a;
+}
+.works .waits::before {
+  content: "✖ ";
+  color: #ff8a76;
+}
+.works em {
+  margin-top: 4px;
+  color: #ffd98a;
+  font-size: 15.5px;
+  font-style: normal;
+}
+
+/* ---------- The end of the story ---------- */
+.ending {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #f3e6c4;
+  text-align: center;
+}
+.ending-page {
+  max-width: min(860px, 84vw);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 clamp(22px, 2.3vw, 36px) / 1.7 "Hind Siliguri", sans-serif;
+  cursor: pointer;
+  animation: ending-page 6s both;
+}
+.ending-page.first {
+  font-size: clamp(34px, 4.4vw, 68px);
+  font-weight: 700;
+}
+.ending-page.stays {
+  cursor: default;
+  animation: fadein 1.6s both;
+}
+.ending-page h1 {
+  margin: 0;
+  color: var(--gold-soft);
+  font-size: clamp(40px, 5.4vw, 84px);
+  line-height: 1.3;
+}
+.ending-page h2 {
+  margin: 0 0 28px;
+  font-size: clamp(15px, 1.4vw, 22px);
+  font-weight: 500;
+  letter-spacing: 0.3em;
+}
+.ending-page p {
+  margin: 14px 0 22px;
+  font-size: clamp(18px, 1.6vw, 26px);
+}
+.ending-page .ending-team {
+  margin-bottom: 0;
+  font-size: clamp(22px, 2vw, 32px);
+}
+.ending-page small {
+  color: #b7a98a;
+  font-size: clamp(13px, 1vw, 17px);
+}
+@keyframes ending-page {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  16%,
+  84% {
+    opacity: 1;
+  }
+}
+.ending .menu-btn {
+  margin: 0 auto;
 }

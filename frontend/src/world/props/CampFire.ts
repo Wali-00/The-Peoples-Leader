@@ -139,12 +139,16 @@ export class CampFire implements Obstacle {
   private readonly glow: THREE.MeshStandardMaterial;
   /** Bricks, wood, bottles and trunks: everything but the flames and their light. */
   private readonly camp = new THREE.Group();
+  /** Those who sat here in mission ঘ have drunk something; friends do not. */
+  private bottles: THREE.Object3D | null = null;
   private readonly fire = new THREE.Group();
   private readonly smoke: Rising;
   private readonly embers: Rising;
   private readonly random = seededRandom(41);
   private time = 0;
   private burns = false;
+  /** Where it was in mission ঘ. */
+  private home: THREE.Vector3 | null = null;
 
   constructor(surfaces: Record<Look, THREE.Material>, bark: TreeBark) {
     this.camp.add(this.hearth(surfaces), ...trunks(bark));
@@ -189,7 +193,15 @@ export class CampFire implements Obstacle {
     }
     // a film may have borrowed the light
     this.light.color.set(LIGHT.color);
-    this.light.position.y = LIGHT.high;
+    this.light.position.set(0, LIGHT.high, 0);
+  }
+
+  /** Friends sit at it somewhere else for one evening, without bottles; null = it is over. */
+  gather(at: THREE.Vector3 | null): void {
+    this.home ??= this.root.position.clone();
+    this.root.position.copy(at ?? this.home);
+    this.bottles!.visible = at === null;
+    this.here = this.burning = at !== null;
   }
 
   get burning(): boolean {
@@ -216,12 +228,13 @@ export class CampFire implements Obstacle {
       kit.bar("wood", [x * out, 0.03, z * out], middle, 0.026 + random() * 0.012, "#0c0705", 7);
       kit.bar("wood", middle, [-x * 0.05, high + 0.04, -z * 0.05], 0.022, "#2a1a10", 7);
     }
+    const drunk = new Kit();
     // a bottle that stands, one that lies, and two clay cups
     const glass = "#2c5a3a";
-    kit.bar("shiny", [-0.95, 0, 0.98], [-0.95, 0.17, 0.98], 0.034, glass, 10);
-    kit.bar("shiny", [-0.95, 0.17, 0.98], [-0.95, 0.25, 0.98], 0.014, glass, 8);
-    kit.bar("shiny", [0.42, 0.034, -1.02], [0.58, 0.034, -1.08], 0.034, glass, 10);
-    kit.bar("shiny", [0.58, 0.03, -1.08], [0.655, 0.026, -1.108], 0.014, glass, 8);
+    drunk.bar("shiny", [-0.95, 0, 0.98], [-0.95, 0.17, 0.98], 0.034, glass, 10);
+    drunk.bar("shiny", [-0.95, 0.17, 0.98], [-0.95, 0.25, 0.98], 0.014, glass, 8);
+    drunk.bar("shiny", [0.42, 0.034, -1.02], [0.58, 0.034, -1.08], 0.034, glass, 10);
+    drunk.bar("shiny", [0.58, 0.03, -1.08], [0.655, 0.026, -1.108], 0.014, glass, 8);
     for (const [x, z] of [
       [-0.78, -0.35],
       [0.62, 0.93],
@@ -231,7 +244,8 @@ export class CampFire implements Obstacle {
     hearth.traverse((o) => {
       o.castShadow = true;
     });
-    hearth.add(ash());
+    this.bottles = drunk.build(surfaces);
+    hearth.add(ash(), this.bottles);
     return hearth;
   }
 

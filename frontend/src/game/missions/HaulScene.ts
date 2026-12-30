@@ -156,7 +156,7 @@ export class HaulScene extends ShopVisit {
     game.cameraBehindHero();
     game.cameraRig.pitch = 0.3;
     this.looksAt = van.root.position.clone();
-    this.drives = true;
+    this.drives = this.drivesBy = true;
     this.goal.visible = true;
     useGuide.getState().lead({ name: GOAL_NAME, icon: this.letter, at: GOAL });
     if (this.helped) this.note = { text: "কালু পেছন থেকে টিন ধরে আছে, টিন কম নড়বে", left: 5 };
@@ -221,7 +221,7 @@ export class HaulScene extends ShopVisit {
   /** Behind the black picture he gets off. */
   private getsOff(): void {
     const { hero, van, folk, helper } = this;
-    this.drives = false;
+    this.drives = this.drivesBy = false;
     this.looksAt = null;
     this.goal.visible = false;
     AudioManager.get().playNearby("van.mp3", 0);

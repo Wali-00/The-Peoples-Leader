@@ -200,6 +200,11 @@ export class Player extends Fighter {
     this.setAnimationSpeed(1);
   }
 
+  /** The ground under him moves: he leans to his left, in radians. */
+  balance(left: number): void {
+    this.lean(0, left);
+  }
+
   /**
    * Behind a black picture, before a film: whatever he was doing is over, a jump, a kick or
    * a fall, and he stands on the ground.

@@ -65,6 +65,8 @@ const FITTING: Record<Mood, Name[]> = {
   sad: ["heart", "low"],
   angry: ["finger", "explain", "no"],
   doubtful: ["shrug", "no", "low"],
+  fading: ["low"],
+  asleep: ["low"],
   scornful: ["aside", "no", "low"],
 };
 

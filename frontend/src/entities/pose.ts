@@ -315,6 +315,18 @@ export class Pose {
     for (const name of names) rotateWorld(this.bone(name), part);
   }
 
+  /** Somebody who lies turns only his head to a point; most = radians. */
+  lookLying(target: THREE.Vector3, weight: number, most = 0.95): void {
+    if (weight <= 0) return;
+    const head = this.bone("Head");
+    const want = v[5].subVectors(target, head.getWorldPosition(v[4])).normalize();
+    const front = v[6].set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q[1]));
+    const turn = new THREE.Quaternion().setFromUnitVectors(front, want);
+    const share = weight * Math.min(1, most / Math.max(0.01, front.angleTo(want)));
+    rotateWorld(this.bone("Neck"), new THREE.Quaternion().slerp(turn, share * 0.4));
+    rotateWorld(head, new THREE.Quaternion().slerp(turn, share * 0.6));
+  }
+
   /** Turns neck and head towards a point, never further than a real neck can. */
   lookAt(target: THREE.Vector3, bodyYaw: number, weight: number): void {
     if (weight <= 0) return;

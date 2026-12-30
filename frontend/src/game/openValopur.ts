@@ -30,11 +30,21 @@ import { LandMission } from "./missions/LandMission";
 import { MeetingMission } from "./missions/MeetingMission";
 import { NightMission } from "./missions/NightMission";
 import { PapersMission } from "./missions/PapersMission";
+import { PeaceMission } from "./missions/PeaceMission";
+import { PollMission } from "./missions/PollMission";
 import { PosterMission } from "./missions/PosterMission";
 import { ReliefMission } from "./missions/ReliefMission";
 import { RoofMission } from "./missions/RoofMission";
+import { SirMission } from "./missions/SirMission";
 import { StormMission } from "./missions/StormMission";
 import { TraitorMission } from "./missions/TraitorMission";
+import { BribeMission } from "./missions/BribeMission";
+import { DamMission } from "./missions/DamMission";
+import { BigVoteMission } from "./missions/BigVoteMission";
+import { LeaderMission } from "./missions/LeaderMission";
+import { FileMission } from "./missions/FileMission";
+import { ChoiceMission } from "./missions/ChoiceMission";
+import { VoteMission } from "./missions/VoteMission";
 import { POSTER_SITES } from "./missions/posterSites";
 
 /**
@@ -72,7 +82,7 @@ export async function openValopur(
     game.addCharacter(barber.body),
     game.addCharacter(hasem.body),
     game.addCharacter(joynal.body),
-    game.addPlayer(hero, ["sit", "swim", "tread", "pickup", "crouch"]),
+    game.addPlayer(hero, ["sit", "swim", "tread", "pickup", "crouch", "death_backward"]),
   ]);
   world.animals.people = folk.people;
   const bike = new Bicycle(world.surfaces);
@@ -113,6 +123,15 @@ export async function openValopur(
   const roofThings = RoofMission.prepare(game, world, bazaarThings.money, posters);
   const posterThings = await PosterMission.prepare(game, world, posters);
   const traitorThings = TraitorMission.prepare(game, world);
+  const peaceThings = PeaceMission.prepare(game, world);
+  const pen = SirMission.prepare(game, world);
+  const pollThings = PollMission.prepare(game, world);
+  const voteThings = await VoteMission.prepare(game, world);
+  const choiceThings = await ChoiceMission.prepare(game, world);
+  const bribeThings = await BribeMission.prepare(game, world);
+  const riverDam = DamMission.prepare(game, world);
+  const fileThings = FileMission.prepare(game, world, reliefThings.van);
+  const endThings = LeaderMission.prepare(game, world, nightThings.camera);
   // everybody can also be lit by the lamps of the night
   world.lightBy(game.scene);
   await game.warmUp(progress);
@@ -143,7 +162,7 @@ export async function openValopur(
     },
   };
   const cycling = new Cycling(game, hero, bike, land, folk, screen);
-  folk.parked = [cycling.middle, reliefThings.van.root.position, roofThings.van.root.position];
+  folk.parked = [cycling.middle, reliefThings.van.root.position, roofThings.van.root.position, pollThings.van.root.position];
   const sound = new VillageSound(world.animals, (x, z) => world.indoors(x, z), () => world.tempest.on);
   const family = new Family(folk);
   const shops = {
@@ -169,11 +188,39 @@ export async function openValopur(
     game, hero, folk, family, world, posterThings, nightThings.camera, screen, rest, cycling,
   );
   const traitor = new TraitorMission(game, hero, folk, family, world, traitorThings, screen, cycling);
+  const peace = new PeaceMission(game, hero, folk, family, world, peaceThings, screen, rest, cycling);
+  const sir = new SirMission(game, hero, folk, world, pen, bazaarThings.money, screen, cycling);
+  const poll = new PollMission(game, hero, folk, world, pollThings, screen, cycling, land);
+  const vote = new VoteMission(game, hero, folk, family, world, voteThings, screen, rest, cycling);
+  const choice = new ChoiceMission(game, hero, folk, world, choiceThings, reliefThings.van, screen, cycling);
+  const bribe = new BribeMission(
+    game, hero, folk, family, world, bribeThings, choiceThings.site, reliefThings.van, nightThings.camera, screen, cycling,
+  );
+  const dam = new DamMission(game, hero, folk, family, world, riverDam, nightThings.fire, screen, rest, cycling);
+  const file = new FileMission(
+    game, hero, folk, family, world, fileThings, reliefThings.van, screen, rest, cycling,
+  );
+  const bigVote = new BigVoteMission(
+    game, hero, folk, family, world,
+    { ...voteThings, phone: traitorThings.phone, camera: nightThings.camera, fire: nightThings.fire, van: reliefThings.van },
+    screen, cycling, land,
+  );
+  const leader = new LeaderMission(
+    game, hero, folk, family, world, endThings,
+    {
+      camera: nightThings.camera,
+      fire: nightThings.fire,
+      van: reliefThings.van,
+      light: { key: stormThings.key, tempest: world.tempest, lantern: stormThings.lantern },
+    },
+    screen, rest, cycling,
+  );
   night.morning = () => bazaar.load();
   meeting.morning = () => relief.load();
-  await Promise.all([night.load(), bazaar.resume(), relief.resume(), roof.resume(), poster.resume(), traitor.resume()]);
+  const later = [bazaar, relief, roof, poster, traitor, peace, sir, poll, vote, choice, bribe, dam, file, bigVote, leader];
+  await Promise.all([night.load(), ...later.map((mission) => mission.resume())]);
   const awake = await storm.resume();
-  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof, poster, traitor];
+  const missions = [papers, fresh, field, night, bazaar, meeting, relief, storm, roof, poster, traitor, peace, sir, poll, vote, choice, bribe, dam, file, bigVote, leader];
   const life = new VillageLife(hero, folk, screen, rest, cycling, sound, missions, shops);
   const [x, z] = SHANTO_BED;
   const bed = world.rests.find(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.6);

@@ -14,6 +14,7 @@ import type { TeaVisit } from "./TeaVisit";
 import type { VillageSound } from "./VillageSound";
 import { useMissions } from "./missionStore";
 import type { MissionPlay } from "./missions/MissionPlay";
+import type { ElectionSymbol } from "./missions/nomination";
 import type { Purchase } from "./missions/roofWork";
 import type { Trap } from "./missions/trap";
 import type { Director } from "./story";
@@ -47,7 +48,9 @@ export class VillageScreen implements Screen {
     line: null,
     map: null,
     answers: null,
+    ask: null,
     clock: null,
+    hours: null,
     failed: null,
     gap: null,
     watched: false,
@@ -58,7 +61,20 @@ export class VillageScreen implements Screen {
     load: null,
     nailing: null,
     trap: null,
+    signs: null,
+    march: null,
+    form: null,
     sneak: null,
+    tour: null,
+    ballot: null,
+    voter: null,
+    tally: null,
+    balance: null,
+    offers: null,
+    dam: null,
+    lock: null,
+    ending: false,
+    riders: null,
   };
   private readonly show: (view: VisitView) => void;
 
@@ -145,6 +161,16 @@ export class VillageLife implements Director {
     this.now?.lay?.(trap);
   }
 
+  /** What stands on the placards. */
+  paint(signs: number[]): void {
+    this.now?.paint?.(signs);
+  }
+
+  /** His symbol for the election. */
+  elect(symbol: ElectionSymbol): void {
+    this.now?.elect?.(symbol);
+  }
+
   /** The mouse is over the picture in a scene where he takes things. */
   point(x: number, y: number): boolean {
     return this.now?.point?.(x, y) ?? false;
@@ -178,7 +204,7 @@ export class VillageLife implements Director {
     const at = this.hero.root.position;
     const { rest, cycling } = this;
     this.sound.update(dt, at);
-    this.folk.update(dt, this.now || rest.busy ? FAR_AWAY : at);
+    this.folk.update(dt, (this.now && !this.now.drivesBy) || rest.busy ? FAR_AWAY : at);
     for (const mission of this.missions) mission.close();
     for (const mission of this.missions) mission.update();
     // in a film or a fight the shops do not call him
@@ -214,7 +240,7 @@ export class VillageLife implements Director {
     const mission = this.missions.map((m) => m.hint).find((h) => h !== null);
     if (cycling.busy)
       return this.screen.set({ hint: mission ?? cycling.hint() ?? placeAt(at) });
-    const near = this.visits.map((v) => v.hint(at)).find((h) => h !== null);
+    const near = this.fight ? null : this.visits.map((v) => v.hint(at)).find((h) => h !== null);
     this.screen.set({ hint: mission ?? near ?? cycling.hint() ?? rest.hint() ?? placeAt(at) });
   }
 

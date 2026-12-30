@@ -38,7 +38,7 @@ const BAZAAR: Standing[] = [
   { who: "majhi", height: 1.66, at: [3.2, 16.95], turn: NORTH, does: "talks", late: true },
   { who: "imam_chacha", height: 1.7, at: [2.6, 13.4], turn: SOUTH, does: "talks", late: true },
   { who: "rakib", height: 1.72, at: [8.3, -0.55], turn: SOUTH, does: "talks" },
-  { who: "apa1", height: 1.56, at: [8.9, 2.65], turn: NORTH, does: "talks" },
+  { who: "apa1", height: 1.56, at: [8.9, 2.85], turn: NORTH, does: "talks" },
   { who: "neta", height: 1.72, at: [-14.5, 4.5], turn: 1.5, does: "talks", late: true },
   { who: "matbor", height: 1.7, at: [-13.4, 4.45], turn: -1.5, does: "stands", late: true },
   // the tea stall: its owner behind the counter, guests on the bench
@@ -182,7 +182,7 @@ export const STROLLS: Stroll[] = [
     who: "apa1",
     height: 1.56,
     pace: 1.05,
-    path: [[15.4, 43.8], [4, 46], [-10, 50.5], [-28, 53], [-54, 49.4]],
+    path: [[15.4, 43.8], [4, 46], [-5, 48], [-12, 50.1], [-22, 50.1], [-29, 52.6], [-54, 49.4]],
     beside: 0.3,
     from: 0.4,
   },

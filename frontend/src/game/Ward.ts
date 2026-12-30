@@ -5,16 +5,28 @@ import { Character } from "../entities/Character";
 import { Kit } from "../world/bazaar/Kit";
 import type { ValopurWorld } from "../world/valopur/ValopurWorld";
 
-interface Patient {
-  who: Extra;
-  height: number;
+/** A bed in which somebody lies. */
+export interface Bed {
   /** Middle of the bed. */
-  at: [x: number, z: number];
+  at: readonly [x: number, z: number];
   /** 0 = the head is in the north, Math.PI = in the south. */
   turn: number;
   blanket: string;
   /** He gets saline through a tube. */
   drip?: boolean;
+}
+
+/** What lies on a bed, and for how many pictures he has been seen in it. */
+interface Blanket {
+  bed: THREE.Group;
+  cloth: THREE.Mesh;
+  seed: number;
+  fits: number;
+}
+
+interface Patient extends Bed {
+  who: Extra;
+  height: number;
 }
 
 const PATIENTS: Patient[] = [
@@ -27,6 +39,12 @@ const PATIENTS: Patient[] = [
 const MATTRESS = 0.58;
 const BACK = 0.115;
 
+/** The moment of the animation in which they lie, and how far they breathe to both sides of it, in seconds. */
+const BREATH = { at: 1, far: 0.22, quick: 1.3 };
+
+/** After so many pictures his body lies as it will stay; then the blanket is laid over it once more. */
+const FITS = 4;
+
 /** The blanket: half its width, its length, and how many points it has. */
 const CLOTH = { half: 0.62, long: 1.38, across: 44, along: 64 };
 /** The blanket ends here, just before the rail at the feet, measured from the middle of the bed. */
@@ -37,6 +55,9 @@ const EDGE = 0.45;
 /** The sick people in the beds of the health centre. */
 export class Ward {
   readonly bodies: Character[] = [];
+  /** What lies on the bed of each. */
+  private readonly beds = new Map<Character, Blanket>();
+  private time = 0;
   private readonly things = new THREE.Group();
 
   static async open(game: Game, world: ValopurWorld): Promise<Ward> {
@@ -46,47 +67,72 @@ export class Ward {
     return ward;
   }
 
-  private async lay(
-    game: Game,
-    world: ValopurWorld,
-    { who, height, at, turn, blanket, drip }: Patient,
-    i: number,
-  ): Promise<void> {
-    const [x, z] = at;
-    const top = world.ground(x, z, 0.5) + MATTRESS;
-    const bed = new THREE.Group();
-    bed.position.set(x, top, z);
-    bed.rotation.y = turn;
-    bed.updateMatrixWorld(true);
-
-    const body = new Character({ model: `extras/${who}`, height });
+  private async lay(game: Game, world: ValopurWorld, patient: Patient, i: number): Promise<void> {
+    const body = new Character({ model: `extras/${patient.who}`, height: patient.height });
     await game.addCharacter(body);
-    body.lying = true;
-    body.play("idle", 0);
-    // asleep: the chest goes up and down, nothing else
-    body.setAnimationSpeed(0.1);
-    body.setAnimationTime(1);
-    body.root.rotation.order = "YXZ";
-    body.root.rotation.set(-Math.PI / 2, turn, 0);
-    bed.localToWorld(body.root.position.set(0, BACK, 0.74));
-    body.update(0);
     this.bodies.push(body);
-
-    const cloth = new THREE.Mesh(
-      cover(body, bed, i),
-      new THREE.MeshStandardMaterial({
-        color: blanket,
-        roughness: 0.95,
-        side: THREE.DoubleSide,
-      }),
-    );
-    cloth.castShadow = cloth.receiveShadow = true;
-    bed.add(cloth);
-    if (drip) bed.add(saline(world));
-    this.things.add(bed);
-    world.air.follow(bed);
+    this.things.add(this.tuckIn(world, body, patient, i));
     world.air.follow(body.root);
   }
+
+  /** Somebody lies asleep in this bed. Gives back his blanket and his saline, for the scene. */
+  tuckIn(world: ValopurWorld, body: Character, bed: Bed, seed: number): THREE.Group {
+    const blanket = makeBed(world, body, bed, seed);
+    this.beds.set(body, blanket);
+    return blanket.bed;
+  }
+
+  /** Every frame: their chests go up and down, and nothing else moves under the blankets. */
+  update(dt: number): void {
+    this.time += dt;
+    for (const [body, blanket] of this.beds) {
+      const { bed, cloth, seed } = blanket;
+      body.setAnimationTime(BREATH.at + BREATH.far * Math.sin(this.time * BREATH.quick + seed));
+      if (blanket.fits > FITS || body.resting || !bed.visible) continue;
+      // only now somebody sees him, and his arms lie where they really lie
+      if (blanket.fits++ < FITS) continue;
+      cloth.geometry.dispose();
+      cloth.geometry = cover(body, bed, seed);
+    }
+  }
+
+  /** Who lies nearest to this point. */
+  at(x: number, z: number): Character {
+    const away = ({ root: { position: p } }: Character) => Math.hypot(p.x - x, p.z - z);
+    return this.bodies.reduce((a, b) => (away(b) < away(a) ? b : a));
+  }
+
+  /** His blanket is on the bed, or somebody else needs it. */
+  cover(body: Character, on: boolean): void {
+    this.beds.get(body)!.bed.visible = on;
+  }
+}
+
+/** Lays somebody on the mattress, with a blanket over him. */
+function makeBed(world: ValopurWorld, body: Character, { at: [x, z], turn, blanket, drip }: Bed, seed: number): Blanket {
+  const bed = new THREE.Group();
+  bed.position.set(x, world.ground(x, z, 0.5) + MATTRESS, z);
+  bed.rotation.y = turn;
+  bed.updateMatrixWorld(true);
+
+  body.lying = true;
+  body.play("idle", 0);
+  body.setAnimationSpeed(0);
+  body.setAnimationTime(BREATH.at);
+  body.root.rotation.order = "YXZ";
+  body.root.rotation.set(-Math.PI / 2, turn, 0);
+  bed.localToWorld(body.root.position.set(0, BACK, 0.74));
+  body.update(0);
+
+  const cloth = new THREE.Mesh(
+    cover(body, bed, seed),
+    new THREE.MeshStandardMaterial({ color: blanket, roughness: 0.95, side: THREE.DoubleSide }),
+  );
+  cloth.castShadow = cloth.receiveShadow = true;
+  bed.add(cloth);
+  if (drip) bed.add(saline(world));
+  world.air.follow(bed);
+  return { bed, cloth, seed, fits: 0 };
 }
 
 /**

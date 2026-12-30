@@ -98,6 +98,17 @@ export const OWN_FACES: Partial<Record<CharacterId, OwnFace>> = {
     without: ["Beard"],
     skin: { tint: "#ffe8d6" },
   },
+  // he builds with bad bricks
+  contractor: {
+    base: "sohel",
+    jaw: 0.22,
+    cheeks: 0.28,
+    nose: 0.9,
+    brow: 0.5,
+    chin: 0.01,
+    without: ["Beard"],
+    skin: { of: "goon5", tint: "#e6c6b0" },
+  },
   // those who have to do with the rice of the relief
   secretary: {
     base: "joynal",

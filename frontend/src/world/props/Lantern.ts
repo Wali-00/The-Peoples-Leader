@@ -11,8 +11,8 @@ export const LANTERN_HIGH = 0.39;
 /** হারিকেন, a storm lantern. The origin is the top of its wire handle: there a hand holds it. */
 export class Lantern {
   readonly root = new THREE.Group();
-  private readonly glass: THREE.MeshStandardMaterial;
-  private readonly flame: THREE.MeshStandardMaterial;
+  private readonly glass: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly flame: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly halo: THREE.Points;
   private readonly halos = new Halos();
 
@@ -30,7 +30,7 @@ export class Lantern {
     for (const y of [0.115, 0.17]) kit.add("metal", new THREE.TorusGeometry(0.058, 0.0016, 5, 28), { at: [0, y, 0], turn: [Math.PI / 2, 0, 0], color: "#8a8f92" });
     this.root.add(kit.build(surfaces));
 
-    this.glass = new THREE.MeshStandardMaterial({
+    const glass = new THREE.MeshStandardMaterial({
       color: "#dfe8e6",
       transparent: true,
       opacity: 0.22,
@@ -40,12 +40,12 @@ export class Lantern {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const globe = new THREE.Mesh(
+    const globe = (this.glass = new THREE.Mesh(
       turned([[0.03, 0.078], [0.052, 0.11], [0.056, 0.14], [0.05, 0.172], [0.036, 0.208]], 20, 16),
-      this.glass,
-    );
-    this.flame = new THREE.MeshStandardMaterial({ color: "#2a1a10", emissive: FLAME, emissiveIntensity: 0 });
-    const wick = new THREE.Mesh(turned([[0, 0.08], [0.009, 0.09], [0.012, 0.102], [0.006, 0.125], [0, 0.145]], 10, 10), this.flame);
+      glass,
+    ));
+    const flame = new THREE.MeshStandardMaterial({ color: "#2a1a10", emissive: FLAME, emissiveIntensity: 0 });
+    const wick = (this.flame = new THREE.Mesh(turned([[0, 0.08], [0.009, 0.09], [0.012, 0.102], [0.006, 0.125], [0, 0.145]], 10, 10), flame));
     for (const mesh of [globe, wick]) mesh.position.y = -LANTERN_HIGH;
     const point = new THREE.BufferGeometry();
     point.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.12 - LANTERN_HIGH, 0], 3));
@@ -65,8 +65,9 @@ export class Lantern {
 
   set burning(on: boolean) {
     this.halo.visible = on;
-    this.flame.emissiveIntensity = on ? 5 : 0;
-    this.glass.emissiveIntensity = on ? 0.9 : 0;
+    // the air of the village gives them materials of their own: always ask the mesh
+    this.flame.material.emissiveIntensity = on ? 5 : 0;
+    this.glass.material.emissiveIntensity = on ? 0.9 : 0;
   }
 
   /** It hangs straight down from this point; turned = the way its frame stands. */

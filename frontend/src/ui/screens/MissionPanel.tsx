@@ -18,7 +18,7 @@ export function MissionPanel({ onClose }: { onClose: () => void }) {
   const row = (mission: Mission) => {
     const i = MISSIONS.indexOf(mission);
     // "next" waits while he plays an old mission again
-    const part = i === now ? "now" : i < done ? "done" : i === done ? "next" : "locked";
+    const part = i === now && step ? "now" : i < done ? "done" : i === done ? "next" : "locked";
     return (
       <li key={mission.letter} className={part}>
         <span className="mission-letter">{mission.letter}</span>
@@ -33,8 +33,7 @@ export function MissionPanel({ onClose }: { onClose: () => void }) {
             {part === "done" ? "আবার খেলো" : "এখানে যাও"}
           </button>
         )}
-        {part === "now" && !step && <span>শীঘ্রই আসছে</span>}
-        {part === "now" && step && <button onClick={showWay}>রাস্তা দেখাও</button>}
+        {part === "now" && <button onClick={showWay}>রাস্তা দেখাও</button>}
         {part === "locked" && <span aria-label="তালা দেওয়া">🔒</span>}
       </li>
     );

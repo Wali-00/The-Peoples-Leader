@@ -125,11 +125,18 @@ export function foldedPage(
 ): THREE.Mesh {
   const page = new THREE.Mesh(
     new THREE.PlaneGeometry(wide, high, 1, 8),
-    new THREE.MeshStandardMaterial({ map, roughness: 0.9, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ map, roughness: 0.9 }),
   );
   const at = page.geometry.attributes.position;
   for (let i = 0; i < at.count; i++) at.setZ(i, Math.abs(at.getY(i)) * 0.04);
   page.geometry.computeVertexNormals();
   page.castShadow = true;
+  // nothing is written on its back
+  page.add(
+    new THREE.Mesh(
+      page.geometry,
+      new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.9, side: THREE.BackSide }),
+    ),
+  );
   return page;
 }

@@ -72,6 +72,8 @@ export type CharacterId =
   | "chairman"
   | "dealer"
   | "vanman"
+  // Who builds the bridge or the road
+  | "contractor"
   // The printing house
   | "henna_dada"
   | "printer"

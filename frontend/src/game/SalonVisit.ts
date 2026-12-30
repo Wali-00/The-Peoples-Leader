@@ -47,7 +47,7 @@ export class SalonVisit extends ShopVisit {
   }
 
   hint(at: THREE.Vector3): string | null {
-    if (Math.abs(at.x) < 2.6 && at.z < 0)
+    if (Math.abs(at.x) < 2.6 && at.z < 0 && at.z > -5.6)
       return "লাল চিহ্নের কাছে যাও, চুল-দাড়ি কাটা যাবে";
     return Math.hypot(at.x, at.z) < 7
       ? "সামনে সেলুন। দরজা দিয়ে ভেতরে ঢোকো"

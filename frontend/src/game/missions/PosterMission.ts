@@ -83,6 +83,7 @@ export class PosterMission extends MissionPlay {
   private sinceLed = 0;
   /** What hangs on the walls now, so that it is changed only once. */
   private shown = "";
+  private loading: Promise<void> | null = null;
 
   /** Makes everything that this mission brings to the village, before the graphics card gets it. */
   static async prepare(game: Game, world: ValopurWorld, posters: FalsePosters): Promise<PosterThings> {
@@ -176,8 +177,10 @@ export class PosterMission extends MissionPlay {
     if (useMissions.getState().now === this.index) await this.load();
   }
 
+  /** Its people come, only once. */
   private load(): Promise<void> {
-    return this.crew.load().then(() => this.host.welcome());
+    this.loading ??= this.crew.load().then(() => this.host.welcome());
+    return this.loading;
   }
 
   /** For some seconds the screen says how far he is. */

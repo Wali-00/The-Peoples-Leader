@@ -89,8 +89,12 @@ export interface PlantMaps extends TreeMaps {
   banana: THREE.Texture;
 }
 
-/** Not in the shade of the great banyan. */
-const inTheOpen = (x: number, z: number) => Math.hypot(x - BANYAN[0], z - BANYAN[1]) > BANYAN_ROOM;
+/** The meadow behind the bank of the river: people work there in mission দ. */
+const MEADOW: Rect = [53, -125.8, 66, -98.4];
+/** Neither in the shade of the great banyan nor on that meadow. */
+const inTheOpen = (x: number, z: number) =>
+  Math.hypot(x - BANYAN[0], z - BANYAN[1]) > BANYAN_ROOM &&
+  !(x > MEADOW[0] && z > MEADOW[1] && x < MEADOW[2] && z < MEADOW[3]);
 
 /** Trees, bamboo, crops and grass of the whole village. */
 export class Greenery {

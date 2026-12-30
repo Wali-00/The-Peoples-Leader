@@ -2,8 +2,11 @@ import * as THREE from "three";
 import type { Game } from "../engine/Game";
 import type { Player } from "../entities/Player";
 import { MissionMarker } from "../world/MissionMarker";
+import type { Offer } from "./missions/choice";
+import type { ElectionSymbol, Form } from "./missions/nomination";
 import type { Purchase } from "./missions/roofWork";
 import type { Trap } from "./missions/trap";
+import type { Share, Voter } from "./missions/vote";
 import type { Story } from "./story";
 
 /** Shops with a menu. */
@@ -27,13 +30,34 @@ export type RoofScene = "ruin" | "give" | "budget" | "haul" | "nailing" | "openi
 export type PosterScene = "tear" | "accounts" | "press" | "watch" | "catch" | "proof";
 /** The scenes of the eleventh mission. */
 export type TraitorScene = "suspect" | "ask" | "trap" | "spot" | "face";
+/** The scenes of the twelfth mission. */
+export type PeaceScene = "elder" | "signs" | "gather" | "block";
+/** The scenes of the thirteenth mission. */
+export type SirScene = "bedside" | "errand" | "office";
+/** The scenes of the fourteenth mission. */
+export type PollScene = "canvass" | "tour" | "debate";
+/** The scenes of the fifteenth mission. */
+export type VoteStep = "ballot" | "voters" | "guard" | "result";
+/** The scenes of the sixteenth mission. */
+export type BribeStep = "bricks" | "envelope" | "opens";
+/** The scenes of the seventeenth mission. */
+export type DamStep = "dam" | "breach" | "fireside";
+/** The scenes of the eighteenth mission. */
+export type FileStep = "clues" | "lock" | "eaten" | "threat";
+/** The scenes of the nineteenth mission. */
+export type MpStep = "rally" | "ride" | "won" | "hearth";
+/** The scenes of the last mission. */
+export type EndStep = "tracks" | "captive" | "freed" | "orphaned" | "ending";
+export type ChoiceStep = "funds" | "sako" | "mud" | "decide";
 /** Places where a mission goes on. */
 export type SceneName =
   | "desk" | "mitu" | "bed" | "letter" | "headman" | LandScene | NightScene | BazaarScene | MeetingScene
-  | ReliefScene | StormScene | RoofScene | PosterScene | TraitorScene | "retry";
+  | ReliefScene | StormScene | RoofScene | PosterScene | TraitorScene | PeaceScene | SirScene | PollScene
+  | VoteStep | ChoiceStep | BribeStep | DamStep | FileStep | MpStep | EndStep
+  | "retry";
 
 /** In these scenes the player clicks on something in the picture itself. */
-export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo", "accounts"]);
+export const CLICKED: ReadonlySet<ShopName | SceneName | null> = new Set(["desk", "trunk", "register", "photo", "accounts", "clues"]);
 
 /** What the screen shows while he walks through the bazaar and visits a shop. */
 export interface VisitView {
@@ -55,8 +79,14 @@ export interface VisitView {
   map: string | null;
   /** What he can say now, in the part "menu". */
   answers: Answer[] | null;
+  /** What it is about, over the answers; null = just "what does he say". */
+  ask: string | null;
   /** Minutes since midnight, while something has to be done in time; null = no hurry. */
   clock: number | null;
+  /** Its first and its last minute; null = from noon to the evening. */
+  hours: [from: number, to: number] | null;
+  /** Whom he has to bring somewhere before that time, and who is on the van already; null = nobody. */
+  riders: { name: string; done: boolean }[] | null;
   /** It has gone wrong: he can only begin once more. */
   failed: Failure | null;
   /** Metres to those whom he follows in secret; null = he follows nobody. */
@@ -77,8 +107,54 @@ export interface VisitView {
   nailing: Nailing | null;
   /** He decides who hears of which place; null = he does something else. */
   trap: Trap | null;
+  /** He chooses what stands on the placards; null = he does something else. */
+  signs: number[] | null;
+  /** So many people walk with him in the march; null = there is no march. */
+  march: number | null;
+  /** The form of a candidate, large on the screen; null = he does not look at it. */
+  form: Form | null;
   /** A guard is near him at night; null = nobody. */
   sneak: Sneak | null;
+  /** He drives through the village with the loudspeaker; null = he does something else. */
+  tour: Tour | null;
+  /** He is in the booth and has his symbol on the ballot; null = he does not vote. */
+  ballot: ElectionSymbol | null;
+  /** The line of the voter list that he looks at; null = none. */
+  voter: Voter | null;
+  /** The result of the election is shown; null = not yet. */
+  tally: Share[] | null;
+  /** He walks over the swaying bridge of bamboo; null = he does something else. */
+  balance: Balance | null;
+  /** What can be built with the money of this year, while he has to choose; null = nothing. */
+  offers: Offer[] | null;
+  /** He closes the holes in the bank of the river; null = he does something else. */
+  dam: Flood | null;
+  /** He turns the wheels of a lock; wrong = the last number did not open it. null = there is no lock. */
+  lock: { wrong: boolean } | null;
+  /** The story of the game is over: the last words, and who has made it. */
+  ending: boolean;
+}
+
+/** How high the water stands, 0..100, and how many holes are not closed yet. */
+export interface Flood {
+  water: number;
+  left: number;
+}
+
+/** On the bridge of bamboo. */
+export interface Balance {
+  /** How far he leans, from -1 (he falls to the left) to 1. It moves all the time: read it for every picture. */
+  lean: { at: number };
+  /** He brings somebody back. */
+  leads: boolean;
+}
+
+/** How the campaign goes: how many of a hundred trust him, and who has heard him. */
+export interface Tour {
+  trust: number;
+  heard: number;
+  spots: number;
+  hamlets: number;
 }
 
 /** How sure the guard is that somebody is there, and how much Shanto has seen of him; both 0..10. */
@@ -99,14 +175,14 @@ export interface Load {
   fallen: number;
 }
 
-/** A blow with the hammer, or a sheet that has to be put into its place. */
+/** A blow with the hammer, a sheet that has to be put into its place, or a push for a van in the mud. */
 export interface Nailing {
-  part: "sheet" | "nail";
+  part: "sheet" | "nail" | "push";
   /** Where the needle is, 0..1. It moves all the time: read it for every picture. */
   needle: { at: number };
   /** The green part: its middle and half its width, 0..1. */
   green: { at: number; half: number };
-  /** Sheets that are fixed, nails that are in this one, and nails that were bent. */
+  /** Sheets that are fixed, nails that are in this one, and nails that were bent; or good pushes and bad ones. */
   sheets: number;
   nails: number;
   bent: number;
@@ -155,6 +231,8 @@ export abstract class ShopVisit {
   holdsCamera = false;
   /** It begins also when he comes on his bicycle. */
   readonly ridesIn: boolean = false;
+  /** He is on the road meanwhile and drives: people and traffic see him. */
+  drivesBy = false;
   /** Its mission is not on, or at another step: nothing begins here, wherever he walks. */
   asleep = false;
   /** While it holds Shanto, but not the camera: the player may look round this point. */
@@ -184,6 +262,12 @@ export abstract class ShopVisit {
 
   /** The player has chosen what Shanto says. */
   answer?(i: number): void;
+
+  /** The player has chosen the words for the placards. */
+  paint?(signs: number[]): void;
+
+  /** The player has chosen his symbol for the election. */
+  elect?(symbol: ElectionSymbol): void;
 
   /** The player has decided what he buys for the roof. */
   spend?(bought: Purchase): void;

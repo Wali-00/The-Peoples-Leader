@@ -26,6 +26,9 @@ export class RiceVan extends CargoVan {
     this.finished();
   }
 
+  /** Heavy bags and people on its edges do not swing. */
+  sway(): void {}
+
   set loaded(on: boolean) {
     this.load.visible = on;
   }

@@ -430,6 +430,21 @@ export class Traffic {
     for (const ride of this.rides) if (ride.away <= 0) this.pushAside(ride, at, radius);
   }
 
+  /** A walker who is in the way of a vehicle, or beside it, steps aside while he goes on. */
+  stepAside(at: THREE.Vector3, dt: number): void {
+    for (const { root, build, away } of this.rides) {
+      if (away > 0 || Math.abs(at.x - root.position.x) > 5) continue;
+      const p = root.worldToLocal(this.tmp.copy(at));
+      if (p.z > build.front + 1.2 || p.z < -build.rear - 0.4) continue;
+      const deep = build.side + 0.32 - Math.abs(p.x);
+      if (deep <= 0) continue;
+      p.x += (p.x < 0 ? -1 : 1) * Math.min(deep, 1.4 * dt);
+      root.localToWorld(p);
+      at.x = p.x;
+      at.z = p.z;
+    }
+  }
+
   /** Nobody walks through a vehicle: he is pushed out on the nearest side. */
   private pushAside({ root, build }: Ride, hero: THREE.Vector3, skin = 0.3): void {
     if (hero.y > 1.2 || Math.abs(hero.x - root.position.x) > 4) return;

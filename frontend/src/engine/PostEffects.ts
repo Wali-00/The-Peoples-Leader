@@ -32,7 +32,7 @@ const SHADE = /* glsl */ `
   uniform vec2 uTexel;
   ${DEPTH}
   ${DITHER}
-  const float RADIUS = 0.75;
+  const float RADIUS = 0.75, LEAST = 0.4;
   void main() {
     vec3 p = pointAt(vUv);
     float fade = 1.0 - smoothstep(28.0, 60.0, -p.z);
@@ -53,7 +53,8 @@ const SHADE = /* glsl */ `
       float f = max(RADIUS * RADIUS - vv, 0.0);
       sum += f * f * f * max((dot(v, n) - bias) / (vv + 0.02), 0.0);
     }
-    float open = max(0.0, 1.0 - sum * 2.6 / (pow(RADIUS, 6.0) * 14.0));
+    // some light always comes back from the surfaces around: it never gets quite black
+    float open = mix(LEAST, 1.0, exp(-sum * 2.6 / (pow(RADIUS, 6.0) * 14.0 * (1.0 - LEAST))));
     gl_FragColor = vec4(mix(1.0, open, fade), -p.z, 0.0, 1.0);
   }`;
 
