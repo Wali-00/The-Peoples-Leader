@@ -3,36 +3,37 @@ import type { Line } from "./Film";
 
 /** What is said in mission প, জনতার নেতা. */
 export const SAYS = {
-  // in the night
-  tracks: {
-    file: "end-tracks.mp3",
-    shapes: "endTracks",
-    name: NAMES.goon2,
-    text: "এইডা মতির ভ্যানের দাগ! নদীর গুদামে নিছে!",
-    length: 3.0,
-  },
-  home: {
-    file: "end-home.mp3",
-    shapes: "endHome",
+  // before the house of Mitu
+  seized: {
+    file: "end-seized.mp3",
+    shapes: "endSeized",
     name: NAMES.mitu,
-    text: "শান্ত, ওরা রাজুর বাড়ি গেছে!",
+    text: "কে তোমরা? ছাড়ো আমাকে! ছাড়ো!",
+    length: 3.16,
+  },
+  // Raju
+  secret: {
+    file: "end-secret.mp3",
+    shapes: "endSecret",
+    name: "অচেনা কণ্ঠ",
+    text: "রাজু ভাই, মিতুরে মতির লোক তুইলা নিছে! কাইল শান্ত ভাইরেও মারবো!",
+    length: 5.22,
+  },
+  warn: {
+    file: "end-warn.mp3",
+    shapes: "endWarn",
+    name: NAMES.goon6,
+    text: "শান্ত ভাইরে এহনই জানাইতে হইবো!",
     length: 2.69,
   },
-  unheard: {
-    file: "end-unheard.mp3",
-    shapes: "endUnheard",
+  brave: {
+    file: "end-brave.mp3",
+    shapes: "endBrave",
     name: NAMES.goon6,
-    text: "ভাই... আপনের ভাষণটা আর শোনা হইলো না।",
-    length: 3.87,
+    text: "আমারে মারলেও, শান্ত ভাই থামবো না!",
+    length: 3.08,
   },
-  promise: {
-    file: "end-promise.mp3",
-    shapes: "endPromise",
-    name: NAMES.shanto,
-    text: "রাজু সামনে দাঁড়াতে চেয়েছিল। ভাষণ আমি দেবই।",
-    length: 4.13,
-  },
-  // at the river
+  // at the old house of Moti Sardar
   bullet: {
     file: "end-bullet.mp3",
     shapes: "endBullet",
@@ -40,12 +41,26 @@ export const SAYS = {
     text: "আইজ ভাষণের মাঝখানে, এক গুলি।",
     length: 3.47,
   },
+  where: {
+    file: "end-where.mp3",
+    shapes: "endWhere",
+    name: NAMES.goon1,
+    text: "কই যাস, কালু?",
+    length: 2.04,
+  },
   brother: {
     file: "end-brother.mp3",
     shapes: "endBrother",
     name: NAMES.goon2,
     text: "একবার বেইমানি করছি, আর না। উনি আমার ভাই।",
     length: 5.33,
+  },
+  river: {
+    file: "end-river.mp3",
+    shapes: "endRiver",
+    name: NAMES.goon1,
+    text: "লাশটা গাঙে ভাসায়া দে।",
+    length: 2.51,
   },
   // before the people
   absent: {
@@ -69,40 +84,11 @@ export const SAYS = {
     text: "আমি না থাকলেও তোমরা থেমো না।",
     length: 2.27,
   },
-  eyes: {
-    file: "end-eyes.mp3",
-    shapes: "endEyes",
-    name: NAMES.mitu,
-    text: "চোখ খোলো, এমপি সাহেব...",
-    length: 3.16,
-  },
-  just: {
-    file: "end-just.mp3",
-    shapes: "endJust",
-    name: NAMES.shanto,
-    text: "শুধু... শান্ত।",
-    length: 2.43,
-  },
-  // with torches
-  all: {
-    file: "end-all.mp3",
-    shapes: "endAll",
-    name: NAMES.mitu,
-    text: "ওরা একজন শান্তকে মেরেছে। আজ আমরা সবাই শান্ত।",
-    length: 4.83,
-  },
-  teacher: {
-    file: "end-teacher.mp3",
-    shapes: "endTeacher",
+  cry: {
+    file: "end-cry.mp3",
+    shapes: "endCry",
     name: NAMES.teacher,
-    text: "আমিও শান্ত।",
-    length: 1.23,
-  },
-  granny: {
-    file: "end-granny.mp3",
-    shapes: "endGranny",
-    name: NAMES.granny,
-    text: "আমিও শান্ত।",
-    length: 2.12,
+    text: "শান্ত! শান্ত বাবা!",
+    length: 3.0,
   },
 } satisfies Record<string, Line>;

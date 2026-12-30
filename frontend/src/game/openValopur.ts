@@ -131,7 +131,12 @@ export async function openValopur(
   const bribeThings = await BribeMission.prepare(game, world);
   const riverDam = DamMission.prepare(game, world);
   const fileThings = FileMission.prepare(game, world, reliefThings.van);
-  const endThings = LeaderMission.prepare(game, world, nightThings.camera);
+  const endThings = await LeaderMission.prepare(game, world, folk, {
+    camera: nightThings.camera,
+    fire: nightThings.fire,
+    phone: traitorThings.phone,
+    clothes,
+  });
   // everybody can also be lit by the lamps of the night
   world.lightBy(game.scene);
   await game.warmUp(progress);
@@ -207,13 +212,8 @@ export async function openValopur(
   );
   const leader = new LeaderMission(
     game, hero, folk, family, world, endThings,
-    {
-      camera: nightThings.camera,
-      fire: nightThings.fire,
-      van: reliefThings.van,
-      light: { key: stormThings.key, tempest: world.tempest, lantern: stormThings.lantern },
-    },
-    screen, rest, cycling,
+    { key: stormThings.key, tempest: world.tempest, lantern: stormThings.lantern },
+    screen, cycling,
   );
   night.morning = () => bazaar.load();
   meeting.morning = () => relief.load();

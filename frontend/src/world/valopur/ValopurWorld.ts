@@ -802,7 +802,8 @@ export class ValopurWorld implements Place {
   ground(x: number, z: number, feet?: number, exact = false): number {
     // these shops only know their own floor: 0 means "not here", not "level ground"
     const shop = Math.max(this.cloth.ground(x, z), this.shoes.ground(x, z));
-    const land = this.floors.at(x, z, feet, exact);
+    // the meeting is one of the last things that the village gets
+    const land = this.floors.at(x, z, feet, exact) + (this.meeting?.over(x, z) ?? 0);
     return shop > 0 ? Math.max(land, shop) : land;
   }
 

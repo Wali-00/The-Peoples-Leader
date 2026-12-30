@@ -1,46 +1,40 @@
 import { NAMES } from "../../cinematic/script";
+import type { CharacterId } from "../../engine/AssetLoader";
 import { Character } from "../../entities/Character";
-import { Enemy } from "../../entities/Enemy";
+import { FaceMask } from "../../world/props/FaceMask";
 import { wearVeil } from "../../world/props/Veil";
-import { Crew, type Place, type Rough, WHITE } from "./Crew";
+import { Crew, type Dye, WHITE } from "./Crew";
 
-/** Two men of Moti Sardar guard Mitu. */
-const MEN: Rough[] = [
-  {
-    options: { model: "goon7", height: 1.78, maxHealth: 80, death: "forward" },
-    temper: { strength: 1.3, pause: [2.2, 1.8], kicks: 0.18, blocks: 0.26 },
-    dye: { shirt: "#2f343b" },
-  },
-  {
-    options: { model: "goon8", height: 1.75, maxHealth: 70, death: "front" },
-    temper: { strength: 1.2, pause: [2.4, 2], kicks: 0.12, blocks: 0.2 },
-    dye: { shirt: "#3a2f28" },
-  },
+/** The men of Moti Sardar who do his work at night. */
+const MEN: { model: CharacterId; height: number; dye: Dye }[] = [
+  { model: "goon7", height: 1.78, dye: { shirt: "#2f343b" } },
+  { model: "goon8", height: 1.75, dye: { shirt: "#3a2f28" } },
+  { model: "goon9", height: 1.77, dye: { shirt: "#26302b" } },
 ];
 
-/** Those who come only for mission প: Raju, the old widow, the professor, Moti Sardar and his two men. */
+/** Those who come only for mission প: Raju, the old widow, Moti Sardar and his three men. */
 export class EndCrew extends Crew {
   readonly raju = new Character({ model: "goon6", name: NAMES.goon6, height: 1.83 });
   readonly granny = new Character({ model: "granny", name: NAMES.granny, height: 1.5 });
-  readonly jakir = new Character({ model: "jakir", name: NAMES.jakir, height: 1.7 });
   readonly sardar = new Character({ model: "goon1", name: NAMES.goon1, height: 1.79 });
-  readonly men: Enemy[] = MEN.map(({ options }) => new Enemy(options));
+  readonly men = MEN.map(({ model, height }) => new Character({ model, height }));
+  private readonly masks: FaceMask[] = [];
 
   protected get people(): Character[] {
-    return [this.raju, this.granny, this.jakir, this.sardar, ...this.men];
+    return [this.raju, this.granny, this.sardar, ...this.men];
   }
 
   protected bringAll(): Promise<void>[] {
-    const { raju, granny, jakir, sardar, men } = this;
+    const { raju, granny, sardar, men, masks } = this;
     return [
-      this.bring(raju, ["walk", "run", "sit"], { shirt: "#8fa0b2" }),
+      this.bring(raju, ["walk", "run", "death_backward"], { shirt: "#8fa0b2" }),
       this.bring(granny, ["walk", "sit"], WHITE, true, () => wearVeil(granny, "#d6d2c6")),
-      this.bring(jakir, ["walk", "sit"]),
       this.bring(sardar, ["walk"]),
-      ...men.map(async (man, i) => {
-        await this.bring(man, ["kick"], MEN[i].dye);
-        man.nature = MEN[i].temper;
-      }),
+      ...men.map((man, i) =>
+        this.bring(man, ["walk", "run"], MEN[i].dye, false, () => {
+          masks[i] = new FaceMask(man, "black");
+        }),
+      ),
     ];
   }
 
@@ -55,10 +49,8 @@ export class EndCrew extends Crew {
     this.hideFar();
   }
 
-  /** He stands in a film, whatever a fight has done to him. */
-  line(man: Enemy, place: Place): void {
-    man.reset();
-    man.setOrders("film");
-    this.stand(man, place);
+  /** Nobody shall know who they are. */
+  set masked(on: boolean) {
+    for (const mask of this.masks) mask.on = on;
   }
 }

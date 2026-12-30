@@ -55,11 +55,4 @@ export const SAYS = {
     text: "তোমার কাছে আমি শুধু শান্ত।",
     length: 2.59,
   },
-  scream: {
-    file: "mp-scream.mp3",
-    shapes: "mpScream",
-    name: NAMES.mitu,
-    text: "শান্ত!",
-    length: 1.31,
-  },
 } satisfies Record<string, Line>;

@@ -29,7 +29,7 @@ export class DriftingGamcha {
       const [x, z] = [flat.getX(i), flat.getZ(i)];
       const bend = Math.sin(x * 3.1 + 0.6) * 0.13;
       const wave = Math.sin(x * 6 - time * 1.7) * 0.022 + Math.sin(z * 9 + x * 4 + time * 1.2) * 0.012;
-      p.setXYZ(i, x, 0.035 + wave - Math.abs(x) * 0.03, z + bend + Math.sin(time * 0.6 + x * 2) * 0.05);
+      p.setXYZ(i, x, 0.075 + wave - Math.abs(x) * 0.03, z + bend + Math.sin(time * 0.6 + x * 2) * 0.05);
     }
     p.needsUpdate = true;
     root.geometry.computeVertexNormals();

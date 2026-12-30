@@ -54,10 +54,12 @@ interface Actor {
   busy: number;
   /** He lies or sits on the ground. */
   lies: boolean;
+  /** He goes with bent knees. */
+  creeps: boolean;
 }
 
 /** Everybody at the beginning of a film. */
-const NOTHING = { still: false, goal: null, pace: PACE, faces: null, looks: null, gaze: null, busy: 0, lies: false };
+const NOTHING = { still: false, goal: null, pace: PACE, faces: null, looks: null, gaze: null, busy: 0, lies: false, creeps: false };
 
 const placeOf = (seen: Seen) => (seen instanceof THREE.Vector3 ? seen : seen.root.position);
 
@@ -183,7 +185,16 @@ export abstract class FilmScene extends ShopVisit {
   }
 
   protected walks(who: Character): boolean {
-    return this.cast.get(who)!.goal !== null;
+    return this.goalOf(who) !== null;
+  }
+
+  protected goalOf(who: Character): THREE.Vector3 | null {
+    return this.cast.get(who)!.goal;
+  }
+
+  /** Nobody shall hear him: he goes with bent knees. */
+  protected creeps(who: Character, on: boolean): void {
+    this.cast.get(who)!.creeps = on;
   }
 
   /** He turns to somebody, body and head. */
@@ -265,7 +276,7 @@ export abstract class FilmScene extends ShopVisit {
       if (hero) {
         if (body.animation === "walk") body.play("idle", 0.3);
         body.setAnimationSpeed(1);
-      } else if (actor.gestures) walk(body, 0, dt);
+      } else if (actor.gestures) walk(body, 0, dt, false, actor.creeps ? "sneak" : "walk");
       if (faces && actor.gestures) turn(body, wayTo(position, placeOf(faces)), dt, 5);
       return;
     }
@@ -277,7 +288,7 @@ export abstract class FilmScene extends ShopVisit {
     if (hero) {
       body.play("walk", 0.25);
       body.setAnimationSpeed(0.72 * (pace / PACE));
-    } else walk(body, pace, dt, true);
+    } else walk(body, pace, dt, true, actor.creeps ? "sneak" : "walk");
     const metres = Math.min((hero ? pace : body.going) * dt, far);
     position.addScaledVector(left.normalize(), metres);
     position.y = this.hero.ground(position.x, position.z);

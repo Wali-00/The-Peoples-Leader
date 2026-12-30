@@ -20,6 +20,13 @@ const LOOKS: Record<string, THREE.MeshStandardMaterialParameters> = {
   },
 };
 
+/** A car of the night. */
+const DARK: Record<string, THREE.MeshStandardMaterialParameters> = {
+  paint: { color: "#17181c", vertexColors: false, roughness: 0.24 },
+  glass: { color: "#050607", opacity: 0.93, depthWrite: true },
+  lamp: { emissive: "#6a5b48" },
+};
+
 /** Number plates: the middle on the body, width, height, and whether it looks back. */
 const PLATES: Record<MotorKind, [at: [number, number, number], back: boolean][]> = {
   cng: [[[0, 0.49, -1.354], true]],
@@ -38,10 +45,13 @@ export class MotorVehicle {
   private readonly body = new THREE.Group();
   private time = Math.random() * 9;
 
-  /** swap = the red parts are blue and the blue ones red, so two are not the same. */
-  static async load(kind: MotorKind, number: string, swap = false) {
+  /**
+   * swap = the red parts are blue and the blue ones red, so two are not the same.
+   * dark = black paint and black windows: nobody sees who sits in it.
+   */
+  static async load(kind: MotorKind, number: string, swap = false, dark = false) {
     const model = await AssetLoader.get().loadProp(kind);
-    return new MotorVehicle(kind, model, number, swap);
+    return new MotorVehicle(kind, model, number, swap, dark);
   }
 
   private constructor(
@@ -49,6 +59,7 @@ export class MotorVehicle {
     model: THREE.Object3D,
     number: string,
     swap: boolean,
+    dark: boolean,
   ) {
     const looks = new Map<string, THREE.Material>();
     model.traverse((o) => {
@@ -60,6 +71,7 @@ export class MotorVehicle {
         look = new THREE.MeshStandardMaterial({
           vertexColors: true,
           ...(LOOKS[name] ?? LOOKS.matte),
+          ...(dark ? DARK[name] : null),
         });
         looks.set(name, look);
       }

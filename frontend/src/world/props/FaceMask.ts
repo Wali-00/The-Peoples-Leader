@@ -6,10 +6,28 @@ import type { Character } from "../../entities/Character";
 const [ACROSS, DOWN] = [44, 36];
 /** Everything here is measured from the joint of Shanto's head: the face looks to +Z. */
 const AXIS = 0.045;
-/** From the middle to an edge, in radians round the axis of the head. */
-const ROUND = 1.12;
-/** The upper and the lower edge in the middle, and how far they come together at the sides. */
-const EDGE = { top: 0.084, bottom: -0.041, topFalls: 0.028, bottomRises: 0.036 };
+/** How a cloth before the face is cut. */
+interface Cut {
+  /** From the middle to an edge, in radians round the axis of the head. */
+  round: number;
+  /** The upper and the lower edge in the middle, and how far they come together at the sides. */
+  top: number;
+  bottom: number;
+  topFalls: number;
+  bottomRises: number;
+  cloth: string;
+  /** The loops round the ears; null = it has none. */
+  loops: string | null;
+}
+/** What somebody can have before his face. */
+const CUTS = {
+  /** A mask from the health centre. */
+  clean: { round: 1.12, top: 0.084, bottom: -0.041, topFalls: 0.028, bottomRises: 0.036, cloth: "#86aec6", loops: "#e4e7e8" },
+  /** Nobody shall know him. */
+  black: { round: 1.24, top: 0.092, bottom: -0.05, topFalls: 0.026, bottomRises: 0.03, cloth: "#101113", loops: "#101113" },
+  /** A strip of cloth that is tied over a mouth. */
+  gag: { round: 1.5, top: 0.043, bottom: -0.016, topFalls: 0.004, bottomRises: 0.004, cloth: "#b9ad97", loops: null },
+} satisfies Record<string, Cut>;
 /** The cloth is so far off the skin, and a beard lifts it so much more at most. */
 const OFF = 0.0036;
 const BEARD = 0.011;
@@ -31,25 +49,27 @@ const EAR: [x: number, y: number, z: number][] = [
  */
 export class FaceMask {
   private readonly who: Character;
+  private readonly cut: Cut;
   private readonly cloth: THREE.Mesh;
   private readonly loops: THREE.Mesh;
   /** A moustache has no room under the mask; these are hidden meanwhile. */
   private readonly hidden: THREE.Object3D[] = [];
 
   /** Call after he has been loaded. */
-  constructor(who: Character) {
+  constructor(who: Character, kind: keyof typeof CUTS = "clean") {
     this.who = who;
+    this.cut = CUTS[kind];
     this.cloth = new THREE.Mesh(
       new THREE.BufferGeometry(),
-      new THREE.MeshStandardMaterial({ color: "#86aec6", roughness: 0.92, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: this.cut.cloth, roughness: 0.92, side: THREE.DoubleSide }),
     );
     this.loops = new THREE.Mesh(
       new THREE.BufferGeometry(),
-      new THREE.MeshStandardMaterial({ color: "#e4e7e8", roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: this.cut.loops ?? this.cut.cloth, roughness: 0.85 }),
     );
     for (const mesh of [this.cloth, this.loops]) mesh.castShadow = mesh.receiveShadow = true;
     who.pose.bone("Head").add(this.cloth, this.loops);
-    this.cut();
+    this.sew();
     this.cloth.visible = this.loops.visible = false;
   }
 
@@ -60,8 +80,9 @@ export class FaceMask {
   /** Puts it on or takes it off at once. */
   set on(wears: boolean) {
     if (wears === this.on) return;
-    if (wears) this.cut();
-    this.cloth.visible = this.loops.visible = wears;
+    if (wears) this.sew();
+    this.cloth.visible = wears;
+    this.loops.visible = wears && this.cut.loops !== null;
     for (const part of this.hidden.splice(0)) part.visible = true;
     if (!wears) return;
     this.who.root.traverse((part) => {
@@ -84,12 +105,12 @@ export class FaceMask {
     const out: number[] = [];
     for (let row = 0; row <= DOWN; row++)
       for (let column = 0; column <= ACROSS; column++) {
-        const { way, y } = place(row, column);
+        const { way, y } = place(this.cut, row, column);
         const from = new THREE.Vector3(0, y, AXIS).addScaledVector(way, 0.4);
         ray.set(from, way.clone().negate());
         const hit = ray.intersectObject(solid)[0];
         const above = out[out.length - ACROSS - 1] ?? 0.05;
-        const rises = row === 0 ? 0 : place(row - 1, column).y - y;
+        const rises = row === 0 ? 0 : place(this.cut, row - 1, column).y - y;
         out.push(Math.max(hit ? 0.4 - hit.distance : 0, above - rises * UNDER));
       }
     solid.geometry.dispose();
@@ -113,9 +134,9 @@ export class FaceMask {
       const at = part.geometry.attributes.position;
       for (let i = 0; i < at.count; i++) {
         p.fromBufferAttribute(at, i).applyMatrix4(matrix);
-        const u = Math.atan2(p.x, p.z - AXIS) / ROUND;
+        const u = Math.atan2(p.x, p.z - AXIS) / this.cut.round;
         if (Math.abs(u) > 1) continue;
-        const { top, bottom } = edges(u);
+        const { top, bottom } = edges(this.cut, u);
         const v = (top - p.y) / (top - bottom);
         if (v < 0 || v > 1) continue;
         const cell = Math.round(v * DOWN) * (ACROSS + 1) + Math.round((u + 1) * 0.5 * ACROSS);
@@ -125,7 +146,7 @@ export class FaceMask {
     return lifted;
   }
 
-  private cut(): void {
+  private sew(): void {
     const far = this.overBeard(this.face());
     const wide = ACROSS + 1;
     // stretched like a skin: it touches the highest points and is straight between them
@@ -143,7 +164,7 @@ export class FaceMask {
     for (let row = 0; row <= DOWN; row++)
       for (let column = 0; column <= ACROSS; column++) {
         const i = row * wide + column;
-        const { way, y } = place(row, column);
+        const { way, y } = place(this.cut, row, column);
         const v = row / DOWN;
         const t = v * (FOLDS.count + 1);
         // every fold lies over the one below it
@@ -183,16 +204,16 @@ export class FaceMask {
 }
 
 /** The heights of both edges there; u = -1 and 1 at the sides. */
-function edges(u: number): { top: number; bottom: number } {
-  return { top: EDGE.top - EDGE.topFalls * u * u, bottom: EDGE.bottom + EDGE.bottomRises * u * u };
+function edges(cut: Cut, u: number): { top: number; bottom: number } {
+  return { top: cut.top - cut.topFalls * u * u, bottom: cut.bottom + cut.bottomRises * u * u };
 }
 
 /** A point of the cloth: its height, and the way from the axis to it. */
-function place(row: number, column: number): { way: THREE.Vector3; y: number } {
+function place(cut: Cut, row: number, column: number): { way: THREE.Vector3; y: number } {
   const u = (column / ACROSS) * 2 - 1;
-  const { top, bottom } = edges(u);
+  const { top, bottom } = edges(cut, u);
   return {
-    way: new THREE.Vector3(Math.sin(u * ROUND), 0, Math.cos(u * ROUND)),
+    way: new THREE.Vector3(Math.sin(u * cut.round), 0, Math.cos(u * cut.round)),
     y: top + (bottom - top) * (row / DOWN),
   };
 }
