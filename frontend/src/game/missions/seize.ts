@@ -3,7 +3,7 @@ import type { Character } from "../../entities/Character";
 import type { Side } from "../../entities/pose";
 import { axes } from "./body";
 
-const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** The front of a face at the height of the mouth. */
 export function mouthOf(who: Character): THREE.Vector3 {
@@ -91,12 +91,30 @@ export function cutThroat(who: Character, held: Character, done: number, weight:
   pose.reach("Left", wrist, left.clone().multiplyScalar(0.9).setY(0.1).normalize(), weight);
   pose.aimHand("Left", { fingers: right.clone().addScaledVector(ahead, -0.2).setY(0.12), palm: ahead.clone().negate() }, weight);
   pose.curlFingers("Left", 0.2, weight);
-  // the fist goes from his left to his right, the blade lies on the throat
+  // the blade lies across the throat, and the fist draws it to his right
   const throat = throatOf(held);
-  const fist = throat.clone().addScaledVector(ahead, 0.05).addScaledVector(left, THREE.MathUtils.lerp(0.1, -0.13, done));
-  fist.y -= 0.01;
-  pose.reach("Right", fist, right.clone().multiplyScalar(0.95).setY(0.15).normalize(), weight);
-  pose.aimHand("Right", { fingers: left.clone().multiplyScalar(0.8).addScaledVector(ahead, -0.5), palm: DOWN }, weight);
+  const fist = throat.clone().addScaledVector(ahead, 0.055).addScaledVector(right, THREE.MathUtils.lerp(0.15, 0.31, done));
+  fist.y -= 0.035;
+  pose.reach("Right", fist, right.clone().multiplyScalar(0.95).setY(-0.35).normalize(), weight);
+  pose.aimHand("Right", { fingers: left.clone().addScaledVector(ahead, 0.03).setY(-0.35), palm: ahead.clone().negate() }, weight);
+}
+
+/** Somebody sees something terrible: a hand comes over the mouth, or both hands. */
+export function shocked(who: Character, weight: number, both: boolean): void {
+  if (weight < 0.02) return;
+  who.pose.bow(0.13 * weight);
+  who.root.updateMatrixWorld(true);
+  const { ahead, right } = axes(who.root.rotation.y);
+  const mouth = mouthOf(who);
+  for (const [side, way] of [["Right", 1], ["Left", -1]] as const) {
+    if (way < 0 && !both) continue;
+    const out = right.clone().multiplyScalar(way);
+    const wrist = mouth.clone().addScaledVector(out, both ? 0.085 : 0.075).addScaledVector(ahead, 0.045 + (way < 0 ? 0.015 : 0));
+    wrist.y -= 0.095;
+    who.pose.reach(side, wrist, out.clone().multiplyScalar(0.55).setY(-0.85).normalize(), weight);
+    who.pose.aimHand(side, { fingers: out.clone().multiplyScalar(-0.62).addScaledVector(ahead, -0.1).setY(0.75), palm: ahead.clone().negate() }, weight);
+    who.pose.curlFingers(side, 0.14, weight);
+  }
 }
 
 /** Both hands go to his own throat. */
@@ -127,19 +145,26 @@ export function aimPistol(who: Character, at: THREE.Vector3, weight: number, kic
   pose.aimHand("Right", { fingers: way.clone().setY(way.y + kick * 0.35), palm: right.clone().negate() }, weight);
 }
 
-/** Two men carry somebody who hangs between them: this one has the arms or the legs. */
-export function carryEnd(who: Character, body: Character, end: "arms" | "legs", weight: number): void {
-  const { right } = axes(who.root.rotation.y);
-  const names = end === "arms" ? (["LeftForeArm", "RightForeArm"] as const) : (["LeftFoot", "RightFoot"] as const);
+/** Bones under which the hands of the two men lie who carry somebody between them. */
+const UNDER = { back: ["Neck", "Spine"], legs: ["Hips", "LeftLeg"] } as const;
+
+/**
+ * Two men stand behind somebody who lies on their arms, and look over him: this one has his back
+ * or his legs. thrown = they have let go of him, and their hands go on for a moment.
+ */
+export function bearFlat(who: Character, body: Character, end: keyof typeof UNDER, weight: number, thrown: boolean): void {
+  const { ahead, right } = axes(who.root.rotation.y);
+  const spots = UNDER[end].map((name) => body.pose.worldPosition(name, new THREE.Vector3()));
   // each hand takes what is on its side
-  const places = names.map((name) => body.pose.worldPosition(name, new THREE.Vector3()));
-  places.sort((a, b) => b.dot(right) - a.dot(right));
+  spots.sort((a, b) => b.dot(right) - a.dot(right));
+  const chest = who.pose.worldPosition("Spine2", new THREE.Vector3());
   for (const [i, side] of (["Right", "Left"] as const).entries()) {
     const out = right.clone().multiplyScalar(side === "Left" ? -1 : 1);
-    const wrist = places[i].clone().addScaledVector(out, 0.06);
-    wrist.y += 0.03;
-    who.pose.reach(side, wrist, out.clone().multiplyScalar(0.7).setY(-0.7).normalize(), weight);
-    who.pose.aimHand(side, { fingers: DOWN.clone().addScaledVector(out, -0.3), palm: out.clone().negate() }, weight);
-    who.pose.curlFingers(side, 0.55, weight);
+    const wrist = spots[i].addScaledVector(ahead, -0.1);
+    wrist.y -= 0.12;
+    if (thrown) wrist.copy(chest).addScaledVector(ahead, 0.5).addScaledVector(out, 0.2).setY(chest.y - 0.02);
+    who.pose.reach(side, wrist, out.clone().multiplyScalar(0.45).setY(-0.9).normalize(), weight);
+    who.pose.aimHand(side, { fingers: ahead.clone().setY(0.12), palm: UP }, weight);
+    who.pose.curlFingers(side, 0.3, weight);
   }
 }

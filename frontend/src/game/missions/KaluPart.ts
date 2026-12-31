@@ -1,28 +1,29 @@
 import * as THREE from "three";
 import type { Hurt, Wound } from "../../world/props/Blood";
 import { type Story, untilOr, wait } from "../story";
-import { NORTH, SOUTH } from "../villagers";
+import { EAST, SOUTH } from "../villagers";
 import { Action } from "./FilmScene";
-import { RajuPart } from "./RajuPart";
+import { MournPart } from "./MournPart";
 import { axes, eyesOf } from "./body";
 import { BANK, CAMP, CAUGHT, HUNTER, LISTENS, RIVER, SARDAR, SNEAKS, THIRD } from "./end";
 import { SAYS } from "./endLines";
-import { carryEnd, clutchThroat } from "./seize";
+import { bearFlat, clutchThroat } from "./seize";
 
 const MOON = 1.5;
 const THROAT: Hurt = { bone: "Neck", ahead: 0.062, up: -0.025, stain: 0.088, runs: 5, rises: 4 };
-/** They carry him so high over the ground, and each of them stands so far from his middle. */
-const CARRIED = { high: 0.62, apart: 1.12 };
+/** Before the river they hold him so high; both stand side by side behind him, so far from him and from his middle. */
+const CARRIED = { high: 0.95, behind: 0.46, apart: 0.5 };
 
-/** The last film, third part: Kalu does not betray his friend again, and pays for it. */
-export abstract class KaluPart extends RajuPart {
+/** The last film, fifth part: Kalu does not betray his friend again, and pays for it. */
+export abstract class KaluPart extends MournPart {
   private readonly clutches = new Action();
 
   protected *betrayal(): Story {
     const { crew, people, film, screen, things, folk } = this;
     const { sardar, men } = crew;
     const { kalu } = people;
-    yield* this.pass("ভোরের আগে, মতি সর্দারের আড্ডা", () => {
+    yield* this.pass("দুই সপ্তাহ পর, ভোরের আগে, মতি সর্দারের আড্ডা", () => {
+      this.hour("night");
       crew.show(sardar, ...men);
       folk.clear(this.on(CAMP), 14, true);
       things.fire.gather(this.on(CAMP));
@@ -172,7 +173,7 @@ export abstract class KaluPart extends RajuPart {
       neck.clone().addScaledVector(ahead, far).addScaledVector(right, side).setY(neck.y + up).toArray();
     film.shoot(above(-0.55, 1.15, 1.25), above(-0.5, 1.0, 1.1), above(0.15, 0, 0), 42, 5, MOON);
     this.lightAt(new THREE.Vector3(...above(-0.3, 0.7, 1.5)), 2.4, "#cfdcff");
-    yield* this.bleeds(wound, 1.6);
+    yield* this.bleeds(wound, 2.6);
     film.speak(null, SAYS.river);
     yield* this.bleeds(wound, SAYS.river.length + 0.2);
     wound.flow = 5;
@@ -203,18 +204,20 @@ export abstract class KaluPart extends RajuPart {
     const low = kalu.root.position.clone();
     const [head, feet] = ["Head", "LeftFoot"].map((name) => kalu.pose.worldPosition(name, new THREE.Vector3()));
     const over = Math.sign(head.z - feet.z) || 1;
-    this.put(men[0], [x, z + over * CARRIED.apart], over > 0 ? NORTH : SOUTH);
-    this.put(men[1], [x, z - over * CARRIED.apart], over > 0 ? SOUTH : NORTH);
+    // both look at the river
+    this.put(men[0], [x - CARRIED.behind, z + over * CARRIED.apart], EAST);
+    this.put(men[1], [x - CARRIED.behind, z - over * CARRIED.apart], EAST);
     this.put(sardar, [x - 3.2, z - 1.6], 1.2);
     this.look(sardar, this.on(BANK));
     this.feel("asleep", kalu);
     let [swing, held] = [0, 1];
+    let thrown = false;
     this.gesture = () => {
       if (held < 0.02) return;
-      for (const [man, end] of [[men[0], "arms"], [men[1], "legs"]] as const) {
-        man.pose.bow(0.38 * held);
+      for (const [man, end] of [[men[0], "back"], [men[1], "legs"]] as const) {
+        man.pose.bow((0.34 + swing * 0.4) * held);
         man.root.updateMatrixWorld(true);
-        carryEnd(man, kalu, end, held);
+        bearFlat(man, kalu, end, held, thrown);
       }
     };
     const water = world.waterAt(...RIVER);
@@ -224,17 +227,19 @@ export abstract class KaluPart extends RajuPart {
     yield* wait(0.3);
     screen.set({ black: false });
     const place = (aside: number, up: number) => kalu.root.position.set(low.x + aside, low.y + CARRIED.high + up, low.z);
-    // twice they swing him, then they let go
-    for (let t = 0; t < 2.55; ) {
+    // twice they swing him towards the river, then they throw him
+    for (let t = 0; t < 3.1; ) {
       t += yield;
-      swing = Math.sin((t - 0.6) * 3.4) * THREE.MathUtils.smoothstep(t, 0.3, 1.2) * 0.34;
-      place(swing, Math.abs(swing) * 0.3);
+      if (t < 2.75) swing = (0.5 - Math.cos(t * 4.57) * 0.5) * (t < 1.375 ? 0.2 : 0.32);
+      else swing = Math.min(1, (t - 2.75) / 0.35) ** 2 * 0.42;
+      place(swing, swing * 0.35);
     }
-    let [aside, up, rises] = [swing, Math.abs(swing) * 0.3, 2.2];
+    thrown = true;
+    let [aside, up, rises] = [swing, swing * 0.35, 2.3];
     const deep = water - low.y - CARRIED.high - 0.1;
     for (; up > deep; ) {
       const dt = yield;
-      held = Math.max(0, held - dt * 6);
+      held = Math.max(0, held - dt * 1.5);
       rises -= 9.8 * dt;
       up += rises * dt;
       aside += 3.9 * dt;
@@ -252,8 +257,9 @@ export abstract class KaluPart extends RajuPart {
       t += dt;
       place(aside, up - t * 0.42);
     }
-    kalu.root.visible = false;
     yield* this.black(0.6);
+    // nothing of him is to be seen in the water any more
+    kalu.root.position.y = low.y - 6;
     crew.show();
     things.floats = at.clone().add({ x: 0.3, y: 0, z: -0.2 });
     film.shoot([at.x - 1.9, at.y + 1.75, at.z - 1.5], [at.x - 1.6, at.y + 2.0, at.z - 1.2], [at.x + 0.15, at.y, at.z + 0.1], 40, 7, MOON);
@@ -262,7 +268,6 @@ export abstract class KaluPart extends RajuPart {
     screen.set({ black: false });
     yield* wait(4.4);
     yield* this.black(0.8);
-    kalu.root.visible = true;
     this.fresh(kalu);
     this.sweep();
   }

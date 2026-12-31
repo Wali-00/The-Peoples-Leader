@@ -26,6 +26,7 @@ import { GUARDS, VoteFight } from "./VoteFight";
 import { VoteScene } from "./VoteScene";
 import { MISSIONS } from "./missions";
 import { HEARERS, QUEUE, TABLE, TEACHER, inLine } from "./vote";
+import { FIGHT_KEYS } from "../openingFight";
 
 /** The steps of this mission. */
 const [VOTE, CHECK, GUARD, FIGHT] = [0, 1, 2, 3];
@@ -145,7 +146,7 @@ export class VoteMission extends MissionPlay {
   override get hint(): string | null {
     if (!this.fight.active) return null;
     if (this.fight.fled) return "বাক্স ফেলে গেলে চলবে না, ভোট কেন্দ্রে ফিরে যাও";
-    return explain("fight", "1 2 3 ঘুষি, 4 লাথি, 5 চেপে ধরে ব্লক");
+    return explain("strike", FIGHT_KEYS);
   }
 
   // ---- the steps ----

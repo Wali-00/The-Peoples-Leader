@@ -30,6 +30,7 @@ import { RajuScene } from "./RajuScene";
 import { UniteScene } from "./UniteScene";
 import { MISSIONS } from "./missions";
 import { SAYS } from "./nightLines";
+import { FIGHT_KEYS } from "../openingFight";
 
 /** The steps of this mission; before these he listens to the shopkeepers. */
 const [UNITE, RAID, FIGHT, PARTY] = [5, 6, 7, 8];
@@ -247,7 +248,7 @@ export class BazaarMission extends MissionPlay {
   /** What the screen tells him in the fight. */
   private help(): string | null {
     if (this.fight.fled) return "পালিয়ে গেলে চলবে না, বাজারে ফিরে যাও";
-    return explain("fight", "1 2 3 ঘুষি, 4 লাথি, 5 চেপে ধরে ব্লক");
+    return explain("strike", FIGHT_KEYS);
   }
 
   finish(dt: number, free: boolean): void {

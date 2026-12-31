@@ -1,9 +1,12 @@
+/** The buttons of the mouse by their number. */
+const BUTTONS: Record<number, string> = { 0: "MouseLeft", 2: "MouseRight" };
 /** So many ms after Esc the browser lets the mouse be locked again. */
 const PATIENCE = 1400;
 
 /**
  * Reads the keyboard and mouse. The game asks it every frame:
  * "is W held?", "was Space just pressed?", "how far did the mouse move?".
+ * The buttons of the mouse are keys, too: 'MouseLeft' and 'MouseRight'.
  */
 export class Input {
   private readonly held = new Set<string>();
@@ -22,6 +25,9 @@ export class Input {
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
     document.addEventListener("mousemove", this.onMouseMove);
+    window.addEventListener("mousedown", this.onButtonDown);
+    window.addEventListener("mouseup", this.onButtonUp);
+    target.addEventListener("contextmenu", this.noMenu);
     target.addEventListener("wheel", this.onWheel, { passive: true });
     target.addEventListener("click", this.lockMouse);
   }
@@ -99,6 +105,22 @@ export class Input {
     this.mouseY += e.movementY;
   };
 
+  /** Only a press that is meant for the game, not one on a menu. */
+  private onButtonDown = (e: MouseEvent): void => {
+    const code = BUTTONS[e.button];
+    const here = this.mouseLocked || (this.mayLock() && this.target.contains(e.target as Node));
+    if (!code || !here) return;
+    this.pressed.add(code);
+    this.held.add(code);
+  };
+
+  private onButtonUp = (e: MouseEvent): void => {
+    this.held.delete(BUTTONS[e.button]);
+  };
+
+  /** The right button blocks a blow; the browser must not open its own menu. */
+  private noMenu = (e: Event): void => e.preventDefault();
+
   private onWheel = (e: WheelEvent): void => {
     this.wheel += e.deltaY;
   };
@@ -109,6 +131,9 @@ export class Input {
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
     document.removeEventListener("mousemove", this.onMouseMove);
+    window.removeEventListener("mousedown", this.onButtonDown);
+    window.removeEventListener("mouseup", this.onButtonUp);
+    this.target.removeEventListener("contextmenu", this.noMenu);
     this.target.removeEventListener("wheel", this.onWheel);
     this.target.removeEventListener("click", this.lockMouse);
     if (this.mouseLocked) document.exitPointerLock();

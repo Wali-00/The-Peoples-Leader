@@ -1,4 +1,5 @@
 import type { AttackName } from "../combat/attacks";
+import type { Gesture } from "../combat/MouseFight";
 import type { FighterOptions } from "../entities/Fighter";
 import { NAMES } from "../cinematic/script";
 
@@ -13,7 +14,7 @@ export const GOONS: Record<GoonId, FighterOptions> = {
     model: "goon6",
     name: NAMES.goon6,
     height: 1.83,
-    maxHealth: 70,
+    maxHealth: 95,
     death: "backward",
   },
   goon3: {
@@ -35,75 +36,62 @@ export const GOONS: Record<GoonId, FighterOptions> = {
   goon1: { model: "goon1", name: NAMES.goon1, height: 1.79 },
 };
 
+/** How a button of the mouse is used. */
+export type MouseUse = Gesture | "block";
+
 /** What the frozen screen asks for. */
 export interface Prompt {
-  key: "1" | "2" | "3" | "4" | "5";
+  use: MouseUse;
   title: string;
   text: string;
 }
 
 export interface PunchLesson extends Prompt {
-  attack: AttackName;
+  /** Shanto's answer: these blows, one after the other. */
+  blows: AttackName[];
 }
 
-/** The three punches, taught one after the other. */
+/** The left button, taught one use after the other. */
 export const PUNCHES: PunchLesson[] = [
   {
-    key: "1",
-    attack: "jab",
-    title: "সোজা ঘুষি",
-    text: "সে মারতে আসছে! 1 চেপে আগে মারো",
+    use: "click",
+    blows: ["jab"],
+    title: "ঘুষি",
+    text: "সে মারতে আসছে! মাউসের বাম বোতাম (LMB) চেপে আগে মারো",
   },
   {
-    key: "2",
-    attack: "cross",
-    title: "জোরে ঘুষি",
-    text: "আবার আসছে! এবার 2 চাপো",
+    use: "double",
+    blows: ["jab", "hook"],
+    title: "কম্বো",
+    text: "আবার আসছে! এবার LMB দ্রুত দুবার চাপো",
   },
   {
-    key: "3",
-    attack: "hook",
-    title: "পাশ থেকে ঘুষি",
-    text: "আরেকবার! এবার 3 চাপো",
+    use: "hold",
+    blows: ["kick"],
+    title: "লাথি",
+    text: "আরেকবার! এবার LMB একটু চেপে ধরে রাখো",
   },
 ];
 
 export const BLOCK: Prompt = {
-  key: "5",
+  use: "block",
   title: "ব্লক",
-  text: "দুজন একসাথে মারছে! 5 চেপে ঠেকাও",
+  text: "দুজন একসাথে মারছে! মাউসের ডান বোতাম (RMB) চেপে ঠেকাও",
 };
 
 export const KICK: Prompt = {
-  key: "4",
+  use: "hold",
   title: "লাথি",
-  text: "4 চেপে এক লাথিতে দুজনকে ফেলো",
+  text: "LMB চেপে ধরে এক লাথিতে দুজনকে ফেলো",
 };
 
-/** Short reminders during the free fights: [text, key, text, key, ...]. */
+/** What the mouse does in a fight, in one line. */
+export const FIGHT_KEYS = "LMB ঘুষি, দ্রুত দুবার LMB কম্বো, LMB চেপে ধরে লাথি, RMB চেপে ধরে ব্লক";
+
+/** Short reminders during the free fights. */
 export const HINTS = {
-  first: [
-    "এবার নিজে লড়ো! ",
-    "1",
-    " ",
-    "2",
-    " ",
-    "3",
-    ` চেপে ${NAMES.goon6}কে হারাও।`,
-  ],
-  pair: [
-    "",
-    "1",
-    " ",
-    "2",
-    " ",
-    "3",
-    " ঘুষি, ",
-    "4",
-    " লাথি, ",
-    "5",
-    " চেপে ধরে ব্লক। দুজনকেই হারাও।",
-  ],
+  first: `এবার নিজে লড়ো! LMB ঘুষি, দ্রুত দুবার LMB কম্বো, LMB চেপে ধরে লাথি। ${NAMES.goon6}কে হারাও।`,
+  pair: `${FIGHT_KEYS}। দুজনকেই হারাও।`,
 };
 
 /** Words of the last scene. The length is the length of the recording. */

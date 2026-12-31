@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { Fighter, type FighterOptions } from "./Fighter";
 import type { ClipName } from "../engine/AssetLoader";
-import type { AttackName } from "../combat/attacks";
+import { COMBO, type AttackName } from "../combat/attacks";
+import { MouseFight } from "../combat/MouseFight";
 import type { Input } from "../engine/Input";
 import type { ThirdPersonCamera } from "../engine/ThirdPersonCamera";
 import type { CollisionWorld } from "../engine/Collision";
@@ -26,15 +27,6 @@ const SQUEEZE = 0.12;
 /** He walks down a step or a slope; what is lower than this he falls down. */
 const LEDGE = 0.5;
 
-/** Keys for the fight moves (top row or number pad). */
-const ATTACK_KEYS: [string[], AttackName][] = [
-  [["Digit1", "Numpad1"], "jab"],
-  [["Digit2", "Numpad2"], "cross"],
-  [["Digit3", "Numpad3"], "hook"],
-  [["Digit4", "Numpad4"], "kick"],
-];
-const BLOCK_KEYS = ["Digit5", "Numpad5"];
-
 /** Enemies closer than this put Shanto in fighting stance. */
 const FIGHT_RANGE = 6;
 /** Punches turn to an enemy this close. */
@@ -50,7 +42,7 @@ const FIDGET = 8;
  * The hero the player controls (Shanto).
  * Fighter gives him life, punches, blocking and hit reactions.
  * This class adds the keyboard: W A S D walk, Shift run, Space jump, C crouch,
- * 1 2 3 punches, 4 kick, 5 (hold) block.
+ * and in a fight the mouse: left button strikes, right button blocks (see MouseFight).
  */
 export class Player extends Fighter {
   private static readonly WALK_SPEED = 1.9; // metres per second
@@ -81,6 +73,7 @@ export class Player extends Fighter {
   /** Seconds for the change to walking; longer when he comes out of the water. */
   private rising = 0.25;
   private inFight = false;
+  private readonly mouse = new MouseFight();
   /** On one knee, or going with bent knees. */
   private crouching = false;
   /** He sits or lies down somewhere; another class moves him meanwhile. */
@@ -127,9 +120,10 @@ export class Player extends Fighter {
   override startAttack(
     name: AttackName,
     target: Fighter | null = null,
-    landsIn = Infinity,
+    landsIn?: number,
+    recover?: number,
   ): boolean {
-    if (!super.startAttack(name, target, landsIn)) return false;
+    if (!super.startAttack(name, target, landsIn, recover)) return false;
     this.crouching = false;
     this.speed = 0;
     this.moveState = null;
@@ -222,6 +216,23 @@ export class Player extends Fighter {
     this.setAnimationSpeed(1);
   }
 
+  /** What the buttons of the mouse say: he blocks, or the next blow comes. */
+  private strikes(dt: number, input: Input, nearest: Fighter): void {
+    const { mouse } = this;
+    if (this.state === "hurt" || this.state === "down" || this.state === "dead") return mouse.forget();
+    mouse.update(dt, input);
+    this.setBlocking(mouse.blocks(input));
+    const blow = mouse.next();
+    if (!blow || !this.canAct) return;
+    mouse.take();
+    // Auto-aim: turn to the closest enemy if he is near.
+    const aim = nearest.root.position.distanceTo(this.root.position) < AIM_RANGE ? nearest : null;
+    if (aim) this.turnTowards(aim.root.position, 0);
+    // what belongs to a combo comes quickly after the blow before
+    const quick = mouse.next()?.quick;
+    this.startAttack(blow.attack, aim, blow.quick ? COMBO.lands : undefined, quick ? COMBO.recover : undefined);
+  }
+
   /** Reads the keys, moves Shanto, starts punches and picks the right animation. */
   control(
     dt: number,
@@ -235,21 +246,11 @@ export class Player extends Fighter {
       !!nearest &&
       nearest.root.position.distanceTo(this.root.position) < FIGHT_RANGE;
 
-    // 1. Fight keys (only on the ground).
-    if (this.grounded && !this.floating) {
-      this.setBlocking(BLOCK_KEYS.some((k) => input.isDown(k)));
-      for (const [keys, attack] of ATTACK_KEYS) {
-        if (!keys.some((k) => input.wasPressed(k))) continue;
-        // Auto-aim: turn to the closest enemy if he is near.
-        const aim =
-          nearest &&
-          nearest.root.position.distanceTo(this.root.position) < AIM_RANGE
-            ? nearest
-            : null;
-        if (this.canAct && aim) this.turnTowards(aim.root.position, 0);
-        this.startAttack(attack, aim);
-        break;
-      }
+    // 1. The mouse fights, but only where there is somebody to fight (only on the ground).
+    if (nearest && this.grounded && !this.floating) this.strikes(dt, input, nearest);
+    else {
+      this.mouse.forget();
+      this.setBlocking(false);
     }
 
     // 2. Busy (punching, blocking, hurt, on the ground)? Then no walking.

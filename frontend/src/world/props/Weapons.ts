@@ -8,6 +8,8 @@ abstract class InHand {
   readonly root = new THREE.Group();
   /** null = it is not there. */
   holder: Character | null = null;
+  /** How far his fingers are closed round it. */
+  protected readonly fist: number = 0.86;
 
   protected add(shape: THREE.BufferGeometry, material: THREE.Material, at: [number, number, number] = [0, 0, 0]): void {
     const mesh = new THREE.Mesh(shape, material);
@@ -22,7 +24,7 @@ abstract class InHand {
     root.visible = holder !== null;
     if (!holder) return;
     const { pose } = holder;
-    pose.curlFingers("Right", 0.86, 1);
+    pose.curlFingers("Right", this.fist, 1);
     holder.root.updateMatrixWorld(true);
     const { fingers, palm } = pose.handAxes("Right");
     const thumb = fingers.clone().cross(palm).normalize();
@@ -30,7 +32,12 @@ abstract class InHand {
     const last = pose.worldPosition("RightHandRing1", new THREE.Vector3());
     root.position.copy(first.lerp(last, 0.5)).addScaledVector(palm, 0.034).addScaledVector(fingers, 0.012);
     this.lie(fingers, palm, thumb);
+    root.updateMatrixWorld(true);
+    pose.bendThumb("Right", root.localToWorld(this.thumbAt.clone()), 1);
   }
+
+  /** The tip of his thumb lies here on it. */
+  protected abstract readonly thumbAt: THREE.Vector3;
 
   protected abstract lie(fingers: THREE.Vector3, palm: THREE.Vector3, thumb: THREE.Vector3): void;
 
@@ -41,6 +48,8 @@ abstract class InHand {
 
 /** A knife with a wooden handle. The blade points to +Y, its edge to +Z. */
 export class Knife extends InHand {
+  protected readonly thumbAt = new THREE.Vector3(-0.012, 0.05, -0.014);
+
   constructor() {
     super();
     const steel = new THREE.MeshStandardMaterial({ color: "#b9c0c6", roughness: 0.24, metalness: 0.85 });
@@ -58,9 +67,10 @@ export class Knife extends InHand {
     this.root.visible = false;
   }
 
-  protected lie(fingers: THREE.Vector3, _palm: THREE.Vector3, thumb: THREE.Vector3): void {
-    const z = fingers.clone();
-    this.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(thumb.clone().cross(z), thumb, z));
+  /** It lies aslant in his palm: the blade goes on where his arm ends, with its edge to the inner side. */
+  protected lie(fingers: THREE.Vector3, palm: THREE.Vector3, thumb: THREE.Vector3): void {
+    const y = fingers.clone().multiplyScalar(0.8).addScaledVector(thumb, 0.6);
+    this.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(palm), y, palm));
   }
 }
 
@@ -69,6 +79,8 @@ const FLASH = 0.075;
 
 /** A small pistol. The barrel points to +Z. */
 export class Pistol extends InHand {
+  protected override readonly fist = 0.72;
+  protected readonly thumbAt = new THREE.Vector3(0.017, 0.036, 0.034);
   private readonly fire: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
   private readonly halos = new Halos();
   private left = 0;
@@ -110,7 +122,15 @@ export class Pistol extends InHand {
   }
 
   protected lie(fingers: THREE.Vector3, palm: THREE.Vector3, thumb: THREE.Vector3): void {
-    this.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm.clone().negate(), thumb, fingers));
+    // the handle stands deep in his hand
+    this.root.position.addScaledVector(fingers, -0.03).addScaledVector(palm, -0.014);
+    this.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm, thumb, fingers));
+  }
+
+  override finish(): void {
+    super.finish();
+    // the first finger lies on the trigger, not round the handle
+    this.holder?.pose.openFinger("Right", "Index", 0.42);
   }
 
   override dispose(): void {

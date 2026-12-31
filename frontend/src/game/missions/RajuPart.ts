@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { SONG } from "../../audio/Song";
 import type { Hurt, Wound } from "../../world/props/Blood";
 import type { Point } from "../../world/valopur/plan";
 import { type Story, until, untilOr, wait } from "../story";
 import { EAST, WEST } from "../villagers";
 import { Action } from "./FilmScene";
-import { SeizedPart } from "./SeizedPart";
+import { SearchPart } from "./SearchPart";
 import { axes, eyesOf } from "./body";
 import { FIELD, HOME, RUNS } from "./end";
 import { SAYS } from "./endLines";
@@ -22,8 +23,8 @@ const LURK: { from: Point; to: Point }[] = [
 const APART = 2.3;
 const CHEST: Hurt = { bone: "Spine2", ahead: 0.12, up: 0.05, right: -0.05, stain: 0.15, runs: 1.9 };
 
-/** The last film, second part: Raju learns it, but he does not get to Shanto. */
-export abstract class RajuPart extends SeizedPart {
+/** The last film, third part: Raju learns it, but he does not get to Shanto. */
+export abstract class RajuPart extends SearchPart {
   private readonly calls = new Action();
   private readonly aims = new Action();
 
@@ -31,7 +32,8 @@ export abstract class RajuPart extends SeizedPart {
     const { crew, film, screen, things } = this;
     const { raju, men } = crew;
     const { phone } = things;
-    yield* this.pass("একই রাতে, রাজুর বাড়ি", () => {
+    yield* this.pass("সেই রাতে, রাজুর বাড়ি", () => {
+      this.hour("night");
       crew.show(raju, ...men);
       crew.masked = true;
       this.folk.clear(this.on([HOME[0], HOME[1]]), 14, true);
@@ -52,10 +54,10 @@ export abstract class RajuPart extends SeizedPart {
     screen.set({ black: false });
     yield* wait(0.7);
     film.speak(null, SAYS.secret);
-    yield* wait(2.1);
+    yield* wait(1.1);
     this.feel("surprised", raju);
     film.shoot([eyes.x + 0.75, eyes.y + 0.03, eyes.z + 1.0], [eyes.x + 0.68, eyes.y + 0.03, eyes.z + 0.9], [eyes.x, eyes.y - 0.05, eyes.z], 33, 6, MOON);
-    yield* wait(SAYS.secret.length - 2);
+    yield* wait(SAYS.secret.length - 0.6);
     film.silence();
     this.calls.on = false;
     this.feel("worried", raju);
@@ -141,6 +143,8 @@ export abstract class RajuPart extends SeizedPart {
     this.lightAt(new THREE.Vector3(x + 0.9, 2.3, z + 1.5), 2.4, "#cfdcff");
     yield* wait(0.3);
     this.sound("shot.mp3", 1);
+    this.singer = true;
+    this.mourn(SONG.born);
     pistol.shoot();
     kick = 1;
     grip.loose();
@@ -188,7 +192,9 @@ export abstract class RajuPart extends SeizedPart {
     this.gesture = null;
     men.forEach((man, i) => {
       this.look(man, null);
-      this.goes(man, [[at.x + 3.4 + i * 0.4, at.z - 1.3 + i * 1.1], [at.x + 10, at.z - 3 + i * 1.2]], 1.5);
+      // the one on this side goes round behind the camera
+      const side = i === 1 ? 4.4 : -1.3 + i * 1.1;
+      this.goes(man, [[at.x + (i === 1 ? 1 : 3.4 + i * 0.4), at.z + side], [at.x + 10, at.z + side - 0.6]], 1.5);
     });
     film.shoot([at.x + 1.1, at.y + 1.15, at.z + 1.5], [at.x + 0.95, at.y + 1.0, at.z + 1.3], [at.x + 0.1, at.y, at.z], 40, 5, MOON);
     this.lightAt(at.clone().add({ x: 0.6, y: 1.5, z: 0.9 }), 2.2, "#cfdcff");

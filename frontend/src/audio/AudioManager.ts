@@ -1,4 +1,5 @@
 import { SettingsManager, type Settings } from "../game/SettingsManager";
+import { Song } from "./Song";
 
 export type Channel = "music" | "voice" | "effects";
 
@@ -35,6 +36,7 @@ export class AudioManager {
   private readonly loops = new Map<string, HTMLAudioElement>();
   /** Rain and wind, by the name of the file: how loud each is. */
   private readonly weather = new Map<string, GainNode>();
+  private lastSong: Song | null = null;
   private settings: Settings;
   private readonly base = import.meta.env.BASE_URL;
 
@@ -104,6 +106,21 @@ export class AudioManager {
   stopVoice(): void {
     this.voice?.pause();
     this.voice = null;
+  }
+
+  /** The song of the last film. */
+  get song(): Song {
+    this.lastSong ??= new Song(this.wake(), this.base, () => this.volume("music"));
+    return this.lastSong;
+  }
+
+  /** The song waits while the game is paused, if there is one. */
+  holdSong(on: boolean): void {
+    this.lastSong?.hold(on);
+  }
+
+  stopSong(): void {
+    this.lastSong?.stop();
   }
 
   /** The sound of a place in public/audio/sfx/, in a loop; loud = 0 to 1, 0 stops it. */

@@ -37,3 +37,11 @@ export const CAPTIVE: Place = [57.6, -84.2, 0];
 /** Behind the microphone; there he falls, too. */
 export const SPEAKER: Point = [-4, -65.22];
 export const LIES: Point = [-4, -66.0];
+
+/** On the lane in the west the village carries Raju to his grave, and there it is. */
+export const LAST_WAY: Point = [-64, -53];
+export const GRAVE: Point = [-93, -82];
+
+/** The police come to the old house, and where they lead Moti Sardar away. */
+export const RAID: { from: Point; to: Point } = { from: [39, -79.6], to: [52.4, -79.6] };
+export const LED: Point = [60.6, -81.4];
