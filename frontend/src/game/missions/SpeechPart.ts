@@ -5,13 +5,13 @@ import { CHAIRS } from "../../world/props/MeetingGround";
 import { SpeechStage } from "../../world/props/SpeechStage";
 import { useHero } from "../heroStore";
 import type { Point } from "../../world/valopur/plan";
-import { type Story, until, untilOr, wait } from "../story";
-import { EAST, NORTH, SOUTH, WEST } from "../villagers";
+import { type Story, untilOr, wait } from "../story";
+import { NORTH, SOUTH, WEST } from "../villagers";
 import { Audience } from "./Audience";
 import { KaluPart } from "./KaluPart";
-import { axes, eyesOf } from "./body";
-import { CAPTIVE, LIES, SPEAKER } from "./end";
+import { LIES, SPEAKER } from "./end";
 import { SAYS } from "./endLines";
+import { shocked } from "./seize";
 
 /** Far away in the south somebody has a rifle. */
 const FAR: [x: number, y: number, z: number] = [-9.5, 4.6, -24];
@@ -23,7 +23,7 @@ const COMES: Point[] = [[1.6, -65.6], [-1.6, -65.5], SPEAKER];
 const SEATS = { rahim: 0, majhi: 2, granny: 3 };
 const HEART: Hurt = { bone: "Spine2", ahead: 0.125, up: 0.045, right: -0.05, stain: 0.135, runs: 1.9 };
 
-/** The last film, fourth part: the speech of Shanto, and the shot. */
+/** The last film, sixth part: the speech of Shanto, and the shot. */
 export abstract class SpeechPart extends KaluPart {
   private listeners: Audience | null = null;
 
@@ -34,7 +34,7 @@ export abstract class SpeechPart extends KaluPart {
 
   protected *speech(): Story {
     const { hero, people, film, screen, audience } = this;
-    yield* this.pass("পরদিন সকালে, স্কুলের মাঠে", () => this.gathers());
+    yield* this.pass("চল্লিশ দিন পর, রাজুর স্মরণে গ্রামের সভা", () => this.gathers());
     this.loud.crowd = 0.35;
     film.shoot([-9.4, 3.1, -51.4], [-8.2, 2.85, -52.6], [-3.9, 1.6, -64], 46, 5);
     yield* wait(0.3);
@@ -53,13 +53,26 @@ export abstract class SpeechPart extends KaluPart {
     this.atMicrophone(SAYS.absent.length + 1);
     yield* wait(0.4);
     yield* film.say(hero, SAYS.absent);
-    // the chair beside the teacher is empty
+    // on the chair beside the teacher stands only his picture
     const [x, z] = CHAIRS[1];
     this.look(people.teacher, this.on([x, z]).add({ x: 0, y: 0.8, z: 0 }));
-    film.shoot([x + 1.15, UP + 1.75, z + 2.5], [x + 1.0, UP + 1.7, z + 2.3], [x - 0.35, UP + 0.85, z], 36, 4);
-    yield* wait(2.1);
+    film.shoot([x + 0.95, UP + 1.45, z + 2.3], [x + 0.75, UP + 1.35, z + 1.9], [x - 0.3, UP + 0.8, z], 36, 4);
+    yield* wait(2.6);
     this.look(people.teacher, hero);
-    this.feel("happy", hero);
+    // he knows what it may cost, and says it all the same
+    this.feel("angry", hero);
+    this.atMicrophone(SAYS.names.length + 1);
+    yield* wait(0.35);
+    yield* film.say(hero, SAYS.names);
+    this.feel("surprised", people.rahim, people.majhi, people.teacher, this.crew.granny);
+    this.loud.crowd = 0.45;
+    film.shoot([-4.7, 1.5, -63.3], [-4.5, 1.46, -63.1], [-2.2, 0.98, -61.0], 40, 3);
+    yield* wait(1.9);
+    this.loud.crowd = 0.1;
+    film.shoot([-5.3, UP + 1.55, -62.9], [-5.15, UP + 1.55, -63.05], [-4.0, UP + 1.45, -65.2], 34, SAYS.proof.length + 1);
+    yield* wait(0.3);
+    yield* film.say(hero, SAYS.proof);
+    this.feel("calm", hero);
     this.atMicrophone(SAYS.leader.length + 1);
     yield* wait(0.3);
     yield* film.say(hero, SAYS.leader);
@@ -70,15 +83,13 @@ export abstract class SpeechPart extends KaluPart {
     yield* wait(2.6);
     audience.claps.on = false;
     yield* this.shot();
-    yield* this.hears();
-    yield* this.farewell();
   }
 
   /** Behind the black picture everybody takes his place. */
   private gathers(): void {
     const { hero, people, crew, audience, world, folk, things } = this;
     const { teacher, rahim, majhi } = people;
-    this.hour(false);
+    this.hour("day");
     folk.takeField(true);
     world.meeting.here = world.meeting.raised = true;
     // on this day he wears white
@@ -89,6 +100,10 @@ export abstract class SpeechPart extends KaluPart {
     this.sit(teacher, CHAIRS[0], SOUTH);
     for (const [who, seat] of [[rahim, SEATS.rahim], [majhi, SEATS.majhi], [crew.granny, SEATS.granny]] as const)
       this.sit(who, world.meeting.seat(0, seat), NORTH);
+    const { raju } = things.portraits;
+    raju.position.copy(this.on(CHAIRS[1])).add({ x: 0, y: 0.465, z: -0.1 });
+    raju.rotation.x = -0.2;
+    raju.visible = true;
     this.put(hero, COMES[0], WEST);
     for (const who of [teacher, rahim, majhi, crew.granny]) this.look(who, hero);
     this.feel("sad", hero);
@@ -128,104 +143,25 @@ export abstract class SpeechPart extends KaluPart {
     }
     this.feel("fading", hero);
     this.perform(hero, "death_backward", 60);
-    audience.restless = true;
+    audience.restless = audience.shock.on = true;
     this.loud.crowd = 0.9;
-    yield* this.bleeds(wound, 1.5);
+    yield* this.bleeds(wound, 1.6);
     film.shoot([0.6, UP + 1.75, -61.3], [0.4, UP + 1.7, -61.6], [-3.9, UP + 0.7, -65.6], 40, 4);
     // the old teacher runs to him
     this.stands(teacher);
     teacher.play("idle", 0.2);
     this.feel("sad", teacher);
     this.look(teacher, hero);
+    this.send(teacher, [LIES[0] - 0.95, LIES[1] + 0.75], 1.3);
+    yield* this.bleeds(wound, 2.7);
+    // on the first bench nobody can believe it
+    film.shoot([-4.5, 1.45, -63.2], [-4.3, 1.42, -63.0], [-2.0, 0.95, -61.0], 40, 4);
+    yield* this.bleeds(wound, 2.6);
+    film.shoot([-2.5, UP + 1.5, -63.7], [-2.65, UP + 1.4, -63.9], [-4.6, UP + 0.85, -65.6], 42, 4);
     film.speak(teacher, SAYS.cry);
-    this.send(teacher, [LIES[0] - 0.95, LIES[1] + 0.75], 3);
-    yield* this.bleeds(wound, SAYS.cry.length - 0.4);
+    yield* this.bleeds(wound, SAYS.cry.length);
     film.silence();
     yield* this.black(0.6);
-  }
-
-  /** In the old house at the river Mitu hears the shot, and she knows. */
-  private *hears(): Story {
-    const { crew, people, film, screen, things } = this;
-    const { mitu } = people;
-    const { chair, gag } = things;
-    const [x, z, turned] = CAPTIVE;
-    const at = this.on([x, z]);
-    this.loud.crowd = 0;
-    this.fresh(mitu);
-    crew.show(crew.granny);
-    this.sit(mitu, [x, z], turned);
-    chair.stand(at.x, at.y, at.z, turned);
-    chair.loosen();
-    chair.root.visible = gag.on = true;
-    this.feel("worried", mitu);
-    film.shoot([x + 0.95, 1.35, z + 2.3], [x + 0.75, 1.32, z + 1.95], [x, 1.02, z], 36, 6);
-    // the ropes are laid round her as she sits there
-    yield* until(() => !mitu.resting);
-    yield* wait(0.2);
-    chair.tie(mitu);
-    screen.set({ black: false });
-    yield* wait(1.1);
-    this.sound("shot-far.mp3", 1);
-    this.feel("surprised", mitu);
-    this.look(mitu, new THREE.Vector3(x - 2.6, 1.5, z + 8));
-    yield* wait(1.1);
-    const face = eyesOf(mitu);
-    film.shoot([face.x + 0.28, face.y + 0.02, face.z + 0.98], [face.x + 0.24, face.y + 0.02, face.z + 0.86], [face.x, face.y - 0.06, face.z], 34, 4);
-    this.feel("sad", mitu);
-    yield* wait(2.3);
-    yield* this.black(0.7);
-    chair.root.visible = gag.on = false;
-    this.stands(mitu);
-  }
-
-  /** The village stands round him. */
-  private *farewell(): Story {
-    const { hero, people, film, screen, crew, audience, things } = this;
-    const { teacher, rahim, majhi } = people;
-    const { blood } = things;
-    this.loud.crowd = 0.1;
-    this.lieDead(hero, "death_backward", LIES, SOUTH);
-    const chest = hero.pose.worldPosition("Spine2", new THREE.Vector3());
-    blood.pool(chest.x + 0.12, chest.z + 0.05, 0.6, 0.16, 0.34);
-    this.feel("fading", hero);
-    this.feel("sad", teacher, rahim, majhi, crew.granny);
-    // they have come nearer, and nobody speaks
-    this.fresh(teacher, rahim, majhi, crew.granny);
-    this.put(teacher, [-4.85, -66.35], EAST);
-    teacher.play("crouch", 0);
-    this.lies(teacher);
-    this.look(teacher, hero);
-    this.put(rahim, [-5.5, -64.3], 2.5);
-    this.put(majhi, [-2.35, -66.7], WEST);
-    this.put(crew.granny, [-2.5, -65.2], -2.0);
-    for (const who of [rahim, majhi, crew.granny]) {
-      this.look(who, hero);
-      this.fold(who);
-    }
-    audience.restless = false;
-    audience.target = new THREE.Vector3(LIES[0], UP + 0.4, LIES[1]);
-    yield* wait(0.3);
-    // on one knee his eyes are only so high
-    const eyes = this.on([-4.85, -66.35]);
-    eyes.y += 1.06;
-    const { ahead, right } = axes(EAST);
-    const near = (far: number, side: number, up: number) =>
-      eyes.clone().addScaledVector(ahead, far).addScaledVector(right, side).setY(eyes.y + up).toArray();
-    film.shoot(near(1.7, -0.95, 0.12), near(1.5, -0.85, 0.1), near(0.12, 0, -0.2), 36, 4, 1.15);
-    screen.set({ black: false });
-    yield* wait(2.4);
-    const face = eyesOf(hero);
-    film.shoot([face.x + 0.06, face.y + 1.05, face.z + 0.62], [face.x + 0.05, face.y + 0.92, face.z + 0.52], [face.x, face.y - 0.02, face.z + 0.12], 36, 7, 1.15);
-    yield* wait(1.9);
-    this.loud.crowd = 0;
-    this.feel("asleep", hero);
-    yield* wait(2.3);
-    // the whole village stands still
-    film.shoot([-0.6, 3.5, -60.4], [-0.2, 5.6, -58.2], [-4.0, 0.9, -65.4], 44, 8);
-    yield* wait(5.2);
-    screen.set({ black: true });
-    yield* wait(1.4);
   }
 
   /** Behind the black picture: the day is over. */
@@ -239,5 +175,7 @@ export abstract class SpeechPart extends KaluPart {
   protected override hands(dt: number): void {
     super.hands(dt);
     this.audience.finish(dt);
+    const { granny } = this.crew;
+    if (this.audience.shock.on && !granny.resting) shocked(granny, this.audience.shock.far, true);
   }
 }

@@ -11,13 +11,21 @@ export const SAYS = {
     text: "কে তোমরা? ছাড়ো আমাকে! ছাড়ো!",
     length: 3.16,
   },
+  // they look for her
+  threat: {
+    file: "end-threat.mp3",
+    shapes: "endThreat",
+    name: NAMES.goon1,
+    text: "মুখ খুললে, মিতুরে আর জিন্দা পাবি না।",
+    length: 3.42,
+  },
   // Raju
   secret: {
     file: "end-secret.mp3",
     shapes: "endSecret",
     name: "অচেনা কণ্ঠ",
-    text: "রাজু ভাই, মিতুরে মতির লোক তুইলা নিছে! কাইল শান্ত ভাইরেও মারবো!",
-    length: 5.22,
+    text: "রাজু ভাই, মিতুরে মতির লোক তুইলা নিছে!",
+    length: 3.19,
   },
   warn: {
     file: "end-warn.mp3",
@@ -38,8 +46,8 @@ export const SAYS = {
     file: "end-bullet.mp3",
     shapes: "endBullet",
     name: NAMES.goon1,
-    text: "আইজ ভাষণের মাঝখানে, এক গুলি।",
-    length: 3.47,
+    text: "ভাষণের মাঝখানে, এক গুলি।",
+    length: 2.69,
   },
   where: {
     file: "end-where.mp3",
@@ -62,6 +70,21 @@ export const SAYS = {
     text: "লাশটা গাঙে ভাসায়া দে।",
     length: 2.51,
   },
+  // at the grave
+  alone: {
+    file: "end-alone.mp3",
+    shapes: "endAlone",
+    name: NAMES.shanto,
+    text: "একে একে সবাই চলে গেল, স্যার। সব আমার জন্য।",
+    length: 4.36,
+  },
+  winning: {
+    file: "end-winning.mp3",
+    shapes: "endWinning",
+    name: NAMES.teacher,
+    text: "তুমি থামলে ওরাই জিতে যাবে, বাবা।",
+    length: 2.9,
+  },
   // before the people
   absent: {
     file: "end-absent.mp3",
@@ -69,6 +92,20 @@ export const SAYS = {
     name: NAMES.shanto,
     text: "আজ আমার ভাই রাজু এখানে নেই।",
     length: 2.69,
+  },
+  names: {
+    file: "end-names.mp3",
+    shapes: "endNames",
+    name: NAMES.shanto,
+    text: "রাজুকে কে মেরেছে, আজ আমি তার নাম বলব।",
+    length: 3.68,
+  },
+  proof: {
+    file: "end-proof.mp3",
+    shapes: "endProof",
+    name: NAMES.shanto,
+    text: "সব প্রমাণ আমি থানায় পাঠিয়ে দিয়েছি।",
+    length: 2.56,
   },
   leader: {
     file: "end-leader.mp3",
@@ -90,5 +127,19 @@ export const SAYS = {
     name: NAMES.teacher,
     text: "শান্ত! শান্ত বাবা!",
     length: 3.0,
+  },
+  eyes: {
+    file: "end-eyes.mp3",
+    shapes: "endEyes",
+    name: NAMES.mitu,
+    text: "চোখ খোলো, এমপি সাহেব...",
+    length: 3.06,
+  },
+  just: {
+    file: "end-just.mp3",
+    shapes: "endJust",
+    name: NAMES.shanto,
+    text: "শুধু... শান্ত।",
+    length: 2.19,
   },
 } satisfies Record<string, Line>;

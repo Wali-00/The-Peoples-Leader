@@ -43,7 +43,7 @@ export class DriftingGamcha {
 }
 
 /** Red and white checks, as they are woven. */
-function checks(): THREE.CanvasTexture {
+export function checks(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 172;

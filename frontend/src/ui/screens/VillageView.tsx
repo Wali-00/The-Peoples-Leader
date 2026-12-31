@@ -28,6 +28,7 @@ import { LoadMeter } from "./LoadMeter";
 import { MenuButton } from "./MenuButton";
 import { LoadingCurtain } from "./LoadingCurtain";
 import { MiniMap } from "./MiniMap";
+import { KeyWords } from "./MouseKey";
 import { MissionBadge } from "./MissionBadge";
 import { MissionDone } from "./MissionDone";
 import { MissionPanel } from "./MissionPanel";
@@ -49,8 +50,6 @@ import { WorkMenu } from "./WorkMenu";
 
 /** About so many files make the village. */
 const FILES = 500;
-/** The name of a key in a hint, a letter or a number: it is drawn as a key. */
-const KEY_NAME = /\b([A-Z]|[1-5])\b/;
 
 interface Village {
   game: Game;
@@ -107,6 +106,7 @@ export function VillageView() {
       loading.stop();
       useMissions.getState().setOpen(false);
       AudioManager.get().stopVoice();
+      AudioManager.get().stopSong();
       life?.dispose();
       game.dispose();
       gameRef.current = null;
@@ -116,6 +116,7 @@ export function VillageView() {
   useEffect(() => {
     gameRef.current?.setPaused(paused || map || list || ending);
     AudioManager.get().pauseVoice(paused);
+    AudioManager.get().holdSong(paused || map || list);
     if (paused || ending) AudioManager.get().hushPlaces();
   }, [paused, map, list, ending]);
 
@@ -211,7 +212,7 @@ export function VillageView() {
         <>
           {view.hint && (
             <div className={view.film ? "tutorial in-film" : "tutorial"}>
-              {view.hint.split(KEY_NAME).map((part, i) => (i % 2 ? <kbd key={i}>{part}</kbd> : part))}
+              <KeyWords text={view.hint} />
             </div>
           )}
           {view.part === "menu" && CLICKED.has(view.shop) && <DeskPointer life={village.life} aims={view.photos !== null} />}

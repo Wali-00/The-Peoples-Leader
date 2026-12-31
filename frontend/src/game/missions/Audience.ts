@@ -6,6 +6,7 @@ import type { Townsfolk } from "../Townsfolk";
 import { NORTH, type Villager } from "../villagers";
 import { Action } from "./FilmScene";
 import { applaud } from "./gestures";
+import { shocked } from "./seize";
 
 /** Those who sit on the benches: where they usually are, and their row and seat. */
 const SEATED: [who: Villager, near: Point, row: number, seat: number][] = [
@@ -45,6 +46,8 @@ export class Audience {
   /** They look at this. */
   target: THREE.Vector3 | null = null;
   readonly claps = new Action();
+  /** They have seen something terrible. */
+  readonly shock = new Action();
   /** The lights are out: heads turn round. */
   restless = false;
   private readonly guests: Guest[];
@@ -71,6 +74,7 @@ export class Audience {
   gather(): void {
     this.restless = false;
     this.claps.stop();
+    this.shock.stop();
     this.guests.forEach(({ body, at: [x, z], sits }, i) => {
       this.folk.call(body);
       this.folk.act(body, true);
@@ -100,6 +104,7 @@ export class Audience {
     if (!this.target) return;
     this.time += dt;
     const claps = this.claps.update(dt, 6);
+    const shock = this.shock.update(dt, 3.2);
     this.guests.forEach((guest, i) => {
       const { body, beat } = guest;
       if (body.resting) return;
@@ -114,6 +119,7 @@ export class Audience {
       guest.gaze.lerp(this.look, 1 - Math.exp(-(2.5 + beat * 2) * dt));
       body.pose.lookAt(guest.gaze, body.root.rotation.y, 0.75);
       applaud(body, this.time * (0.88 + beat * 0.3) + beat * 3, claps);
+      shocked(body, THREE.MathUtils.smoothstep(shock, 0.3 * beat, 0.7 + 0.3 * beat), i % 3 === 1);
     });
   }
 }

@@ -107,11 +107,13 @@ export abstract class Fighter extends Character {
    * Starts a punch or kick. Returns false if busy.
    * target = whoever it is for: he steps in until the fist can reach.
    * landsIn = hit after this many seconds, skipping the start of the swing.
+   * recover = seconds after the hit until he can act again.
    */
   startAttack(
     name: AttackName,
     target: Fighter | null = null,
     landsIn = Infinity,
+    recover = RECOVER_TIME,
   ): boolean {
     if (!this.canAct) return false;
     const info = ATTACKS[name];
@@ -120,7 +122,7 @@ export abstract class Fighter extends Character {
     this.timer = 0;
     this.target = target;
     this.hitAt = Math.min(landsIn, info.hitTime / ATTACK_SPEED);
-    this.stateEnd = this.hitAt + RECOVER_TIME;
+    this.stateEnd = this.hitAt + recover;
     this.hitDone = false;
     this.play(info.clip, 0.08, true, true);
     this.setAnimationTime(info.hitTime - this.hitAt * ATTACK_SPEED);

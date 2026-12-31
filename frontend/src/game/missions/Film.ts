@@ -28,6 +28,8 @@ interface Shot {
   fov: number;
   length: number;
   light: number;
+  /** The camera goes along with somebody; from = where he was at the beginning. */
+  along: { who: THREE.Object3D; from: THREE.Vector3 } | null;
 }
 
 /** Tools for a short film that plays in the village itself: camera, voices and faces. */
@@ -49,8 +51,13 @@ export class Film {
   /** A new picture; the camera glides from one point to the other. light: brighter for the shade. */
   shoot(from: Vec, to: Vec, look: Vec, fov: number, length: number, light = 1): void {
     const [a, b, c] = [from, to, look].map((p) => new THREE.Vector3(...p));
-    this.shot = { from: a, to: b, look: c, fov, length, light };
+    this.shot = { from: a, to: b, look: c, fov, length, light, along: null };
     this.shotTime = 0;
+  }
+
+  /** The camera of this picture goes along with him. */
+  goAlong({ root }: Character): void {
+    if (this.shot) this.shot.along = { who: root, from: root.position.clone() };
   }
 
   feel(who: Character, mood: Mood): void {
@@ -74,6 +81,11 @@ export class Film {
     this.speak(who, line);
     yield* wait(line.length + 0.15);
     this.silence();
+  }
+
+  /** Somebody speaks just now. */
+  get speaks(): boolean {
+    return this.speaker !== null;
   }
 
   moodOf(who: Character): Mood {
@@ -105,13 +117,16 @@ export class Film {
     const k = smoothstep(0, 1, this.shotTime / shot.length);
     // a camera in the hand of somebody never stands quite still
     const drift = (seed: number) => (noise(this.time * 0.8 + seed, seed) - 0.5) * 0.012;
-    game.camera.position.lerpVectors(shot.from, shot.to, k);
+    const { along } = shot;
+    const gone = along ? along.who.position.clone().sub(along.from).setY(0) : new THREE.Vector3();
+    const look = shot.look.clone().add(gone);
+    game.camera.position.lerpVectors(shot.from, shot.to, k).add(gone);
     game.camera.position.x += drift(11);
     game.camera.position.y += drift(23);
-    game.camera.lookAt(shot.look);
+    game.camera.lookAt(look);
     game.setLens(shot.fov);
     game.filmLight = shot.light;
-    game.focusPicture(shot.look);
+    game.focusPicture(look);
   }
 
   /** The film is over: everybody has his usual face again. */

@@ -31,6 +31,7 @@ import { PlanScene } from "./PlanScene";
 import { VictoryScene } from "./VictoryScene";
 import { MISSIONS } from "./missions";
 import { SAYS } from "./nightLines";
+import { FIGHT_KEYS } from "../openingFight";
 
 /** The steps of this mission. */
 const [PLAN, WAITING, FETCH, RIDE, FIGHT, HOME, SLEEP] = [0, 1, 2, 3, 4, 5, 6];
@@ -263,7 +264,7 @@ export class NightMission extends MissionPlay {
   /** What the screen tells him in the fight. */
   private help(): string | null {
     if (this.fight.fled) return "পালিয়ে গেলে চলবে না, আগুনের কাছে ফিরে যাও";
-    return explain("fight", "1 2 3 ঘুষি, 4 লাথি, 5 চেপে ধরে ব্লক");
+    return explain("strike", FIGHT_KEYS);
   }
 
   finish(dt: number, free: boolean): void {

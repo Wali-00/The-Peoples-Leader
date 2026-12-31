@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SONG } from "../../audio/Song";
 import type { Point } from "../../world/valopur/plan";
 import { type Story, until, untilOr, wait } from "../story";
 import { NORTH, WEST } from "../villagers";
@@ -34,8 +35,8 @@ export abstract class SeizedPart extends LastFilm {
     const { mitu } = people;
     const { men } = crew;
     const { car } = things;
-    yield* this.pass("সেই রাতে, মিতুর বাড়ির সামনে", () => {
-      this.hour(true);
+    yield* this.pass("নির্বাচনের এক মাস পর, মিতুর বাড়ির সামনে", () => {
+      this.hour("night");
       this.sweep();
       crew.show(...men);
       crew.masked = true;
@@ -48,6 +49,8 @@ export abstract class SeizedPart extends LastFilm {
     });
     // nobody sees yet who is behind the car
     crew.show();
+    this.singer = false;
+    this.sings(SONG.rest, 1.5);
     this.feel("happy", mitu);
     this.send(mitu, WALKS.to, 1.15);
     film.shoot([-51.6, 1.62, 26.2], [-51.7, 1.6, 26.6], [-53.4, 1.15, 34], 34, 6, MOON);

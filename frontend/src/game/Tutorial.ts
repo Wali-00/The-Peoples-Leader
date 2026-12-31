@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { COMBO } from "../combat/attacks";
+import { Clicks } from "../combat/MouseFight";
 import type { Game } from "../engine/Game";
 import type { Enemy } from "../entities/Enemy";
 import type { Player } from "../entities/Player";
@@ -16,10 +18,10 @@ import { until, untilOr, wait, type Director, type Story } from "./story";
 
 /** What the screen shows on top of the 3D picture. */
 export interface TutorialView {
-  /** Time stands still until this key is pressed. */
+  /** Time stands still until the mouse is used like this. */
   prompt: Prompt | null;
-  /** Short reminder: [text, key, text, key, ...]. */
-  hint: string[] | null;
+  /** Short reminder; LMB and RMB in it are drawn as buttons of a mouse. */
+  hint: string | null;
   /** Someone speaks. */
   line: { name: string; text: string } | null;
   /** A film scene: black bars, no life bar. */
@@ -50,8 +52,8 @@ type Part = "punches" | "first" | "pair" | "both";
 /**
  * The first fight, which is also the tutorial.
  * 1. One goon attacks three times. Each time the world freezes until the
- *    player presses 1, then 2, then 3. After that they fight for real.
- * 2. Two goons attack together: 5 to block, 4 to kick both, then a real fight.
+ *    player uses the left button: a click, two clicks, held. After that they fight for real.
+ * 2. Two goons attack together: the right button blocks, a kick throws both, then a real fight.
  * 3. The other three run away (EscapeScene), and this part of the story ends.
  */
 export class Tutorial implements Director {
@@ -149,16 +151,14 @@ export class Tutorial implements Director {
     this.set({ free: !on });
   }
 
-  /** The world stands still until the player presses the key. */
+  /** The world stands still until the player uses the mouse as he is told. */
   private *ask(prompt: Prompt): Story {
     this.timeSpeed = 0;
     this.set({ prompt });
     const { input } = this.game;
-    yield* until(
-      () =>
-        input.wasPressed(`Digit${prompt.key}`) ||
-        input.wasPressed(`Numpad${prompt.key}`),
-    );
+    const clicks = new Clicks();
+    if (prompt.use === "block") yield* until(() => input.wasPressed("MouseRight"));
+    else for (let dt = 0; clicks.update(dt, input) !== prompt.use; ) dt = yield;
     this.set({ prompt: null });
     this.timeSpeed = 1;
   }
@@ -172,9 +172,15 @@ export class Tutorial implements Director {
     goon.startAttack("cross", hero);
     yield* until(() => goon.timeToHit <= FREEZE_BEFORE || !this.isHitting(goon));
     yield* this.ask(lesson);
-    hero.startAttack(lesson.attack, goon, this.answerTime([goon]));
+    const [first, ...more] = lesson.blows;
+    hero.startAttack(first, goon, this.answerTime([goon]), more.length ? COMBO.recover : undefined);
     yield* until(() => goon.timeToHit === Infinity);
-    yield* untilOr(() => hero.canAct && goon.canAct, 3);
+    for (const blow of more) {
+      yield* untilOr(() => hero.canAct, 2);
+      hero.startAttack(blow, goon, COMBO.lands);
+    }
+    // after a kick he has to get up first
+    yield* untilOr(() => hero.canAct && goon.canAct, 5);
     // he staggers back, and tries again
     goon.goTo(this.beside(goon.root.position, 1.75), 1.2, true);
     yield* this.watching([goon], () => goon.hasArrived, 2);
@@ -192,7 +198,7 @@ export class Tutorial implements Director {
   }
 
   /** The player fights by himself until these goons are dead. */
-  private *fight(goons: Enemy[], hint: string[]): Story {
+  private *fight(goons: Enemy[], hint: string): Story {
     this.holdHero(false);
     this.set({ hint });
     for (const g of goons) if (!g.isDead) g.setOrders("fight");

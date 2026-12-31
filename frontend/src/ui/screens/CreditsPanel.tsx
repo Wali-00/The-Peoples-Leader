@@ -1,4 +1,4 @@
-import { TEAM } from '../team';
+import { SONG_CREDIT, TEAM } from '../team';
 import { Panel } from './Panel';
 
 export function CreditsPanel() {
@@ -13,6 +13,7 @@ export function CreditsPanel() {
         ))}
         <h3>মিউজিক · Music</h3>
         <div className="credit-small">"Dark" by Paulyudin (Pixabay)</div>
+        <div className="credit-small">{SONG_CREDIT}</div>
         <h3>ক্যারেক্টার ও অ্যানিমেশন · Characters</h3>
         <div className="credit-small">MakeHuman (CC0): মানুষ ও পোশাক</div>
         <div className="credit-small">Tripo AI: ঘরবাড়ি ও গরুর গাড়ি</div>

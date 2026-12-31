@@ -1,4 +1,5 @@
 import type { TutorialView } from "../../game/Tutorial";
+import { KeyWords, MouseKey } from "./MouseKey";
 
 /** Everything the tutorial shows on top of the 3D picture. */
 export function TutorialOverlay({ view }: { view: TutorialView }) {
@@ -7,8 +8,8 @@ export function TutorialOverlay({ view }: { view: TutorialView }) {
     <>
       <div className={film ? "film-bars on" : "film-bars"} />
       {prompt && (
-        <div className="key-prompt" key={prompt.key}>
-          <div className="key-prompt-key">{prompt.key}</div>
+        <div className="key-prompt" key={prompt.title + prompt.use}>
+          <MouseKey use={prompt.use} />
           <div className="key-prompt-words">
             <div className="key-prompt-title">{prompt.title}</div>
             <div className="key-prompt-text">{prompt.text}</div>
@@ -16,10 +17,8 @@ export function TutorialOverlay({ view }: { view: TutorialView }) {
         </div>
       )}
       {hint && (
-        <div className="tutorial" key={hint.join("")}>
-          {hint.map((part, i) =>
-            i % 2 ? <b key={i}>{part}</b> : <span key={i}>{part}</span>,
-          )}
+        <div className="tutorial" key={hint}>
+          <KeyWords text={hint} />
         </div>
       )}
       {line && (

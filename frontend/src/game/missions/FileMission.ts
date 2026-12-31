@@ -27,6 +27,7 @@ import { MissionPlay } from "./MissionPlay";
 import { ThreatScene } from "./ThreatScene";
 import { CODE, TRAIL, TRUNK, VAN } from "./file";
 import { MISSIONS } from "./missions";
+import { FIGHT_KEYS } from "../openingFight";
 
 /** The steps of this mission. */
 const [OFFICE, TRACK, FIGHT, EVENING] = [0, 1, 2, 3];
@@ -147,7 +148,7 @@ export class FileMission extends MissionPlay {
   }
 
   override get hint(): string | null {
-    if (this.fight.active) return explain("fight", "1 2 3 ঘুষি, 4 লাথি, 5 চেপে ধরে ব্লক");
+    if (this.fight.active) return explain("strike", FIGHT_KEYS);
     if (this.step !== TRACK) return null;
     const { x, z } = this.hero.root.position;
     // near the trunk its own words help

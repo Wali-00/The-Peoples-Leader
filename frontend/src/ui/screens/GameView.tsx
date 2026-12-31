@@ -184,13 +184,13 @@ export function GameView() {
       {view?.free && (
         <div className="controls-help">
           <b>W A S D</b> হাঁটা · <b>Shift</b> দৌড় · <b>Space</b> লাফ ·{" "}
-          <b>1 2 3</b> ঘুষি · <b>4</b> লাথি · <b>5</b> ব্লক · <b>Esc</b> বিরতি
+          <b>LMB</b> ঘুষি, দুবারে কম্বো, চেপে লাথি · <b>RMB</b> ব্লক · <b>Esc</b> বিরতি
         </div>
       )}
       {dead && (
         <div className="death-screen">
           <h1>শান্ত হেরে গেছে</h1>
-          <p>লাইফ শেষ। আবার চেষ্টা করো, এবার ব্লক (5) ব্যবহার করো।</p>
+          <p>লাইফ শেষ। আবার চেষ্টা করো, এবার মাউসের ডান বোতাম (RMB) চেপে ব্লক করো।</p>
           <MenuButton bn="আবার চেষ্টা" en="Try again" onClick={tryAgain} />
         </div>
       )}

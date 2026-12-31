@@ -247,6 +247,15 @@ export class Pose {
     this.bone(`${side}Hand`).updateMatrixWorld(true);
   }
 
+  /** One finger of a closed hand is a little straighter than the others: 1 = quite straight. */
+  openFinger(side: Side, finger: (typeof FINGERS)[number], share: number): void {
+    for (let i = 1; i <= 3; i++) {
+      const b = this.bone(`${side}Hand${finger}${i}`);
+      b.quaternion.slerp(b.userData.restQ as THREE.Quaternion, share);
+    }
+    this.bone(`${side}Hand`).updateMatrixWorld(true);
+  }
+
   /** A fist with the first finger stretched out. */
   pointFinger(side: Side, weight = 1): void {
     this.curlFingers(side, 0.95, weight);

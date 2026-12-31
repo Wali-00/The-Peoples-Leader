@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { AudioManager } from "../../audio/AudioManager";
+import { BORN_LONG, type Mix } from "../../audio/Song";
 import type { Game } from "../../engine/Game";
 import type { Character } from "../../entities/Character";
 import type { Player } from "../../entities/Player";
@@ -13,6 +14,7 @@ import { type Story, wait } from "../story";
 import type { EndCrew } from "./EndCrew";
 import type { EndThings } from "./EndThings";
 import { Grip } from "./Grip";
+import { Procession } from "./Procession";
 import { StormFilm, type StormLight } from "./StormFilm";
 
 /** Those who live in the village and play in the last film. */
@@ -25,7 +27,14 @@ export interface EndCast {
 }
 
 /** Sounds that go on; the film says how loud they are. */
-const SOUNDS = { river: "bank.mp3", crowd: "murmur.mp3", car: "car.mp3" };
+const SOUNDS = { river: "bank.mp3", crowd: "murmur.mp3", car: "car.mp3", siren: "siren.mp3" };
+/** The song stays low; under a voice the singer is silent, and only when Raju dies it is loud. */
+const MIX: Record<"plain" | "tune" | "voice" | "death", Mix> = {
+  plain: { voice: 0.4, music: 0.3 },
+  tune: { voice: 0, music: 0.32 },
+  voice: { voice: 0, music: 0.1 },
+  death: { voice: 1.1, music: 0.6 },
+};
 /** So near to a corner of his way he already turns to the next one. */
 const CORNER = 0.7;
 /** The light of a shot. */
@@ -40,10 +49,15 @@ export abstract class LastFilm extends StormFilm {
   protected readonly things: EndThings;
   protected readonly world: ValopurWorld;
   protected readonly grip: Grip;
-  protected readonly loud: Record<keyof typeof SOUNDS, number> = { river: 0, crowd: 0, car: 0 };
+  protected readonly lastWay: Procession;
+  protected readonly loud: Record<keyof typeof SOUNDS, number> = { river: 0, crowd: 0, car: 0, siren: 0 };
   /** What hands do in the picture of just now. */
   protected gesture: ((dt: number) => void) | null = null;
   private readonly cycling: Cycling;
+  /** false = only the instruments, as in the scenes of Mitu. */
+  protected singer = true;
+  /** Seconds that the line of a death still lasts. */
+  private mourns = 0;
   private readonly ways = new Map<Character, { corners: Point[]; pace: number }>();
 
   constructor(
@@ -62,7 +76,7 @@ export abstract class LastFilm extends StormFilm {
   ) {
     super(game, hero, screen, mark, letter, folk, [
       ...Object.values(people).map((body: Character) => ({ body, seated: false })),
-      ...[crew.raju, crew.granny, crew.sardar, ...crew.men].map((body) => ({ body, seated: false, stranger: true })),
+      ...[crew.raju, crew.granny, crew.sardar, ...crew.men, ...crew.police].map((body) => ({ body, seated: false, stranger: true })),
     ]);
     this.cycling = cycling;
     this.crew = crew;
@@ -71,6 +85,7 @@ export abstract class LastFilm extends StormFilm {
     this.world = world;
     this.light = light;
     this.grip = new Grip((x, z) => hero.ground(x, z));
+    this.lastWay = new Procession(things.bier, (x, z) => hero.ground(x, z));
     this.axis.set(0, 0, 1);
   }
 
@@ -136,11 +151,22 @@ export abstract class LastFilm extends StormFilm {
     AudioManager.get().playEffect(file, volume);
   }
 
+  /** The song goes on at this second, softly out of the part before, or after a moment without any sound. */
+  protected sings(at: number, fade?: number, silent?: number): void {
+    AudioManager.get().song.jump(at, fade, silent);
+  }
+
+  /** Raju dies: for a moment nothing is heard, then জন্ম আমার ধন্য হলো. */
+  protected mourn(at: number, silent = 0.45): void {
+    AudioManager.get().song.jump(at, 0, silent);
+    this.mourns = silent + BORN_LONG;
+  }
+
   /** The hour changes behind the black picture. */
-  protected hour(night: boolean): void {
+  protected hour(now: "day" | "evening" | "night"): void {
     const { world, folk } = this;
-    if (night !== world.night) world.setHour(night ? "night" : "day");
-    folk.setNight(night);
+    if (now !== (world.night ? "night" : world.evening ? "evening" : "day")) world.setHour(now);
+    folk.setNight(now === "night");
   }
 
   protected *black(seconds: number): Story {
@@ -156,6 +182,8 @@ export abstract class LastFilm extends StormFilm {
       for (const [who, way] of this.ways) this.turnCorner(who, way);
       this.grip.update(dt);
       this.things.car.update(dt);
+      this.things.truck.update(dt);
+      this.lastWay.update(dt);
     }
     return runs;
   }
@@ -175,6 +203,7 @@ export abstract class LastFilm extends StormFilm {
     super.hands(dt);
     this.grip.finish(dt);
     this.gesture?.(dt);
+    this.lastWay.finish(dt);
     this.things.finish(dt);
     const { pistol } = this.things;
     if (pistol.flashes) {
@@ -185,6 +214,10 @@ export abstract class LastFilm extends StormFilm {
       key.intensity = FLASH.strong;
     }
     this.playSounds();
+    this.mourns = Math.max(0, this.mourns - dt);
+    const speaks = this.film.speaks;
+    const mix = speaks ? "voice" : this.mourns > 0 ? "death" : this.singer ? "plain" : "tune";
+    AudioManager.get().song.mix(MIX[mix], speaks ? 0.25 : 0.8);
   }
 
   private playSounds(): void {
@@ -196,9 +229,10 @@ export abstract class LastFilm extends StormFilm {
   protected sweep(): void {
     this.gesture = null;
     this.grip.loose();
+    this.lastWay.leave();
     this.dark();
     this.ways.clear();
-    this.loud.river = this.loud.crowd = this.loud.car = 0;
+    this.loud.river = this.loud.crowd = this.loud.car = this.loud.siren = 0;
     this.crew.masked = false;
     this.things.clear();
   }
@@ -207,7 +241,7 @@ export abstract class LastFilm extends StormFilm {
     super.tidy();
     this.sweep();
     this.playSounds();
-    this.fresh(this.hero, ...Object.values(this.people), this.crew.raju, this.crew.granny, this.crew.sardar, ...this.crew.men);
+    this.fresh(this.hero, ...Object.values(this.people), this.crew.raju, this.crew.granny, this.crew.sardar, ...this.crew.men, ...this.crew.police);
     this.crew.show();
   }
 }
